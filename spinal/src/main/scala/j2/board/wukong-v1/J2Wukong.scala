@@ -114,10 +114,6 @@ final class J2Wukong(config: J2SocConfig) extends Component {
     val pad = new XilinxIoBuf
     XilinxIoBuf.connect(pad, soc.io.spiData, bit, io.flash_dq(bit))
   }
-  val status = new ClockingArea(domain) {
-    val heartbeat = Reg(UInt(25 bits)) init 0
-    heartbeat := heartbeat + 1
-  }
-  io.led_n(0) := !mig.init_calib_complete
-  io.led_n(1) := !status.heartbeat.msb
+  // Keep the unused active-low board LEDs off.
+  io.led_n := B"11"
 }

@@ -22,7 +22,7 @@ example used for the pin audit are in `../Wukong/`.
 | SoC clock | 72 MHz, dedicated MMCM VCO 900 MHz / 12.5 |
 | UART | `/dev/ttyUSB0`, 19,200 baud, 8N1; FPGA RX F3, TX E3 |
 | Reset button | KEY0, H7, active low |
-| LEDs | J6: DDR calibration; H6: system-clock heartbeat; active low |
+| LEDs | J6 and H6: unused, held off (active low) |
 | Configuration flash | Onboard Micron MT25QL128, 16 MiB; CS P18 reserved for configuration |
 | Application flash | Digilent Pmod SF3, 32 MiB, on J11 |
 | Application flash pins | CS H4; SCK A5; DQ0..3 F4/A4/B4/B5 |
@@ -41,6 +41,10 @@ and the UI at 83.333 MHz. Routed timing is checked at 72 MHz.
 The separate generators preserve 72 MHz without the frequency compromise of
 the earlier shared-MMCM experiment. Its settings and results remain in the
 [timing study](#timing-studies).
+
+The onboard RTL8211EG Ethernet PHY uses GMII. See the
+[Ethernet bring-up plan](wukong-ethernet.md) for the pin map, MAC integration
+review and proposed validation stages.
 
 ## Separate configuration and application flash
 
