@@ -78,7 +78,7 @@ class J2PpbSpec extends munit.FunSuite {
         (0xffffe902L, 2, 3, true),
         (0xffffe900L, 3, 3, true),
         (0xffffe900L, 2, 2, true),
-        (0xffffe000L, 2, 3, true),
+        (0xffffe100L, 2, 3, true),
         (0xffffe8fcL, 2, 3, true),
         (0xffffeb00L, 2, 3, true),
         (0xffffeffcL, 2, 3, true)

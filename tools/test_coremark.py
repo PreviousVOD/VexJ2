@@ -100,6 +100,21 @@ class ResultValidation(unittest.TestCase):
         result = self.parse(output(100), require_duration=False)
         self.assertEqual(validate_cmt_interrupts("CMT interrupts: 0\n", result), 0)
 
+    def test_three_workers_aggregate_and_validate_every_crc(self):
+        text = output().replace("Iterations       : 10", "Iterations       : 30")
+        lines = [line for line in text.splitlines() if line.startswith("[0]")]
+        for context in (1, 2):
+            text += "\n".join(line.replace("[0]", f"[{context}]") for line in lines) + "\n"
+        result = self.parse(text, contexts=3)
+        self.assertEqual(result["iterations"], 30)
+        self.assertEqual(result["iterations_per_worker"], 10)
+        self.assertAlmostEqual(result["iterations_per_second"], 30 / 12)
+        self.assertEqual(len(result["workers"]), 3)
+        with self.assertRaises(ValueError):
+            self.parse(text.replace("[2]crclist       : 0xe714", "[2]crclist       : 0xdead"), contexts=3)
+        with self.assertRaises(ValueError):
+            self.parse(text.replace("[1]crcstate", "[7]crcstate"), contexts=3)
+
 
 class MatchedComparison(unittest.TestCase):
     def fixture(self):

@@ -7,7 +7,9 @@ import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
 
 /** Owns both core-side bus ports; the memory/fetch plugins do not decode PPB addresses. */
-final class J2PpbPlugin extends FiberPlugin with J2CoreBusService {
+final class J2PpbPlugin(coreId: Int = 0, coreCount: Int = 1)
+    extends FiberPlugin
+    with J2CoreBusService {
   val allocation = during build new Area {
     val instruction = J2Ahb.manager()
     val data        = J2Ahb.manager()
@@ -19,7 +21,7 @@ final class J2PpbPlugin extends FiberPlugin with J2CoreBusService {
     val external   = host[J2ExternalService].external
     val data       = new J2PpbRouter
     val fetch      = new J2PpbRouter
-    val fabric     = new J2PpbFabric
+    val fabric     = new J2PpbFabric(coreId, coreCount)
     val fetchError = new Ahb5DefaultSubordinate(J2Ahb.config)
     data.io.input <> dataBus
     fetch.io.input <> instructionBus

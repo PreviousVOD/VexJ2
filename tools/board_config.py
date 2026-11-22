@@ -114,6 +114,10 @@ def generate(values, out):
                    "J2_SCIF_BASE": "scifBase", "J2_CMT_BASE": "cmtBase",
                    "J2_SPI_CONTROL_BASE": "spiControlBase",
                    "J2_XIP_CACHE_CONTROL_BASE": "xipCacheControlBase"}
+    for macro, key in (("J2_CORE_COUNT", "coreCount"), ("J2_IPC_BASE", "ipcBase"),
+                       ("J2_CORE_CONTROL_BASE", "coreControlBase")):
+        if key in values:
+            definitions[macro] = key
     write_if_changed(out / "rom/board.h", "/* Generated from board.properties. */\n" +
                      f'#define J2_BOARD_NAME {json.dumps(values["name"])}\n' +
                      f'#define J2_FLASH_MICRON {int(values["flashType"] == "micron")}\n' +

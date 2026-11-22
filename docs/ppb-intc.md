@@ -3,7 +3,7 @@
 [CPU architecture](cpu-architecture.md) · [APB4](apb.md) · [SoC reference](soc.md)
 
 Each core owns a data-only private peripheral bus (PPB) at
-`0xffffe000–0xffffefff`. Its INTC occupies `0xffffe900–0xffffeaff`.
+`0xffffe000–0xffffefff`. System Info occupies `0xffffe000–0xffffe0ff`; INTC occupies `0xffffe900–0xffffeaff`.
 `J2PpbPlugin` routes these data accesses locally; they never reach the SoC
 matrix. Instruction fetches into PPB fault locally, without adding a pipeline
 stage to ordinary instruction fetch. Unassigned PPB addresses fault.
@@ -16,7 +16,16 @@ The register banks reserve space for 256 sources, with unused fields reading
 zero. GPIO edge sensing, external IRQ/PINT registers, multicore messaging and
 SH-2A register banks are outside this controller.
 
-## Register map
+## System Info
+
+The read-only word at `0xffffe000` holds the local core ID in bits 15:0 and
+configured core count in bits 31:16. Single-core targets return `0x00010000`;
+Wukong quad returns `0x00040000` through `0x00040003`. These are elaboration-time
+`J2CoreConfig.coreId/coreCount` constants, independent of AHB manager IDs.
+Writes are ignored; remaining words in the 256-byte block read zero. Accesses
+follow PPB's aligned-word/data-only rules. Firmware uses `sw/include/system_info.h`.
+
+## INTC register map
 
 All registers are 32 bits; offsets are relative to INTC base `0xffffe900`.
 Control banks reserve eight words each, independent of the configured count.

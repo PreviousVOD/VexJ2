@@ -8,6 +8,20 @@ _coremark_start:
   mov.l stack_top, r15
   mov.l mask_interrupts, r0
   ldc r0, sr
+#ifdef J2_COREMARK_DDR
+  mov.l text_source, r0
+  mov.l text_start, r1
+  mov.l text_end, r2
+6:
+  cmp/hs r2, r1
+  bt 7f
+  mov.l @r0+, r3
+  mov.l r3, @r1
+  add #4, r1
+  bra 6b
+  nop
+7:
+#endif
   mov.l data_source, r0
   mov.l data_start, r1
   mov.l data_end, r2
@@ -40,7 +54,14 @@ _coremark_start:
   bra 5b
   nop
 .align 2
+#ifdef J2_COREMARK_DDR
+stack_top: .long _stack_top
+text_source: .long _text_load
+text_start: .long _text_start
+text_end: .long _text_end
+#else
 stack_top: .long (0x00008000 + J2_SRAM_BYTES)
+#endif
 mask_interrupts: .long 0x000000f0
 data_source: .long _data_load
 data_start: .long _data_start
@@ -52,6 +73,10 @@ main_address: .long _main
 vectors_address: .long coremark_vectors
 
 /* Extend CMT0 across 16-bit rollovers. No benchmark working register is clobbered. */
+#ifdef J2_COREMARK_DDR
+.section .text
+.align 2
+#endif
 coremark_cmt_isr:
   mov.l r0, @-r15
   mov.l r1, @-r15

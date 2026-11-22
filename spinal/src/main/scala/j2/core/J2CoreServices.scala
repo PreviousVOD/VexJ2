@@ -8,10 +8,25 @@ import j2.core.microcode.J2Operation
 final case class J2CoreConfig(
     exposeDebug: Boolean = true,
     interruptCount: Int = 6,
-    eventInjection: Boolean = false
-)
+    eventInjection: Boolean = false,
+    instructionMasterId: Int = 0,
+    dataMasterId: Int = 1,
+    resetControl: Boolean = false,
+    coreId: Int = 0,
+    coreCount: Int = 1
+) {
+  require(coreCount >= 1 && coreCount <= 65535 && coreId >= 0 && coreId < coreCount)
+  private val limit = 1 << J2Ahb.config.masterWidth
+  require(instructionMasterId >= 0 && instructionMasterId < limit)
+  require(dataMasterId >= 0 && dataMasterId < limit)
+  require(instructionMasterId != dataMasterId, "I/D managers need distinct identities")
+}
 
 final class J2CoreIo(config: J2CoreConfig) extends Bundle {
+  // Optional SoC reset handshake: request quiescence before resetting this core.
+  val resetRequest      = if (config.resetControl) in Bool () else null
+  val resetReady        = if (config.resetControl) out Bool () else null
+  val resetVector       = if (config.resetControl) in UInt (32 bits) else null
   val ibus              = master(J2Ahb.manager())
   val dbus              = master(J2Ahb.manager())
   val interrupts        = in Bits (config.interruptCount bits)

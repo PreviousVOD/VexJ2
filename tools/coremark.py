@@ -48,7 +48,7 @@ def environment_hashes(board="tang-primer"):
     return {str(p.relative_to(ROOT)): sha(p) for p in sorted(files)}
 
 
-def parse_result(text, run, iterations, clock_hz, require_duration=True):
+def parse_result(text, run, iterations, clock_hz, require_duration=True, contexts=1):
     """Require ten measured seconds unless explicitly running a short regression."""
     text = text.replace("\r", "")
     if "J2 CoreMark complete" not in text or "J2 timer error" in text:
@@ -68,11 +68,19 @@ def parse_result(text, run, iterations, clock_hz, require_duration=True):
         raise ValueError("timer is zero or saturated")
     if number("Timer Hz") != 1000000 or number("Clock Hz") != clock_hz:
         raise ValueError("clock/timer configuration mismatch")
-    if number("Iterations") != iterations or number("CoreMark Size") != 666:
+    if number("Iterations") != iterations * contexts or number("CoreMark Size") != 666:
         raise ValueError("iteration count or data size mismatch")
     crcs = [number(key, 16) for key in ["seedcrc", "[0]crclist", "[0]crcmatrix", "[0]crcstate"]]
     if tuple(crcs) != EXPECTED[run]:
         raise ValueError(f"incorrect {run} CRCs: {crcs}")
+    workers = []
+    for context in range(contexts):
+        values = [number(f"[{context}]" + field, 16)
+                  for field in ("crclist", "crcmatrix", "crcstate", "crcfinal")]
+        if tuple(values[:3]) != EXPECTED[run][1:]:
+            raise ValueError(f"incorrect context {context} CRCs: {values}")
+        workers.append(dict(context=context, crclist=values[0], crcmatrix=values[1],
+                            crcstate=values[2], crcfinal=values[3]))
     full = ticks >= 10000000
     if full and (errors or "Correct operation validated." not in text or "Errors detected" in text):
         raise ValueError("upstream validation did not succeed")
@@ -81,12 +89,15 @@ def parse_result(text, run, iterations, clock_hz, require_duration=True):
     if require_duration and not full:
         raise ValueError("CoreMark run must last at least ten seconds; increase --iterations")
     seconds = ticks / 1000000
-    return dict(run=run, iterations=iterations, ticks=ticks, timer_hz=1000000,
+    result = dict(run=run, iterations=iterations * contexts, ticks=ticks, timer_hz=1000000,
                 clock_hz=clock_hz, seconds=seconds, crc_valid=True,
                 seedcrc=crcs[0], crclist=crcs[1], crcmatrix=crcs[2], crcstate=crcs[3],
                 crcfinal=number("[0]crcfinal", 16), reportable_duration=full,
-                iterations_per_second=iterations / seconds,
-                coremark_per_mhz=(iterations / seconds) / (clock_hz / 1000000))
+                iterations_per_second=iterations * contexts / seconds,
+                coremark_per_mhz=(iterations * contexts / seconds) / (clock_hz / 1000000))
+    if contexts > 1:
+        result.update(contexts=contexts, iterations_per_worker=iterations, workers=workers)
+    return result
 
 
 def validate_cmt_interrupts(text, result):

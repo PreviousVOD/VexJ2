@@ -8,8 +8,9 @@ import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
 
 object J2Ppb {
-  val aperture = SizeMapping(BigInt("ffffe000", 16), 0x1000)
-  val intc     = SizeMapping(BigInt("ffffe900", 16), 0x200)
+  val aperture   = SizeMapping(BigInt("ffffe000", 16), 0x1000)
+  val systemInfo = SizeMapping(BigInt("ffffe000", 16), 0x100)
+  val intc       = SizeMapping(BigInt("ffffe900", 16), 0x200)
 }
 
 /** Split the private aperture from an external manager port. Address selection and response
@@ -52,10 +53,10 @@ final class J2PpbRouter extends Component {
   io.external.HWDATA := io.input.HWDATA
 }
 
-/** Core-local width/protection checks, followed by the project AHB/APB bridge and matrix. The INTC
-  * port uses absolute addresses. Its registers are supplied by the next plan step.
+/** Core-local width/protection checks, then the AHB/APB bridge and private matrix. The INTC port
+  * uses absolute addresses; system information is a private read-only leaf.
   */
-final class J2PpbFabric extends Component {
+final class J2PpbFabric(coreId: Int = 0, coreCount: Int = 1) extends Component {
   val io = new Bundle {
     val bus  = slave(J2Ahb.subordinate())
     val intc = master(Apb4(Apb4Config(32, 32)))
@@ -77,7 +78,9 @@ final class J2PpbFabric extends Component {
   io.bus.HRESP     := Mux(dataLegal, bridge.io.ahb.HRESP, error.io.bus.HRESP)
   io.bus.HRDATA    := Mux(dataLegal, bridge.io.ahb.HRDATA, error.io.bus.HRDATA)
 
-  private val matrix = new Apb4Matrix(bridge.apbConfig, Seq(J2Ppb.intc))
+  private val matrix = new Apb4Matrix(bridge.apbConfig, Seq(J2Ppb.intc, J2Ppb.systemInfo))
   matrix.io.input <> bridge.io.apb
   io.intc <> matrix.io.outputs(0)
+  private val info = new J2SystemInfo(coreId, coreCount)
+  j2.bus.J2Apb.connect(matrix.io.outputs(1), info.io.bus)
 }

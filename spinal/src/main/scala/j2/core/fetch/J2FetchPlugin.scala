@@ -6,7 +6,7 @@ import j2.bus.ahb5._
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
 
-final class J2FetchPlugin extends FiberPlugin with J2FetchService {
+final class J2FetchPlugin(masterId: Int = 0) extends FiberPlugin with J2FetchService {
   val allocation = during build new Area {
     val port          = new J2FetchPort
     val instruction   = RegInit(U(0, 16 bits))
@@ -63,7 +63,7 @@ final class J2FetchPlugin extends FiberPlugin with J2FetchService {
     io.address.HBURST := Ahb5Burst.SINGLE
     // Cacheable, non-bufferable, privileged instruction access.
     io.address.HPROT     := B"1010"
-    io.address.HMASTER   := 0
+    io.address.HMASTER   := masterId
     io.address.HMASTLOCK := False
     // A pending prefetch must not enter the fabric behind our own TAS reservation.
     io.address.HTRANS := Mux(

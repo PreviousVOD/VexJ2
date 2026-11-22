@@ -13,12 +13,12 @@ import scala.reflect.ClassTag
 
 object J2CorePlugins {
   def apply(config: J2CoreConfig): Seq[FiberPlugin] = Seq(
-    new J2PpbPlugin,
+    new J2PpbPlugin(config.coreId, config.coreCount),
     new J2IntcPlugin(config),
-    new J2FetchPlugin,
-    new J2MemoryPlugin,
+    new J2FetchPlugin(config.instructionMasterId),
+    new J2MemoryPlugin(config.dataMasterId, config.resetControl),
     new J2DecodePlugin,
-    new J2SchedulePlugin,
+    new J2SchedulePlugin(config.resetControl),
     new J2RegisterPlugin,
     new J2ExecutePlugin,
     new J2MultiplyPlugin,

@@ -87,6 +87,7 @@ class Serial:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--board", default="wukong-v1")
     parser.add_argument("--image", type=Path, required=True, help="expected packed application image")
     parser.add_argument("--upload", action="store_true", help="backup and replace SF3 application sectors")
     parser.add_argument("--output", type=Path, required=True)
@@ -95,12 +96,12 @@ def main():
     args = parser.parse_args()
     if not args.expect:
         parser.error("completion marker must not be empty")
-    profile = load("wukong-v1")
+    profile = load(args.board)
     image = args.image.read_bytes()
     info = validate(image, profile)
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    bitstream = ROOT / "build/wukong-v1/vivado/j2_wukong_v1.bit"
+    bitstream = ROOT / "build" / args.board / "vivado" / (profile["top"] + ".bit")
     if not (bitstream.parent / "implementation.pass").is_file():
         raise ValueError("build and validate the Wukong bitstream first")
     for name in ("results.json", "program.pass"):
@@ -115,7 +116,7 @@ def main():
         termios.tcsetattr(fd, termios.TCSANOW, attrs)
         termios.tcflush(fd, termios.TCIFLUSH)
         with (out / "program.log").open("w") as log:
-            proc = subprocess.Popen(["python3", str(ROOT / "tools/fpga.py"), "--board", "wukong-v1",
+            proc = subprocess.Popen(["python3", str(ROOT / "tools/fpga.py"), "--board", args.board,
                 "program", "--bitstream", str(bitstream), "--program-dir", str(out)],
                 cwd=out, stdout=log, stderr=subprocess.STDOUT)
             serial.until(b"Send U to load\r\n", args.timeout)
@@ -143,7 +144,7 @@ def main():
                 raise RuntimeError("missing INTC validation marker")
             if proc.wait(timeout=15) != 0 or not (out / "program.pass").is_file():
                 raise RuntimeError("Vivado volatile programming failed")
-        report = dict(complete=True, clock_hz=int(profile["clockHz"]),
+        report = dict(complete=True, board=args.board, clock_hz=int(profile["clockHz"]),
             uart_baud=int(profile["uartBaud"]), device=profile["uartDevice"], programming="volatile JTAG",
             uploaded=args.upload, configuration_flash_written=False,
             application_partition_offset=int(profile["flashOffset"], 0),

@@ -5,6 +5,21 @@ from board_config import generate, load, load_file, validate, tcl_quote
 
 
 class BoardConfigTests(unittest.TestCase):
+    def test_quad_profile_and_firmware_controls(self):
+        profile = load("wukong-v1-quad", {})
+        self.assertEqual(profile["coreCount"], "4")
+        self.assertEqual(profile["generator"], "j2.Generate_WukongQuad")
+        self.assertEqual(profile["clockHz"], "64000000")
+        self.assertEqual(profile["interruptSources"].split(",")[-1], "IPC")
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            generate(profile, out)
+            header = (out / "rom/board.h").read_text()
+            for macro, key in (("J2_CORE_COUNT", "coreCount"),
+                               ("J2_IPC_BASE", "ipcBase"),
+                               ("J2_CORE_CONTROL_BASE", "coreControlBase")):
+                self.assertIn(f"#define {macro} {int(profile[key], 0)}u", header)
+
     def test_shared_schema(self):
         tang = load("tang-primer", {})
         wukong = load("wukong-v1", {})

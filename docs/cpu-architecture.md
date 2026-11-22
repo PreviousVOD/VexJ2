@@ -62,7 +62,9 @@ The private aperture is `0xffffe000`–`0xffffefff`. PPB is data-only: all instr
 fetches fault locally, without selecting an APB target or reaching the shared
 bus. Data accesses pass through word/alignment checks, the existing BE32 AHB5
 bridge and a private APB4 matrix. Byte, halfword and misaligned accesses fault.
-Unmapped PPB data accesses fault. The INTC window at
+Unmapped PPB data accesses fault. The System Info word at `0xffffe000` contains
+core ID in bits 15:0 and core count in bits 31:16; it is read-only, with the rest
+of its 256-byte block reading zero. The INTC window at
 `0xffffe900`–`0xffffeaff` contains the private INTC. Unimplemented offsets and
 fields return zero and ignore valid word writes.
 

@@ -11,8 +11,8 @@ import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
 import spinal.lib.io.TriStateArray
 
-/** Complete wukong-v1 SoC. Memory and peripheral composition are owned by this board. */
-final class J2WukongSoc(config: J2SocConfig) extends Component {
+/** Pin-facing contract shared by Wukong SoCs; composition remains board-owned. */
+abstract class J2WukongSocBase extends Component {
   val io = new Bundle {
     val memory        = master(J2Ahb.subordinate())
     val uartRx        = in Bool ()
@@ -21,6 +21,10 @@ final class J2WukongSoc(config: J2SocConfig) extends Component {
     val spiCs, spiClk = out Bool ()
     val spiData       = master(TriStateArray(4))
   }
+}
+
+/** Complete wukong-v1 SoC. Memory and peripheral composition are owned by this board. */
+final class J2WukongSoc(config: J2SocConfig) extends J2WukongSocBase {
   private val romMapping    = SizeMapping(0x00000000L, 0x00008000L)
   private val sramMapping   = SizeMapping(0x00008000L, config.sramBytes)
   private val flashMapping  = SizeMapping(config.xipBase, config.xipBytes)

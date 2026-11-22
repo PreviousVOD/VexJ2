@@ -6,6 +6,7 @@ bitstream flow:
 ```sh
 make BOARD=tang-primer fpga TD_HOME=/path/to/TD_4.6.7_Linux
 make BOARD=wukong-v1 fpga
+make BOARD=wukong-v1-quad fpga      # four CPUs, shared DDR/SF3
 make BOARD=wukong-v1 fpga-plan       # commands only; no generated files
 make BOARD=wukong-v1 fpga-rtl        # ROM and RTL only
 make BOARD=wukong-v1 fpga-synth      # Vivado synthesis checkpoint

@@ -140,6 +140,12 @@ stability, packed register updates, flag helpers and command side effects.
 matrix with three managers: waits, errors, subword accesses, back-to-back AHB
 addresses, whole-domain locks and independent AHB-domain progress.
 
+`J2BiuQuadSpec` adds eight I/D manager ports and three independent BIU domains
+using the SH-2 bus profile. It checks randomized contention, bounded service,
+paired I/D exclusion, TAS-style byte RMW sequences, waited unlock, errors and
+whole-system reset. See the [quad-core plan and results](wukong-quad.md#step-1-validation-results).
+This is bus-level simulation; the quad-core CPU target and hardware runs are separate milestones.
+
 Peripheral tests cover SCIF byte lanes, flags, framing and IRQs, SPI command lanes and refill/control
 serialization, CMT compare/write collisions and IRQ behavior, and cache invalidation strobes.
 `sw/xipapp` tests actual SH-2 byte/halfword loads and stores against CMT registers

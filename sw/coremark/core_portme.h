@@ -4,19 +4,31 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define HAS_FLOAT         0
-#define HAS_TIME_H        0
-#define USE_CLOCK         0
-#define HAS_STDIO         0
-#define HAS_PRINTF        0
-#define SEED_METHOD       SEED_VOLATILE
-#define MEM_METHOD        MEM_STATIC
-#define MULTITHREAD       1
+#define HAS_FLOAT   0
+#define HAS_TIME_H  0
+#define USE_CLOCK   0
+#define HAS_STDIO   0
+#define HAS_PRINTF  0
+#define SEED_METHOD SEED_VOLATILE
+#ifdef J2_COREMARK_QUAD
+#define MEM_METHOD      MEM_STACK
+#define MULTITHREAD     3
+#define PARALLEL_METHOD "mailbox CPU1-3; CPU0 collector"
+void quad_coremark_init(void);
+void quad_coremark_fini(void);
+#else
+#define MEM_METHOD  MEM_STATIC
+#define MULTITHREAD 1
+#endif
 #define MAIN_HAS_NOARGC   1
 #define MAIN_HAS_NORETURN 0
 #define COMPILER_VERSION  "GCC " __VERSION__
 #define COMPILER_FLAGS    J2_COMPILER_FLAGS
-#define MEM_LOCATION      "Code/rodata in SPI XIP flash; data/stack in SRAM; memory/core 1:1"
+#ifdef J2_COREMARK_DDR
+#define MEM_LOCATION "Code/rodata/data/stacks in shared DDR3; 2000 bytes per worker"
+#else
+#define MEM_LOCATION "Code/rodata in SPI XIP flash; data/stack in SRAM; memory/core 1:1"
+#endif
 
 typedef int16_t   ee_s16;
 typedef uint16_t  ee_u16;

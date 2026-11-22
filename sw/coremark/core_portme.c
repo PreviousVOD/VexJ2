@@ -32,7 +32,7 @@ volatile ee_s32 seed2_volatile = 0;
 volatile ee_s32   seed3_volatile       = 0x66;
 volatile ee_s32   seed4_volatile       = ITERATIONS;
 volatile ee_s32   seed5_volatile       = 0;
-ee_u32            default_num_contexts = 1;
+ee_u32            default_num_contexts = MULTITHREAD;
 static CORE_TICKS elapsed;
 
 __attribute__((noreturn)) void abort(void) {
@@ -90,6 +90,9 @@ void portable_init(core_portable *p, int *argc, char *argv[]) {
     CMT_CMCSR(0)   = 0;
     p->portable_id = 1;
     ee_printf("J2 CoreMark start\nClock Hz: %lu\nTimer Hz: %lu\n", (unsigned long)J2_CLOCK_HZ, (unsigned long)TIMER_HZ);
+#ifdef J2_COREMARK_QUAD
+    quad_coremark_init();
+#endif
 }
 
 void portable_fini(core_portable *p) {
@@ -100,6 +103,9 @@ void portable_fini(core_portable *p) {
 
     ee_printf("CMT interrupts: %lu\n", (unsigned long)cmt_overflows);
     ee_printf("J2 CoreMark complete\n");
+#ifdef J2_COREMARK_QUAD
+    quad_coremark_fini();
+#endif
 }
 
 /* CoreMark's integer-only reporting formats, emitted outside the timed region. */

@@ -6,9 +6,12 @@ import j2.vendor.xilinx.XilinxIoBuf
 import spinal.lib._
 
 /** Wukong SoC with a serialized AHB5/CDC bridge to the native MIG interface. */
-final class J2Wukong(config: J2SocConfig) extends Component {
-  require(config.clockHz == 72000000)
-  setDefinitionName("j2_wukong_v1")
+final class J2Wukong(
+    config: J2SocConfig,
+    socFactory: J2SocConfig => J2WukongSocBase = c => new J2WukongSoc(c),
+    definitionName: String = "j2_wukong_v1"
+) extends Component {
+  setDefinitionName(definitionName)
   val io = new Bundle {
     val clk50, reset_n, uart_rx                         = in Bool ()
     val uart_tx                                         = out Bool ()
@@ -25,7 +28,7 @@ final class J2Wukong(config: J2SocConfig) extends Component {
     val ddr3_dqs_n, ddr3_dqs_p                          = inout(Analog(Bits(2 bits)))
   }
   noIoPrefix()
-  val pll                         = new WukongSocMmcm
+  val pll                         = new WukongSocMmcm(config.clockHz)
   val clockBuffer, feedbackBuffer = new XilinxBufg
   pll.CLKIN1       := io.clk50
   pll.RST          := !io.reset_n
@@ -80,7 +83,7 @@ final class J2Wukong(config: J2SocConfig) extends Component {
     resetController.peripheral_reset(0),
     frequency = FixedFrequency(config.clockHz Hz)
   )
-  val soc = domain(new J2WukongSoc(config))
+  val soc = domain(socFactory(config))
   soc.io.uartRx := io.uart_rx
   io.uart_tx    := soc.io.uartTx
   val uiClock            = ClockDomain(mig.ui_clk, frequency = FixedFrequency(83333333 Hz))

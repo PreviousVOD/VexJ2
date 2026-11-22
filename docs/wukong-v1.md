@@ -5,6 +5,9 @@ and cache with Tang Primer. The Wukong wrapper connects quad SF3 flash and
 256 MiB DDR3 through MIG. Its ROM supports bounded application updates,
 quad XIP execution. Applications own any relocation into DDR.
 
+The separate [Wukong quad-core target](wukong-quad.md) reuses this physical board
+with four CPUs, private PPBs and shared memory/peripherals.
+
 ## Board profile
 
 `fpga/wukong-v1/board.properties` is the shared source for the Scala board
