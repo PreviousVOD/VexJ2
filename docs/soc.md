@@ -22,15 +22,19 @@ to the repository root.
 ```mermaid
 flowchart TB
   subgraph BOARD[Complete board-specific SoC]
-    CPU[CPU and private INTC] --> AHB[Board AHB routing matrix]
+    CPU[CPU] -->|External I/D| AHB[Board AHB routing matrix]
+    CPU -->|Private I/D| PB[Private BIU and PPB fabric]
+    PB --> INTC[Private INTC]
+    PB --> INFO[Private System Info]
+    INTC -. Interrupt request .-> CPU
     AHB --> RB[ROM BIU] --> ROM[Board ROM]
     AHB --> SB[SRAM BIU] --> SRAM[Board SRAM]
     AHB --> BIU[Peripheral BIU and AHB-to-APB bridge]
     BIU --> APB[Board APB matrix]
     APB --> SCIF[Boot SCIF at scifBase]
     APB --> CMT[CMT at cmtBase]
-    SCIF -. Board IRQ map .-> CPU
-    CMT -. Board IRQ map .-> CPU
+    SCIF -. Board IRQ map .-> INTC
+    CMT -. Board IRQ map .-> INTC
     APB --> GPIO[Board GPIO]
     APB --> CTRL[Flash and cache controls]
     AHB --> XB[XIP BIU] --> FLASH[J2CachedSpiFlash]
@@ -50,7 +54,7 @@ memory or peripheral architecture do not require changing another board's SoC.
 
 The `scifBase`, `cmtBase`, `spiControlBase` and `xipCacheControlBase` entries in
 each `board.properties` select the boot peripheral addresses. Both current
-profiles retain `0xff001000`, `0xff003000`, `0xff002000` and `0xff004000`,
+profiles retain `0x40001000`, `0x40003000`, `0x40002000` and `0x40004000`,
 respectively.
 The current peripheral IP uses aligned 4 KiB windows. Overlapping board APB
 mappings are rejected, and these control windows cannot overlap private PPB. Each board's
@@ -90,13 +94,17 @@ address/data phases. The I-bus reaches ROM, SRAM, XIP and external memory; the
 D-bus additionally reaches the peripheral domain. Unmapped or forbidden
 accesses return the standard two-cycle AHB ERROR response.
 
+Before reaching this shared matrix, both CPU ports route `0xe0000000–0xefffffff`
+to the core-private PPB. That entire range is executable and non-cacheable;
+instruction and data accesses share a private BIU and the same mapped leaves.
+
 ROM, SRAM, XIP and external memory remain on AHB5, each behind an independent
 `J2Biu`. The routing matrix exposes decoded ports; these standalone BIUs
 are instantiated explicitly in each board SoC. Each contains one generic
 `Ahb5SubordinateArbiter`, so arbitration is not duplicated.
 
 A standalone **`J2Biu`**, outside the generic AMBA library, covers the peripheral
-domain covering its board's APB mappings (currently `0xff000000`–`0xff004fff`). It precedes `Ahb5ToApb4Bridge` and `Apb4Matrix`,
+domain covering its board's APB mappings (currently `0x40000000`–`0x40004fff`). It precedes `Ahb5ToApb4Bridge` and `Apb4Matrix`,
 which selects GPIO, SCIF, SPI control, CMT or cache control. The BIU composes
 standard AHB arbitration and persistent lock ownership at that system boundary;
 programmable access-control policy is not implemented yet. Destination ownership
@@ -110,8 +118,9 @@ on write completion (or error), then waits for fetch before starting the next
 instruction. No instruction port borrows another port's reservation.
 
 HPROT marks privileged, non-bufferable accesses, distinguishing instruction
-from data. Memory accesses are cacheable; the `0xffxxxxxx` peripheral aperture
-is non-cacheable. The matrix transports attributes without applying a security
+from data. Memory accesses are cacheable; the external IP aperture
+`0x40000000–0x4fffffff` and private PPB `0xe0000000–0xefffffff`
+are non-cacheable for instruction and data accesses. The matrix transports attributes without applying a security
 policy. See the [generic AHB5 library](ahb5.md) for protocol and identity rules.
 
 CPU and memory ports use native AHB5. ROM, SRAM and the XIP cache accept AHB
@@ -129,8 +138,8 @@ halfword at base + 2. CMT packs 16-bit registers. SCIF byte and halfword
 registers occupy separate APB words; reading SCFRDR pops one received byte. SPI command writes
 require their complete payload lanes; see the [APB4 contract](apb.md).
 
-The peripheral base addresses and flash image format are unchanged, but the
-CMT and SCIF register interfaces replace the previous timer and UART maps.
+The flash image format is unchanged. Peripheral bases use the relocated map
+below; CMT and SCIF register interfaces replace the previous timer and UART maps.
 Rebuild firmware for these interfaces; old application binaries are incompatible.
 
 ## Memory map
@@ -146,11 +155,29 @@ The two external-memory entries below are alternatives selected by the board.
 | SPI flash XIP, 1 MiB | `0x10000000`–`0x100fffff` |
 | Tang Primer SiP SDRAM, 8 MiB | `0x80000000`–`0x807fffff` |
 | Wukong DDR3, 256 MiB | `0x80000000`–`0x8fffffff` |
-| GPIO | `0xff000000` |
-| Boot SCIF | `scifBase` (currently `0xff001000`) |
-| SPI flash control | `spiControlBase` (currently `0xff002000`) |
-| CMT | `cmtBase` (currently `0xff003000`) |
-| XIP cache control | `xipCacheControlBase` (currently `0xff004000`) |
+| GPIO | `0x40000000` |
+| Boot SCIF | `scifBase` (currently `0x40001000`) |
+| SPI flash control | `spiControlBase` (currently `0x40002000`) |
+| CMT | `cmtBase` (currently `0x40003000`) |
+| XIP cache control | `xipCacheControlBase` (currently `0x40004000`) |
+| Quad IPC mailbox | `0x40008000` |
+| Quad core reset/vector control | `0x40009000` |
+| Private System Info | `0xe0000000` (256-byte block) |
+| Private INTC | `0xe0000900` (512-byte block) |
+
+Shared IP uses 4 KiB windows within `0x40000000–0x4fffffff`; board validation
+rejects control windows outside that region or overlapping GPIO/another control.
+The private PPB aperture is `0xe0000000–0xefffffff`, decoded independently by
+each core for instruction and data accesses. The entire range is executable and
+non-cacheable; both CPU ports share the private fabric, while unmapped addresses
+still fault locally. ASE RAM will be placed within this range. There are no compatibility aliases at the former `0xff00xxxx` or
+`0xffffexxx` addresses. Firmware and FPGA images must be rebuilt together.
+
+PPB offsets `0x100` and `0x200` are reserved for planned UDI control and the
+single shared UBC register block; they currently fault as unmapped. The UBC's
+first five channels are reserved for ASE use by software convention, with the
+trailing channels used by application software through the same registers.
+There is no separate application UBC block at PPB offset `0x300`.
 
 ROM and SRAM describe native Spinal `Mem` with synchronous one-cycle reads.
 Board generation selects [memory backends](memory-inference.md) independently
@@ -213,7 +240,7 @@ and SRAM settings. External-memory tests remain in the application.
 
 ## 32-bit GPIO
 
-`J2PIO` uses APB4 at `0xff000000`, with 32 logical pins and one aggregated
+`J2PIO` uses APB4 at `0x40000000`, with 32 logical pins and one aggregated
 interrupt. All registers are 32-bit and reset to zero.
 
 | Offset | Register | Function |
@@ -241,7 +268,7 @@ Pad primitives and pin assignments are board-specific; see
 ## Compare match timer
 
 `J2CMT` implements two 16-bit SH7124/SH7125 CMT channels at the board's
-`cmtBase` address (currently `0xff003000`). APB PCLK is Pφ; each channel selects PCLK/8, /32,
+`cmtBase` address (currently `0x40003000`). APB PCLK is Pφ; each channel selects PCLK/8, /32,
 /128 or /512. There is no separate timer clock source or fixed 1 MHz tick.
 See [CMT behavior and software migration](cmt.md).
 
@@ -268,7 +295,7 @@ bits; both reset disabled. The validation application and CoreMark use priority
 
 ## Serial interface
 
-`J2SCIF` at the board's `scifBase` (currently `0xff001000`) always uses the SH7265 SCIF register layout.
+`J2SCIF` at the board's `scifBase` (currently `0x40001000`) always uses the SH7265 SCIF register layout.
 `scifFifoDepth` selects per-direction buffering: zero keeps one holding register;
 positive values specify 1–255 FIFO entries. Both board defaults are four.
 It supports asynchronous 7/8-bit UART framing, parity, stop bits, errors and four

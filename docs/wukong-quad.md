@@ -78,7 +78,7 @@ with the SoC. CPU0 starts at the normal BootROM vectors; secondary cores start
 held in reset.
 
 `J2CoreControl` is a stand-alone APB4 peripheral at the profile's
-`coreControlBase` (`0xff009000`). There is no HMASTER/caller filtering; software
+`coreControlBase` (`0x40009000`). There is no HMASTER/caller filtering; software
 normally assigns control ownership to CPU0; another core may reset/release CPU0.
 Each register is 32 bits:
 
@@ -118,7 +118,7 @@ does not reset workers or shared peripherals, so software must coordinate a
 system reboot separately. Whole-system reset dominates the plugin and resets
 the fabric together with the cores; it does not wait for bus quiescence.
 
-Each private PPB exposes a read-only **System Info** word at `0xffffe000`:
+Each private PPB exposes a read-only **System Info** word at `0xe0000000`:
 
 | Bits | Field |
 |---|---|
@@ -126,8 +126,8 @@ Each private PPB exposes a read-only **System Info** word at `0xffffe000`:
 | `31:16` | Total core count (4) |
 
 Single-core configurations return `0x00010000`. Writes are ignored and reserved
-words in `0xffffe000–0xffffe0ff` read zero. PPB remains data-only and requires
-aligned word accesses. `sw/include/system_info.h` lets every worker use the same
+words in `0xe0000000–0xe00000ff` read zero. The entire PPB range is executable and
+non-cacheable; its current register leaves require aligned word accesses. `sw/include/system_info.h` lets every worker use the same
 entry function and select its mailbox/per-core state without shared-bus identity
 metadata. Shared peripheral requests reach all cores; each INTC independently
 controls acceptance. The IPC source is private to each bank's destination core.

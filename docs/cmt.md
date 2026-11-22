@@ -1,7 +1,7 @@
 # J2CMT compare match timer
 
 Each board instantiates this peripheral directly. Its base address comes from
-`cmtBase` in `board.properties` (currently `0xff003000` on both boards),
+`cmtBase` in `board.properties` (currently `0x40003000` on both boards),
 and the same setting is passed to RTL and firmware builds.
 
 `j2.periph.J2CMT` follows the SH7124/SH7125 CMT register layout and counter

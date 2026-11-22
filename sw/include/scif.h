@@ -2,7 +2,7 @@
 #define J2_SCIF_H
 
 #ifndef J2_SCIF_BASE
-#define J2_SCIF_BASE 0xff001000
+#define J2_SCIF_BASE 0x40001000
 #endif
 
 /* SH7265 SCIF layout at every configured FIFO depth, including zero. */

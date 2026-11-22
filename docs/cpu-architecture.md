@@ -46,7 +46,7 @@ the implementation outside these components; see [memory backends](memory-infere
 | `schedule` | Registered slot enable, generic pipeline graph, final builder |
 | `regfile` | Register file, W/Z writeback selection and suppression |
 | `execute` | Datapath, multiplier/MACH/MACL, data bus transactions and faults |
-| `ppb` | Private data-bus routing, access checks, APB bridge/matrix and execute-never aperture |
+| `ppb` | Private instruction/data routing, arbitration, access checks and APB bridge/matrix |
 | `intc` | Private interrupt registers, NMI detection, registered selection and acceptance handshake |
 | `misc` | PC/SR, instruction metadata, traps/events, sleep, debug observation |
 
@@ -74,18 +74,23 @@ use its instruction/data ports; only the PPB plugin connects them to the
 external AHB5 ports. The route retains data-phase response ownership separately
 from address decoding, including waits, faults and private/external transitions.
 
-The private aperture is `0xffffe000`–`0xffffefff`. PPB is data-only: all instruction
-fetches fault locally, without selecting an APB target or reaching the shared
-bus. Data accesses pass through word/alignment checks, the existing BE32 AHB5
+The private aperture is `0xe0000000`–`0xefffffff`; the entire range is executable
+and non-cacheable. Both CPU ports route PPB accesses through a core-private BIU
+to the same fabric, preserving instruction/data attributes and response ownership.
+There is no PPB execute-permission filter. Mapped register words can supply
+instructions; unassigned addresses still fault locally on either port.
+Current register accesses pass through word/alignment checks, the BE32 AHB5
 bridge and a private APB4 matrix. Byte, halfword and misaligned accesses fault.
-Unmapped PPB data accesses fault. The System Info word at `0xffffe000` contains
+ASE RAM will occupy PPB space and use this instruction/data path.
+The System Info word at `0xe0000000` contains
 core ID in bits 15:0 and core count in bits 31:16; it is read-only, with the rest
 of its 256-byte block reading zero. The INTC window at
-`0xffffe900`–`0xffffeaff` contains the private INTC. Unimplemented offsets and
+`0xe0000900`–`0xe0000aff` contains the private INTC. Unimplemented offsets and
 fields return zero and ignore valid word writes.
 
 Private traffic suppresses external transfers and lock reservations, including
-IDLE HMASTLOCK signaling. PPB has one manager and needs no BIU. External accesses
+IDLE HMASTLOCK signaling. A private BIU arbitrates the instruction and data ports,
+including atomic reservation ownership. External accesses
 retain the existing bus attributes and introduce no additional registered
 pipeline stage. The controller exposes counted request lines plus NMI. External event injection
 is an explicit test/debug configuration, disabled in production. See the
@@ -205,7 +210,8 @@ the bus. HMASTER is 0 for instruction fetch and 1 for data.
 Instruction responses contain the full aligned big-endian word. Data lane
 selection, replicated subword stores and sign extension remain big-endian.
 HPROT marks privileged, non-bufferable access, cacheable for memory and
-non-cacheable for peripheral data accesses at `0xffxxxxxx`.
+non-cacheable for external IP accesses at `0x40000000–0x4fffffff`
+and private PPB accesses at `0xe0000000–0xefffffff`.
 
 TAS holds HMASTLOCK across its read/write sequence and intervening IDLE cycles.
 The destination arbiter reserves the route for the data ingress port. Prefetch is deferred

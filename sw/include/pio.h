@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#define J2_PIO_BASE              UINT32_C(0xff000000)
+#define J2_PIO_BASE              UINT32_C(0x40000000)
 #define PIO_REG(offset)          (*(volatile uint32_t *)(J2_PIO_BASE + (offset)))
 #define PIO_CR                   PIO_REG(0x00)
 #define PIO_DIR                  PIO_REG(0x04)

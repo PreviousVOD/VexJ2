@@ -15,9 +15,11 @@ CFLAGS  := -m2 $(ENDIAN) -g -Os -Wall -Wno-builtin-declaration-mismatch \
 LDFLAGS := -m2 $(ENDIAN) -nostdlib -T $(SRC)/startup/sh32.x -Wl,-Map,$(OUT)/main.map
 
 UART    ?= uartlite
+TESTROM_PIO_DATA_ADDRESS := 0xff000004
 OBJS  := entry.o gdb.o sh2.o main.o version.o $(UART).o
 ifeq ($(UART),uart16550)
 CFLAGS += -DJ2_NATIVE_PIO
+TESTROM_PIO_DATA_ADDRESS := 0x40000008
 OBJS += scif_uart.o
 endif
 TESTS := testbra testmov testmov2 testalu testshift testmul testmulu testmuls testmull \
@@ -43,7 +45,10 @@ $(OUT)/uart16550.o: $(ROOT)/sw/testrom/uart16550.c Makefile
 $(OUT)/%.o: $(SRC)/%.c Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(OUT)/tests/%.o: $(SRC)/tests/%.s Makefile
+$(OUT)/tests/%.s: $(SRC)/tests/%.s Makefile
+	@mkdir -p $(@D)
+	sed 's/^_ppass_addr: .long 0xFF000004$$/_ppass_addr: .long $(TESTROM_PIO_DATA_ADDRESS)/' $< > $@
+$(OUT)/tests/%.o: $(OUT)/tests/%.s Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -Wa,-isa=sh2 -c $< -o $@
 

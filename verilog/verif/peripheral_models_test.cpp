@@ -9,19 +9,19 @@ int main() {
     bus.echo_uart   = false;
     auto scif_write = [&](unsigned offset, uint8_t value) {
         bool byte = offset == 4 || offset == 12;
-        bus.access(0xff001000 + offset, true, byte ? 8 : 12, uint32_t(value) << (byte ? 24 : 16));
+        bus.access(0x40001000 + offset, true, byte ? 8 : 12, uint32_t(value) << (byte ? 24 : 16));
     };
-    assert(bus.access(0xff001010, false, 0, 0) == 0x00600000);
+    assert(bus.access(0x40001010, false, 0, 0) == 0x00600000);
     scif_write(0, 0xff);
-    assert(bus.access(0xff001000, false, 0, 0) == 0x007b0000);
-    assert(bus.access(0xff001004, false, 0, 0) == 0xff000000);
+    assert(bus.access(0x40001000, false, 0, 0) == 0x007b0000);
+    assert(bus.access(0x40001004, false, 0, 0) == 0xff000000);
     scif_write(8, 0x2b);
-    assert(bus.access(0xff001008, false, 0, 0) == 0x00280000);
+    assert(bus.access(0x40001008, false, 0, 0) == 0x00280000);
     scif_write(12, 'A');
     assert(bus.uart_out == "A");
     scif_write(16, 0x9f);
     assert(bus.uart_out == "A");
-    bus.access(0xff00100c, true, 0, 0);
+    bus.access(0x4000100c, true, 0, 0);
     assert(bus.uart_out == "A");
     scif_write(24, 4);
     scif_write(12, 'B');

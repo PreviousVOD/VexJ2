@@ -2,7 +2,7 @@
 
 Each board instantiates `j2.periph.J2SCIF(fifoDepth)` directly. `scifBase` and
 `scifFifoDepth` in `board.properties` select its address and buffering. Both
-current boards use base `0xff001000` and depth `4`.
+current boards use base `0x40001000` and depth `4`.
 
 The register interface always follows the asynchronous SCIF in the
 [SH7265 hardware manual, section 16](https://www.renesas.com/en/document/mah/sh7265-group-users-manual-hardware?r=1054971).
@@ -245,10 +245,10 @@ as the standard Tang flow does. No RTL change was needed for hardware validation
 ## Current default: four-byte FIFO and polling BootROM
 
 Both board profiles now select `scifFifoDepth=4`. They also define
-`spiControlBase=0xff002000` and `xipCacheControlBase=0xff004000`; those values
+`spiControlBase=0x40002000` and `xipCacheControlBase=0x40004000`; those values
 configure the board APB mappings and the generated BootROM definitions.
 The XIP application's word/byte cache-invalidation test uses the same property.
-Relocation tests move both controls to `0xff008000`/`0xff009000`, execute the
+Relocation tests move both controls to `0x40008000`/`0x40009000`, execute the
 production cache-invalidation function, and verify SPI control access on both
 SoCs, alongside relocated SCIF/CMT and reordered interrupts.
 

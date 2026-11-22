@@ -36,10 +36,10 @@ flowchart LR
   MATRIX --> BIU[Standalone system BIU]
   BIU --> BRIDGE[AHB5 to APB4 bridge]
   BRIDGE --> PB[APB matrix]
-  PB --> GPIO[32-bit GPIO<br/>0xff000000]
-  PB --> UART[J2SCIF<br/>0xff001000]
-  PB -->|flash control| CTRL[J2SpiFlash control<br/>0xff002000]
-  PB --> TIMER[J2CMT<br/>0xff003000]
+  PB --> GPIO[32-bit GPIO<br/>0x40000000]
+  PB --> UART[J2SCIF<br/>0x40001000]
+  PB -->|flash control| CTRL[J2SpiFlash control<br/>0x40002000]
+  PB --> TIMER[J2CMT<br/>0x40003000]
   PB -->|cache control| CACHE
   CTRL -->|APB| XIP
   CTRL -. invalidate and refill hold .-> CACHE
@@ -100,8 +100,8 @@ The simulation-only model is `verilog/verif/vendor/anlogic/eg4_iobuf_model.v`.
 
 GPIO 0–2 retain the RGB LED locations R3/J14/P13. GPIO 3–31 use free
 display/camera header pins listed in `fpga/tang-primer/j2_tang_primer.adc`.
-All external pins are LVCMOS33. The native validation ROM enables outputs through DIR at `0xff000004` before
-writing DATA at `0xff000008`. [J2PIO](pio.md) supplies synchronized pin reads and
+All external pins are LVCMOS33. The native validation ROM enables outputs through DIR at `0x40000004` before
+writing DATA at `0x40000008`. [J2PIO](pio.md) supplies synchronized pin reads and
 input edge interrupts through the board INTC map.
 
 ## Clock and FPGA build

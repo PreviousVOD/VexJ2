@@ -31,7 +31,7 @@ class J2BootUartIrqSpec extends munit.FunSuite {
     core.io.event.valid := False
     core.io.event.payload.assignFromBits(B(0, core.io.event.payload.getBitsWidth bits))
     val b        = core.io.dbus
-    val selected = b.ADR(31 downto 12) === U(0xff001, 20 bits)
+    val selected = b.ADR(31 downto 12) === U(0x40001, 20 bits)
     for ((target, choose) <- Seq(io.data -> !selected, bridge.io.input -> selected)) {
       target.CYC      := b.CYC && choose
       target.STB      := b.STB && choose

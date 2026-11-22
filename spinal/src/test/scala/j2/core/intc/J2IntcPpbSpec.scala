@@ -58,7 +58,7 @@ class J2IntcPpbSpec extends munit.FunSuite {
           size: Int = 2,
           error: Boolean = false
       ): Long = {
-        b.address.HADDR  #= (0xffffe900L + offset); b.address.HWRITE #= write
+        b.address.HADDR  #= (0xe0000900L + offset); b.address.HWRITE #= write
         b.address.HTRANS #= 2; b.address.HSIZE                       #= size
         sleep(1); assert(b.HREADY.toBoolean); edge()
         b.address.HTRANS #= 0; b.HWDATA #= data
@@ -117,7 +117,7 @@ class J2IntcPpbSpec extends munit.FunSuite {
       dut.clockDomain.deassertReset(); for (_ <- 0 until 6) edge()
       def access(core: Int, offset: Int, data: Option[Long] = None): Long = {
         val b = dut.io.buses(core)
-        b.address.HADDR  #= (0xffffe900L + offset)
+        b.address.HADDR  #= (0xe0000900L + offset)
         b.address.HWRITE #= data.nonEmpty; b.address.HTRANS #= 2
         sleep(1); assert(b.HREADY.toBoolean); edge()
         b.address.HTRANS #= 0; b.HWDATA #= data.getOrElse(0L)

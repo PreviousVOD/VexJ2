@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#define J2_SYSTEM_INFO_ADDRESS UINT32_C(0xffffe000)
+#define J2_SYSTEM_INFO_ADDRESS UINT32_C(0xe0000000)
 
 static inline uint32_t system_info(void) {
     return *(volatile const uint32_t *)J2_SYSTEM_INFO_ADDRESS;

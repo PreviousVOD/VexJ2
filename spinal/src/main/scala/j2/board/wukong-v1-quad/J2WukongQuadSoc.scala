@@ -2,7 +2,7 @@ package j2.board.wukong_v1_quad
 
 import j2.board.wukong_v1.J2WukongSocBase
 
-import j2.bus.{J2Ahb, J2Apb, J2Biu, J2ReadCacheConfig}
+import j2.bus.{J2AddressMap, J2Ahb, J2Apb, J2Biu, J2ReadCacheConfig}
 import j2.bus.ahb5._
 import j2.bus.apb.Apb4Matrix
 import j2.core.{J2CoreConfig, J2Core}
@@ -16,8 +16,8 @@ import spinal.lib.io.TriStateArray
 /** Four independent CPUs sharing Wukong memories and a board-owned peripheral domain. */
 final class J2WukongQuadSoc(
     config: J2SocConfig,
-    ipcBase: BigInt = 0xff008000L,
-    coreControlBase: BigInt = 0xff009000L,
+    ipcBase: BigInt = 0x40008000L,
+    coreControlBase: BigInt = 0x40009000L,
     ipcFifoDepth: Int = 4
 ) extends J2WukongSocBase {
   private val romMapping    = SizeMapping(0x00000000L, 0x00008000L)
@@ -25,7 +25,7 @@ final class J2WukongQuadSoc(
   private val flashMapping  = SizeMapping(config.xipBase, config.xipBytes)
   private val memoryMapping = SizeMapping(config.memoryBase, config.memoryBytes)
   private val apbMappings = Seq(
-    SizeMapping(0xff000000L, 0x1000), // GPIO
+    SizeMapping(J2AddressMap.pioBase, 0x1000), // GPIO
     SizeMapping(config.scifBase, 0x1000),
     SizeMapping(config.spiControlBase, 0x1000), // Application flash control
     SizeMapping(config.cmtBase, 0x1000),
@@ -35,11 +35,9 @@ final class J2WukongQuadSoc(
   )
   for (mapping <- apbMappings) {
     require(
-      mapping.base % 4096 == 0 && mapping.base >= 0 && mapping.base + mapping.size <= (BigInt(
-        1
-      ) << 32)
+      mapping.base % 4096 == 0 && J2AddressMap.externalIpContains(mapping.base, mapping.size),
+      "board peripherals must be 4 KiB aligned within external IP space"
     )
-    require(mapping.base + mapping.size <= 0xffffe000L || mapping.base >= 0xfffff000L)
   }
   require(!SizeMapping.verifyOverlapping(apbMappings), "board peripheral windows overlap")
   // One BIU owns this board's peripheral domain; unmapped APB addresses fault.

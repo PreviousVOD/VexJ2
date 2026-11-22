@@ -59,10 +59,10 @@ class BoardSocSpec extends munit.FunSuite {
       val profile = BoardProfile(
         if (relocate)
           values ++ Map(
-            "scifBase" -> "0xff006000",
-            "cmtBase" -> "0xff007000",
-            "spiControlBase" -> "0xff008000",
-            "xipCacheControlBase" -> "0xff009000",
+            "scifBase" -> "0x40006000",
+            "cmtBase" -> "0x40007000",
+            "spiControlBase" -> "0x40008000",
+            "xipCacheControlBase" -> "0x40009000",
             "sramBytes" -> "65536",
             "scifFifoDepth" -> "16",
             "interruptSources" -> "PIO,SCIF_BRI,SCIF_RXI,CMT1,SCIF_TXI,CMT0,SCIF_ERI"

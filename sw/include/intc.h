@@ -7,7 +7,7 @@
 #include "j2_board_irqs.h"
 #include "j2_intc_regs.h"
 
-#define J2_INTC_BASE     UINT32_C(0xffffe900)
+#define J2_INTC_BASE     UINT32_C(0xe0000900)
 #define INTC_REG(offset) (*(volatile uint32_t *)(J2_INTC_BASE + (offset)))
 #define INTC_ISER(word)  INTC_REG(J2_INTC_ISER_OFFSET + 4U * (word))
 #define INTC_ICER(word)  INTC_REG(J2_INTC_ICER_OFFSET + 4U * (word))

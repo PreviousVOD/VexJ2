@@ -21,7 +21,7 @@ class J2WishboneInterconSpec extends munit.FunSuite {
       matrix.addSlaves(
         rom.bus -> SizeMapping(0x0000, 0x1000),
         ram.bus -> SizeMapping(0x1000, 0x1000),
-        uart.bus -> SizeMapping(0xff001000L, 0x1000)
+        uart.bus -> SizeMapping(0x40001000L, 0x1000)
       )
       matrix.addMaster(data.bus, Seq(rom.bus, ram.bus, uart.bus))
       matrix.addMaster(other.bus, Seq(rom.bus, ram.bus, uart.bus))
@@ -73,7 +73,7 @@ class J2WishboneInterconSpec extends munit.FunSuite {
       assert(!dut.uart.bus.CYC.toBoolean)
       stop(dut.data.bus); stop(dut.instruction.bus); step()
 
-      start(dut.data.bus, 0xff001000L)
+      start(dut.data.bus, 0x40001000L)
       dut.data.bus.WE #= true
       awaitAck(dut.data.bus)
       assert(dut.uart.bus.CYC.toBoolean)

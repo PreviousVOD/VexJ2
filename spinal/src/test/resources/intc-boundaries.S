@@ -95,8 +95,8 @@ failed:
   bra finished
   nop
 .align 2
-intc_base: .long 0xffffe900
-ipr_base: .long 0xffffea00
+intc_base: .long 0xe0000900
+ipr_base: .long 0xe0000a00
 report_base: .long 0x600
 sr_address: .long 0x700
 tas_address: .long 0x704

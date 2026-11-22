@@ -1,5 +1,7 @@
 package j2.soc
 
+import j2.bus.J2AddressMap
+
 final case class J2SocConfig(
     clockHz: Int = 32000000,
     romHex: String = sys.env.getOrElse("J2_ROM_HEX", "../build/verilog/xip/j2_validation_rom.hex"),
@@ -11,12 +13,12 @@ final case class J2SocConfig(
     memoryBytes: BigInt = 0x00800000L,
     uartBaud: Int = 19200,
     sramBytes: Int = 32768,
-    scifBase: BigInt = 0xff001000L,
-    cmtBase: BigInt = 0xff003000L,
+    scifBase: BigInt = 0x40001000L,
+    cmtBase: BigInt = 0x40003000L,
     interruptSources: Seq[String] = Seq.empty,
     scifFifoDepth: Int = 0,
-    spiControlBase: BigInt = 0xff002000L,
-    xipCacheControlBase: BigInt = 0xff004000L
+    spiControlBase: BigInt = 0x40002000L,
+    xipCacheControlBase: BigInt = 0x40004000L
 ) {
   require(interruptSources.size <= 192, "SH-2 INTC supports at most 192 sources")
   require(interruptSources.distinct.size == interruptSources.size, "duplicate interrupt source")
@@ -24,23 +26,19 @@ final case class J2SocConfig(
   require(scifFifoDepth >= 0 && scifFifoDepth <= 255, "SCIF FIFO depth must be 0–255")
   require(clockHz > 0)
   private val controlBases = Seq(scifBase, cmtBase, spiControlBase, xipCacheControlBase)
-  for (base <- controlBases) {
+  for (base <- controlBases)
     require(
-      base >= 0 && base % 4096 == 0 && base + 4096 <= (BigInt(1) << 32),
-      "Peripheral control windows must be 4 KiB aligned in the 32-bit address space"
+      base % 4096 == 0 && J2AddressMap.externalIpContains(base, 4096),
+      "Peripheral control windows must be 4 KiB aligned within external IP space"
     )
-    require(
-      base + 4096 <= 0xffffe000L || base >= 0xfffff000L,
-      "Peripheral controls must not overlap private PPB"
-    )
-  }
   require(controlBases.distinct.size == controlBases.size, "peripheral control windows overlap")
+  require(!controlBases.contains(J2AddressMap.pioBase), "peripheral control overlaps GPIO")
   require(
     sramBytes >= 4096 && (sramBytes & (sramBytes - 1)) == 0,
     "SRAM size must be a power of two, at least 4 KiB"
   )
   private val sramEnd = BigInt(0x8000) + sramBytes
-  require(sramEnd <= 0xff000000L)
+  require(sramEnd <= J2AddressMap.externalIp.base)
   require(sramEnd <= xipBase || xipBase + xipBytes <= 0x8000, "SRAM overlaps XIP")
   require(
     sramEnd <= memoryBase || memoryBase + memoryBytes <= 0x8000,

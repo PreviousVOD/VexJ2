@@ -75,7 +75,7 @@ flowchart LR
 Keep reusable MAC/control logic in `j2.periph`, Xilinx pad/clock-forwarding
 primitives in `j2.vendor.xilinx`, and physical pins, clock domains and interrupt
 wiring in `j2.board.wukong_v1`. Extend only `J2WukongSoc`; Tang's peripheral set
-and the CPU remain unchanged. Propose a board property `ethernetBase=0xff005000`
+and the CPU remain unchanged. Propose a board property `ethernetBase=0x40005000`
 with a 4 KiB APB window, after checking overlap, and append `ETH` to Wukong's
 `interruptSources`. Generate firmware constants through the existing property
 flow. Register offsets remain a design decision for the implementation stage.
@@ -291,7 +291,7 @@ Additional integration requirements:
 - **Address space:** ping-pong buffers and control registers extend through
   offset `0x1ffc`, requiring an 8 KiB window. Replace the custom design's
   proposed 4 KiB mapping with an aligned region, provisionally
-  `ethernetBase=0xff006000`, size `0x2000`, subject to overlap validation.
+  `ethernetBase=0x40006000`, size `0x2000`, subject to overlap validation.
   [PG135 register space](https://docs.amd.com/r/en-US/pg135-axi-ethernetlite/Register-Space)
 - **MDIO:** enable `C_INCLUDE_MDIO`. The address/write/read/control registers
   are at `0x7e4/0x7e8/0x7ec/0x7f0`. Control bit 3 enables MDIO and bit 0

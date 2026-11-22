@@ -1,6 +1,6 @@
 package j2.core.ppb
 
-import j2.bus.J2Ahb
+import j2.bus.{J2AddressMap, J2Ahb}
 import j2.bus.ahb5._
 import j2.bus.apb._
 import spinal.core._
@@ -8,9 +8,9 @@ import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
 
 object J2Ppb {
-  val aperture   = SizeMapping(BigInt("ffffe000", 16), 0x1000)
-  val systemInfo = SizeMapping(BigInt("ffffe000", 16), 0x100)
-  val intc       = SizeMapping(BigInt("ffffe900", 16), 0x200)
+  val aperture   = J2AddressMap.ppb
+  val systemInfo = SizeMapping(aperture.base, 0x100)
+  val intc       = SizeMapping(aperture.base + 0x900, 0x200)
 }
 
 /** Split the private aperture from an external manager port. Address selection and response
@@ -53,7 +53,7 @@ final class J2PpbRouter extends Component {
   io.external.HWDATA := io.input.HWDATA
 }
 
-/** Core-local width/protection checks, then the AHB/APB bridge and private matrix. The INTC port
+/** Core-local width/alignment checks, then the AHB/APB bridge and private matrix. The INTC port
   * uses absolute addresses; system information is a private read-only leaf.
   */
 final class J2PpbFabric(coreId: Int = 0, coreCount: Int = 1) extends Component {
@@ -64,7 +64,7 @@ final class J2PpbFabric(coreId: Int = 0, coreCount: Int = 1) extends Component {
   private val bridge = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
   private val error  = new Ahb5DefaultSubordinate(J2Ahb.config)
   private val legal = J2Ppb.aperture.hit(io.bus.address.HADDR) &&
-    io.bus.address.HPROT(0) && io.bus.address.HSIZE === 2 &&
+    io.bus.address.HSIZE === 2 &&
     io.bus.address.HADDR(1 downto 0) === 0
   private val dataLegal = RegInit(False)
   when(io.bus.HREADY)(dataLegal := io.bus.HSEL && legal)

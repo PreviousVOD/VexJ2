@@ -132,13 +132,16 @@ class WukongQuadSpec extends munit.FunSuite {
         "QUAD=1",
         "ITERATIONS=1",
         "UART_BAUD=1000000",
+        s"J2_CLOCK_HZ=${profile.clockHz}",
         s"CROSS=$prefix",
         "sim"
       ).!,
       0
     )
     val out =
-      Paths.get("../build/sw/coremark-sim/wukong-v1-quad/64000000/performance-1-quad-uart1000000")
+      Paths.get(
+        s"../build/sw/coremark-sim/wukong-v1-quad/${profile.clockHz}/performance-1-quad-uart1000000"
+      )
     val hex = out.resolve("main.hex").toString
     assertEquals(
       Seq("python3", "../tools/gen_verilog_rom.py", out.resolve("main.bin").toString, hex).!,
@@ -156,16 +159,17 @@ class WukongQuadSpec extends munit.FunSuite {
       dut.io.native.readValid  #= false
       dut.io.native.readEnd    #= true
       dut.io.native.readData   #= 0
-      val received = new StringBuilder
+      val received    = new StringBuilder
+      val uartBitTime = 250L * profile.clockHz / 1000000
       fork {
         waitUntil(!dut.io.reset.toBoolean)
         while (true) {
           waitUntil(!dut.io.uartTx.toBoolean)
-          sleep(16000 + 8000)
+          sleep(uartBitTime + uartBitTime / 2)
           var value = 0
           for (bit <- 0 until 8) {
             if (dut.io.uartTx.toBoolean) { value |= 1 << bit }
-            sleep(16000)
+            sleep(uartBitTime)
           }
           assert(dut.io.uartTx.toBoolean, "UART stop bit")
           received.append(value.toChar)

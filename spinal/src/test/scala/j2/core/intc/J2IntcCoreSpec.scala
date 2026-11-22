@@ -46,8 +46,8 @@ class J2IntcCoreSpec extends munit.FunSuite {
           0x2cL -> 0x2000L,
           0x24L -> 0x2000L,
           0x1030L -> 0x300L,
-          0x1020L -> 0xffffe900L,
-          0x1024L -> 0xffffea00L,
+          0x1020L -> 0xe0000900L,
+          0x1024L -> 0xe0000a00L,
           0x1028L -> 0x400L,
           0x2028L -> 0x500L
         )
@@ -82,7 +82,7 @@ class J2IntcCoreSpec extends munit.FunSuite {
           if (dut.io.dbus.STB.toBoolean) {
             if (dataWait == latency + 1) {
               val addr = dut.io.dbus.ADR.toLong
-              assert((addr & 0xfffff000L) != 0xffffe000L, "PPB leaked onto the shared bus")
+              assert((addr & 0xf0000000L) != 0xe0000000L, "PPB leaked onto the shared bus")
               if (dut.io.dbus.WE.toBoolean) {
                 memory(addr) = dut.io.dbus.DAT_MOSI.toLong
                 writes += addr

@@ -80,14 +80,24 @@ class BoardConfigTests(unittest.TestCase):
 
     def test_boot_peripheral_address_validation(self):
         profile = load("wukong-v1", {})
-        moved = validate(dict(profile, scifBase="0xff006000", cmtBase="0xff007000"))
-        self.assertEqual(moved["scifBase"], "0xff006000")
-        for key, value in (("scifBase", "-4096"), ("scifBase", "0xff006001"),
+        moved = validate(dict(profile, scifBase="0x40006000", cmtBase="0x40007000"))
+        self.assertEqual(moved["scifBase"], "0x40006000")
+        for key, value in (("scifBase", "-4096"), ("scifBase", "0x40006001"),
                            ("cmtBase", "0x100000000"), ("cmtBase", profile["scifBase"]),
-                           ("scifBase", "0xffffe000"), ("spiControlBase", "0xff008001"),
+                           ("scifBase", "0xe0000000"), ("spiControlBase", "0x40008001"),
                            ("spiControlBase", profile["scifBase"]),
                            ("xipCacheControlBase", profile["spiControlBase"]),
-                           ("xipCacheControlBase", "0xffffe000")):
+                           ("xipCacheControlBase", "0xe0000000")):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                validate(dict(profile, **{key: value}))
+
+    def test_external_ip_region_and_quad_controls(self):
+        profile = load("wukong-v1-quad", {})
+        self.assertEqual(validate(dict(profile, scifBase="0x4ffff000"))["scifBase"], "0x4ffff000")
+        for key, value in (("scifBase", "0xff001000"), ("cmtBase", "0x50000000"),
+                           ("scifBase", "0x40000000"), ("ipcBase", "0xe0000000"),
+                           ("coreControlBase", profile["ipcBase"]),
+                           ("ipcBase", "0x40008001")):
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 validate(dict(profile, **{key: value}))
 
@@ -120,18 +130,18 @@ class BoardConfigTests(unittest.TestCase):
         import subprocess
         root = Path(__file__).resolve().parents[1]
         profile = validate(dict(load("wukong-v1", {}),
-                                scifBase="0xff006000", cmtBase="0xff007000",
-                                spiControlBase="0xff008000", xipCacheControlBase="0xff009000"))
+                                scifBase="0x40006000", cmtBase="0x40007000",
+                                spiControlBase="0x40008000", xipCacheControlBase="0x40009000"))
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             generate(profile, out)
             includes = ['-I', str(out / 'include'), '-include', str(out / 'rom/board.h'), '-I', str(root / 'sw/include')]
             source = '#include "scif.h"\n#include "cmt.h"\n#include "j2_board_irqs.h"\n'
             subprocess.run(['cc', *includes, '-x', 'c', '-c', '-o', str(out / 'c.o'), '-'],
-                           input=source + '_Static_assert(SCIF_BASE == 0xff006000, "SCIF base");\n'
-                           '_Static_assert(CMT_CMCSR_ADDRESS(1) == 0xff007008, "CMT base");\n'
-                           '_Static_assert(J2_SPI_CONTROL_BASE == 0xff008000, "SPI control");\n'
-                           '_Static_assert(J2_XIP_CACHE_CONTROL_BASE == 0xff009000, "cache control");\n',
+                           input=source + '_Static_assert(SCIF_BASE == 0x40006000, "SCIF base");\n'
+                           '_Static_assert(CMT_CMCSR_ADDRESS(1) == 0x40007008, "CMT base");\n'
+                           '_Static_assert(J2_SPI_CONTROL_BASE == 0x40008000, "SPI control");\n'
+                           '_Static_assert(J2_XIP_CACHE_CONTROL_BASE == 0x40009000, "cache control");\n',
                            text=True, check=True)
             subprocess.run(['cc', *includes, '-x', 'assembler-with-cpp', '-c',
                             '-o', str(out / 'asm.o'), '-'],

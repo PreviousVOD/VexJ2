@@ -2,11 +2,21 @@
 
 [CPU architecture](cpu-architecture.md) · [APB4](apb.md) · [SoC reference](soc.md)
 
-Each core owns a data-only private peripheral bus (PPB) at
-`0xffffe000–0xffffefff`. System Info occupies `0xffffe000–0xffffe0ff`; INTC occupies `0xffffe900–0xffffeaff`.
-`J2PpbPlugin` routes these data accesses locally; they never reach the SoC
-matrix. Instruction fetches into PPB fault locally, without adding a pipeline
-stage to ordinary instruction fetch. Unassigned PPB addresses fault.
+Each core owns an executable, non-cacheable private peripheral bus (PPB) at
+`0xe0000000–0xefffffff`. System Info occupies `0xe0000000–0xe00000ff`; INTC occupies `0xe0000900–0xe0000aff`.
+
+Offsets `0x100` and `0x200` are reserved for planned UDI control and UBC;
+neither is implemented yet. UBC will expose one register block shared by the ASE
+monitor and application software. The first five controller channels are
+reserved for ASE by convention; application writes preserve those channel fields.
+Offset `0x300` is unassigned, not a second UBC bank.
+
+`J2PpbPlugin` routes instruction and data accesses locally; they never reach the
+SoC matrix. Both ports share a private BIU and the same mapped targets. The entire
+PPB range is executable: instruction fetches read mapped register words through
+the APB bridge, retaining the instruction attribute in PPROT. Unassigned PPB
+addresses still fault on both ports. Ordinary external fetches bypass the private
+arbiter. Future ASE RAM belongs within PPB; no RAM is added by this routing change.
 
 The controller uses NVIC-style enable/pending aliases with SH-2 priority and
 exception entry. It does not emulate a particular Renesas register layout.
@@ -18,16 +28,16 @@ SH-2A register banks are outside this controller.
 
 ## System Info
 
-The read-only word at `0xffffe000` holds the local core ID in bits 15:0 and
+The read-only word at `0xe0000000` holds the local core ID in bits 15:0 and
 configured core count in bits 31:16. Single-core targets return `0x00010000`;
 Wukong quad returns `0x00040000` through `0x00040003`. These are elaboration-time
 `J2CoreConfig.coreId/coreCount` constants, independent of AHB manager IDs.
 Writes are ignored; remaining words in the 256-byte block read zero. Accesses
-follow PPB's aligned-word/data-only rules. Firmware uses `sw/include/system_info.h`.
+follow the current registers' aligned-word access rules. Firmware uses `sw/include/system_info.h`.
 
 ## INTC register map
 
-All registers are 32 bits; offsets are relative to INTC base `0xffffe900`.
+All registers are 32 bits; offsets are relative to INTC base `0xe0000900`.
 Control banks reserve eight words each, independent of the configured count.
 
 | Offset | Register | Read | Write |
@@ -110,7 +120,7 @@ source/vector definitions.
 
 ## Validation
 
-`make spinal-test` covers PPB routing and execution rejection, aligned-word
+`make spinal-test` covers PPB execution, instruction/data sharing, unmapped fetch faults, aligned-word
 access rules, reserved registers, source-count boundaries, APB strobes,
 priority ties, pending races, stale candidates, NMI, SLEEP/RTE, fault precedence
 and interrupt boundaries. `BoardSocSpec` exercises both real SoCs with default

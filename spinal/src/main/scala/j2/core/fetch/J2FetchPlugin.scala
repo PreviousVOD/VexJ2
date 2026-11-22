@@ -2,6 +2,7 @@ package j2.core.fetch
 
 import j2.core.isa.J2Predecoder
 import j2.core._
+import j2.bus.J2AddressMap
 import j2.bus.ahb5._
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
@@ -61,8 +62,9 @@ final class J2FetchPlugin(masterId: Int = 0) extends FiberPlugin with J2FetchSer
     io.address.HWRITE := False
     io.address.HSIZE  := 2
     io.address.HBURST := Ahb5Burst.SINGLE
-    // Cacheable, non-bufferable, privileged instruction access.
-    io.address.HPROT     := B"1010"
+    // Device apertures stay non-cacheable on both CPU ports.
+    val deviceAccess = J2AddressMap.externalIp.hit(a.address) || J2AddressMap.ppb.hit(a.address)
+    io.address.HPROT     := Mux(deviceAccess, B"0010", B"1010")
     io.address.HMASTER   := masterId
     io.address.HMASTLOCK := False
     // A pending prefetch must not enter the fabric behind our own TAS reservation.

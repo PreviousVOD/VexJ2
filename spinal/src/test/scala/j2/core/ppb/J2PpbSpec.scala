@@ -58,8 +58,8 @@ class J2PpbSpec extends munit.FunSuite {
       }
       reset()
       // Consecutive external instruction addresses/data pass without an added clock cycle,
-      // including the words immediately before and after the execute-never aperture.
-      for (addr <- Seq(0x1000L, 0x1004L, 0xffffdffcL, 0xfffff000L)) {
+      // including the words immediately before and after the private aperture.
+      for (addr <- Seq(0x1000L, 0x1004L, 0xdffffffcL, 0xf0000000L, 0xffffe000L)) {
         address(addr, prot = 10)
         assert(b.HREADY.toBoolean)
         assertEquals(e.address.HTRANS.toInt, 2)
@@ -70,18 +70,22 @@ class J2PpbSpec extends munit.FunSuite {
         edge()
       }
       b.address.HTRANS #= 0; edge()
-      // Every reserved word succeeds. Invalid widths/alignment/protection never reach APB.
-      val cases = (0 until 0x200 by 4).map(i => (0xffffe900L + i, 2, 3, false)) ++ Seq(
-        (0xffffe900L, 0, 3, true),
-        (0xffffe900L, 1, 3, true),
-        (0xffffe901L, 2, 3, true),
-        (0xffffe902L, 2, 3, true),
-        (0xffffe900L, 3, 3, true),
-        (0xffffe900L, 2, 2, true),
-        (0xffffe100L, 2, 3, true),
-        (0xffffe8fcL, 2, 3, true),
-        (0xffffeb00L, 2, 3, true),
-        (0xffffeffcL, 2, 3, true)
+      // Instruction and data reads reach the same leaf. Invalid widths/alignment fault.
+      val cases = (0 until 0x200 by 4).map(i => (0xe0000900L + i, 2, 3, false)) ++ Seq(
+        (0xe0000900L, 0, 3, true),
+        (0xe0000900L, 1, 3, true),
+        (0xe0000901L, 2, 3, true),
+        (0xe0000902L, 2, 3, true),
+        (0xe0000900L, 3, 3, true),
+        (0xe0000900L, 2, 2, false),
+        (0xe0000100L, 2, 3, true),
+        (0xe00008fcL, 2, 3, true),
+        (0xe0000b00L, 2, 3, true),
+        (0xe0000ffcL, 2, 3, true),
+        (0xe0001000L, 2, 3, true),
+        (0xe1000000L, 2, 3, true),
+        (0xeffffffcL, 2, 3, true),
+        (0xeffffffcL, 2, 2, true)
       )
       for ((addr, size, prot, error) <- cases; write <- Seq(false, true)) {
         address(addr, size, write, lock = true, prot = prot)
@@ -98,6 +102,7 @@ class J2PpbSpec extends munit.FunSuite {
             assertEquals(p.PADDR.toLong, addr)
             assertEquals(p.PWRITE.toBoolean, write)
             assertEquals(p.PSTRB.toInt, if (write) 15 else 0)
+            assertEquals(p.PPROT.toInt, if ((prot & 1) == 0) 5 else 1)
             if (write) assertEquals(p.PWDATA.toLong, 0xdeadbeefL)
           }
           edge(); clocks += 1
@@ -113,7 +118,7 @@ class J2PpbSpec extends munit.FunSuite {
       // External data waits while the next address points at PPB; no early APB request.
       address(0x1000, lock = true); assert(b.HREADY.toBoolean); edge()
       e.HREADY #= false
-      address(0xffffe900L)
+      address(0xe0000900L)
       for (_ <- 0 until 4) {
         assert(!b.HREADY.toBoolean); assertEquals(b.HRDATA.toLong, 0x12345678L)
         assertEquals(p.PSEL.toInt, 0); isolated(); edge()
@@ -127,7 +132,7 @@ class J2PpbSpec extends munit.FunSuite {
       for (_ <- 0 until 6) {
         assert(!b.HREADY.toBoolean); isolated(); edge()
       }
-      assertEquals(p.PADDR.toLong, 0xffffe900L)
+      assertEquals(p.PADDR.toLong, 0xe0000900L)
       assert(p.PENABLE.toBoolean)
       // Even once APB completes, an unready external port must not lose the next address.
       e.HREADY #= false; p.PREADY #= true; edge()
@@ -145,7 +150,7 @@ class J2PpbSpec extends munit.FunSuite {
       edge(); e.HREADY #= true; edge()
 
       // APB errors retain ownership even with an external next address.
-      address(0xffffe900L); edge()
+      address(0xe0000900L); edge()
       address(0x3000); p.PSLVERR #= true
       var cycles = 0
       var errors = 0
@@ -158,7 +163,7 @@ class J2PpbSpec extends munit.FunSuite {
       b.address.HTRANS #= 0; edge(); p.PSLVERR #= false
 
       // Reset an in-flight private transfer; it must not leave a stale response or lock.
-      address(0xffffe900L, lock = true); edge(); p.PREADY #= false
+      address(0xe0000900L, lock = true); edge(); p.PREADY #= false
       b.address.HTRANS                                    #= 0; edge(); edge(); isolated()
       reset()
       p.PREADY #= true; b.address.HMASTLOCK #= false

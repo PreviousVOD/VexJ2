@@ -142,7 +142,7 @@ struct SysBus {
             return 0x04;  // STATUS: TX FIFO empty, RX empty
         }
 
-        if ((a & 0xfffff000u) == 0xff001000u) {
+        if ((a & 0xfffff000u) == 0x40001000u) {
             unsigned offset = a & 0xffc;
             if (offset > 0x28) {
                 return 0;
@@ -195,7 +195,7 @@ struct SysBus {
             return uint32_t(scif[index]) << shift;
         }
 
-        if ((a & 0xfffff000u) == 0xff003000u) {
+        if ((a & 0xfffff000u) == 0x40003000u) {
             return cmt.access(a, wr, we, d);
         }
 

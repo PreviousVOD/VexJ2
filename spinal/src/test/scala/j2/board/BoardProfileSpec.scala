@@ -53,28 +53,35 @@ class BoardProfileSpec extends munit.FunSuite {
       val values = BoardProfile.load(board, Map.empty).values
       val config = BoardProfile(
         values ++ Map(
-          "scifBase" -> "0xff006000",
-          "cmtBase" -> "0xff007000",
-          "spiControlBase" -> "0xff008000",
-          "xipCacheControlBase" -> "0xff009000"
+          "scifBase" -> "0x40006000",
+          "cmtBase" -> "0x40007000",
+          "spiControlBase" -> "0x40008000",
+          "xipCacheControlBase" -> "0x40009000"
         )
       )
         .socConfig("")
-      assertEquals(config.scifBase, BigInt(0xff006000L))
-      assertEquals(config.cmtBase, BigInt(0xff007000L))
-      assertEquals(config.spiControlBase, BigInt(0xff008000L))
-      assertEquals(config.xipCacheControlBase, BigInt(0xff009000L))
+      assertEquals(config.scifBase, BigInt(0x40006000L))
+      assertEquals(config.cmtBase, BigInt(0x40007000L))
+      assertEquals(config.spiControlBase, BigInt(0x40008000L))
+      assertEquals(config.xipCacheControlBase, BigInt(0x40009000L))
+      assertEquals(
+        BoardProfile(values.updated("scifBase", "0x4ffff000")).socConfig("").scifBase,
+        BigInt(0x4ffff000L)
+      )
       for (
         (key, value) <- Seq(
           "scifBase" -> "-4096",
-          "scifBase" -> "0xff006001",
+          "scifBase" -> "0x40006001",
           "cmtBase" -> "0x100000000",
           "cmtBase" -> values("scifBase"),
-          "scifBase" -> "0xffffe000",
-          "spiControlBase" -> "0xff008001",
+          "scifBase" -> "0xe0000000",
+          "scifBase" -> "0xff001000",
+          "scifBase" -> "0x40000000",
+          "scifBase" -> "0x50000000",
+          "spiControlBase" -> "0x40008001",
           "spiControlBase" -> values("scifBase"),
           "xipCacheControlBase" -> values("spiControlBase"),
-          "xipCacheControlBase" -> "0xffffe000"
+          "xipCacheControlBase" -> "0xe0000000"
         )
       )
         intercept[IllegalArgumentException](BoardProfile(values.updated(key, value)))

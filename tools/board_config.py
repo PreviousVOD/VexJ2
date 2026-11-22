@@ -55,21 +55,22 @@ def validate(values):
     if number("memoryBase") % 16:
         raise ValueError("memory base must be 16-byte aligned")
     control_keys = ("scifBase", "cmtBase", "spiControlBase", "xipCacheControlBase")
+    control_keys += tuple(key for key in ("ipcBase", "coreControlBase") if key in values)
     for key in control_keys:
         base = number(key)
-        if base < 0 or base % 4096 or base + 4096 > (1 << 32):
-            raise ValueError("peripheral control windows must be 4 KiB aligned in the 32-bit address space")
-        if base < 0xfffff000 and base + 4096 > 0xffffe000:
-            raise ValueError("peripheral control overlaps private PPB")
+        if base % 4096 or not 0x40000000 <= base < base + 4096 <= 0x50000000:
+            raise ValueError("peripheral control windows must be 4 KiB aligned within external IP space")
     if len({number(key) for key in control_keys}) != len(control_keys):
         raise ValueError("peripheral control windows overlap")
+    if any(number(key) == 0x40000000 for key in control_keys):
+        raise ValueError("peripheral control overlaps GPIO")
     sram = number("sramBytes")
     if sram < 4096 or sram >= (1 << 31) or sram & (sram - 1):
         raise ValueError("SRAM size must be a power of two, at least 4 KiB")
     for base, size in (("xipBase", "xipBytes"), ("memoryBase", "memoryBytes")):
         if 0x8000 < number(base) + number(size) and number(base) < 0x8000 + sram:
             raise ValueError("SRAM overlaps another memory window")
-    if 0x8000 + sram > 0xff000000:
+    if 0x8000 + sram > 0x40000000:
         raise ValueError("SRAM overlaps peripherals")
     return values
 

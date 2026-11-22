@@ -1,6 +1,6 @@
 package j2.board.wukong_v1
 
-import j2.bus.{J2Ahb, J2Apb, J2Biu, J2ReadCacheConfig}
+import j2.bus.{J2AddressMap, J2Ahb, J2Apb, J2Biu, J2ReadCacheConfig}
 import j2.bus.ahb5._
 import j2.bus.apb.Apb4Matrix
 import j2.core.{J2CoreConfig, J2Core}
@@ -30,7 +30,7 @@ final class J2WukongSoc(config: J2SocConfig) extends J2WukongSocBase {
   private val flashMapping  = SizeMapping(config.xipBase, config.xipBytes)
   private val memoryMapping = SizeMapping(config.memoryBase, config.memoryBytes)
   private val apbMappings = Seq(
-    SizeMapping(0xff000000L, 0x1000), // GPIO
+    SizeMapping(J2AddressMap.pioBase, 0x1000), // GPIO
     SizeMapping(config.scifBase, 0x1000),
     SizeMapping(config.spiControlBase, 0x1000), // Application flash control
     SizeMapping(config.cmtBase, 0x1000),

@@ -1,6 +1,7 @@
 package j2.core.execute
 
 import j2.core._
+import j2.bus.J2AddressMap
 import j2.bus.ahb5._
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
@@ -63,8 +64,9 @@ final class J2MemoryPlugin(masterId: Int = 1) extends FiberPlugin with J2MemoryS
       J2MemSize.LONG -> U(2, 3 bits)
     )
     io.address.HBURST := Ahb5Burst.SINGLE
-    // Memory may be cached; the peripheral aperture remains non-cacheable.
-    io.address.HPROT     := Mux(ma.address(31 downto 24) === 0xff, B"0011", B"1011")
+    // Both shared IP and private PPB data accesses are non-cacheable.
+    val deviceAccess = J2AddressMap.externalIp.hit(ma.address) || J2AddressMap.ppb.hit(ma.address)
+    io.address.HPROT     := Mux(deviceAccess, B"0011", B"1011")
     io.address.HMASTER   := masterId
     io.address.HMASTLOCK := a.locked
     io.address.HTRANS    := Mux(a.active && !a.addressSent, Ahb5Trans.NONSEQ, Ahb5Trans.IDLE)

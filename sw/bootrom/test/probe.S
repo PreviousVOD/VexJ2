@@ -48,7 +48,7 @@ handoff_failed:
   nop
 .align 2
 control_address: .long (SCIF_BASE + SCIF_SCSCR)
-enable_address: .long 0xffffe910
+enable_address: .long 0xe0000910
 status_address: .long (SCIF_BASE + SCIF_SCFSR)
 data_address: .long (SCIF_BASE + SCIF_SCFTDR)
 message: .asciz "Wukong loader app passed\r\n"

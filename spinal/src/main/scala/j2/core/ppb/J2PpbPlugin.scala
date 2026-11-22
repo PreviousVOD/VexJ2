@@ -1,7 +1,6 @@
 package j2.core.ppb
 
-import j2.bus.ahb5.Ahb5DefaultSubordinate
-import j2.bus.J2Ahb
+import j2.bus.{J2Ahb, J2Biu}
 import j2.core._
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
@@ -22,13 +21,16 @@ final class J2PpbPlugin(coreId: Int = 0, coreCount: Int = 1)
     val data       = new J2PpbRouter
     val fetch      = new J2PpbRouter
     val fabric     = new J2PpbFabric(coreId, coreCount)
-    val fetchError = new Ahb5DefaultSubordinate(J2Ahb.config)
+    val privateBiu = new J2Biu(J2Ahb.config, 2)
     data.io.input <> dataBus
     fetch.io.input <> instructionBus
     external.dbus <> data.io.external
     external.ibus <> fetch.io.external
-    fabric.io.bus <> data.io.privateBus
-    fetchError.io.bus <> fetch.io.privateBus
+    // PPB is executable: both CPU ports reach the same core-private destinations.
+    // Keep response ownership and atomic reservations inside this private domain.
+    privateBiu.io.managers(0) <> fetch.io.privateBus
+    privateBiu.io.managers(1) <> data.io.privateBus
+    fabric.io.bus <> privateBiu.io.subordinate
 
     val source = fabric.io.intc
     val target = host[J2InterruptService].registers
