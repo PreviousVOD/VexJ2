@@ -47,50 +47,24 @@ final class J2WukongQuadSoc(
   private val peripheralEnd     = apbMappings.map(m => m.base + m.size).max
   private val peripheralMapping = SizeMapping(peripheralStart, peripheralEnd - peripheralStart)
 
-  private val control     = new J2CoreControl(4)
-  private val ipc         = new J2Mailbox(4, ipcFifoDepth)
-  private val parentClock = ClockDomain.current
-  // Reset only after I/D responses drain and TAS releases its reservation.
-  // No shared fabric/peripheral register is in a worker reset domain.
+  private val control = new J2CoreControl(4)
+  private val ipc     = new J2Mailbox(4, ipcFifoDepth)
+  // Core reset plugins own local reset sequencing; shared fabric/peripherals retain system reset.
   val cpus = (0 until 4).map { core =>
-    val held     = Reg(Bool()) init (core != 0)
-    val draining = RegInit(False)
-    if (core == 0) {
-      held     := False
-      draining := False
-    }
-    // Keep the large reset fanout local to each CPU and synchronize release.
-    val localReset =
-      ResetCtrl.asyncAssertSyncDeassert(parentClock.isResetActive || held, parentClock)
-    localReset.setName(s"cpuReset$core")
-    val cpuClock = parentClock.copy(reset = localReset)
-    val cpu = cpuClock(
-      new J2Core(
-        J2CoreConfig(
-          exposeDebug         = false,
-          interruptCount      = config.interruptSources.size,
-          instructionMasterId = core * 2,
-          dataMasterId        = core * 2 + 1,
-          resetControl        = true,
-          coreId              = core,
-          coreCount           = 4
-        )
+    val cpu = new J2Core(
+      J2CoreConfig(
+        exposeDebug         = false,
+        interruptCount      = config.interruptSources.size,
+        instructionMasterId = core * 2,
+        dataMasterId        = core * 2 + 1,
+        coreId              = core,
+        coreCount           = 4
       )
     )
     cpu.setName(s"cpu$core")
-    cpu.io.resetVector  := control.io.resetVector(core)
-    cpu.io.resetRequest := control.io.resetRequest(core) || draining
-    if (core != 0) {
-      when(held) {
-        when(!control.io.resetRequest(core))(held := False)
-      }.otherwise {
-        when(control.io.resetRequest(core))(draining := True)
-        when(cpu.io.resetReady) {
-          held     := True
-          draining := False
-        }
-      }
-    }
+    cpu.io.resetVector := (if (core == 0) { U(0, 32 bits) }
+                           else { control.io.resetVector(core) })
+    cpu.io.resetRequest := control.io.resetRequest(core)
     cpu
   }
   require(
@@ -148,7 +122,8 @@ final class J2WukongQuadSoc(
   J2Apb.connect(peripheralBus.io.outputs(5), ipc.io.bus)
   J2Apb.connect(peripheralBus.io.outputs(6), control.io.bus)
 
-  // This board owns the physical requests; properties define their firmware-visible order.
+  // Shared requests reach every private INTC; software enables only the sources it owns.
+  // Properties define their firmware-visible order. IPC remains local to each FIFO bank.
   private val interruptSignals = Map(
     "CMT0" -> cmt.io.interrupt(0),
     "CMT1" -> cmt.io.interrupt(1),
@@ -163,10 +138,10 @@ final class J2WukongQuadSoc(
     "board interruptSources must name every connected request exactly once"
   )
   for ((cpu, core) <- cpus.zipWithIndex) {
-    for ((name, index) <- config.interruptSources.zipWithIndex)
-      cpu.io.interrupts(index) := (if (name == "IPC") ipc.io.interrupt(core)
-                                   else if (core == 0) interruptSignals(name)
-                                   else False)
+    for ((name, index) <- config.interruptSources.zipWithIndex) {
+      cpu.io.interrupts(index) := (if (name == "IPC") { ipc.io.interrupt(core) }
+                                   else { interruptSignals(name) })
+    }
     cpu.io.nmi := True
   }
   uart.io.uart.rxd := io.uartRx

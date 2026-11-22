@@ -41,6 +41,8 @@ final class J2TangPrimerSoc(config: J2SocConfig) extends Component {
   private val cpu = new J2Core(
     J2CoreConfig(exposeDebug = false, interruptCount = config.interruptSources.size)
   )
+  cpu.io.resetRequest := False
+  cpu.io.resetVector  := 0
   private val rom  = new J2Rom(config.romHex)
   private val sram = new J2Sram(config.sramBytes)
   private val uart = new J2SCIF(config.scifFifoDepth)

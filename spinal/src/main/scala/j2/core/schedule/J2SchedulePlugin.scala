@@ -16,10 +16,7 @@ final class J2PipelineBuilderPlugin extends FiberPlugin {
   }
 }
 
-final class J2SchedulePlugin(resetControl: Boolean = false)
-    extends FiberPlugin
-    with J2ScheduleService
-    with J2PipelineService {
+final class J2SchedulePlugin extends FiberPlugin with J2ScheduleService with J2PipelineService {
   val allocation = during build new Area {
     val port                           = new J2SchedulePort
     val ready                          = RegInit(False)
@@ -62,12 +59,10 @@ final class J2SchedulePlugin(resetControl: Boolean = false)
     a.memoryRequest.size    := a.graph.state.ex.memorySize
 // TAS continuation may run while its prefetch is deferred, but the next
     // instruction must wait for that fetch to finish.
-    val mayAdvance = if (resetControl) {
-      val external = host[J2ExternalService].external
-      // Finish a locked RMW, then stop issuing. Existing I/D responses still drain.
-      external.resetReady := external.resetRequest && !m.active && !f.active && !m.locked
-      !external.resetRequest || m.locked
-    } else True
+    val reset = host[J2ResetService].reset
+    // Finish a locked RMW, then stop issuing. Existing I/D responses still drain.
+    reset.ready := reset.request && !m.active && !f.active && !m.locked
+    val mayAdvance = !reset.request || m.locked
     a.advance := a.ready && d.ready && !mul.blocked && !(f.active && d.startInstruction) && mayAdvance
     a.control           := d.control
     a.metadata          := pc.metadata

@@ -50,6 +50,24 @@ class J2CorePluginsSpec extends munit.FunSuite {
     }
   }
 
+  test("reset service is mandatory and unique") {
+    for (duplicate <- Seq(false, true)) {
+      val error = intercept[Exception] {
+        SpinalConfig(targetDirectory = "simWorkspace/plugin-invalid-reset").generateVerilog(
+          new J2Core(
+            J2CoreConfig(),
+            config => {
+              val plugins = J2CorePlugins(config)
+              if (duplicate) { plugins :+ new J2ResetPlugin }
+              else { plugins.filterNot(_.isInstanceOf[J2ResetService]) }
+            }
+          )
+        )
+      }
+      assert(error.toString.contains("J2ResetService"), error.toString)
+    }
+  }
+
   test("microstep addresses remain aligned across freeze and selective cancellation") {
     class Probe extends Component {
       val io = new Bundle {

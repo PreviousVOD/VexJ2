@@ -5,6 +5,21 @@
 instances for each core. The existing Boolean constructor remains supported.
 Generation and SoC integration use the configuration constructor.
 
+Every `J2Core` owns an independent reset domain on its enclosing HCLK, controlled
+by the required `J2ResetPlugin`. All cores expose the same `resetRequest` and
+`resetVector` inputs. The board ties a fixed primary vector to zero and supplies
+worker vectors from its control peripheral; the core has no primary/secondary
+reset policy. All cores start held and release when their request input is low.
+The plugin retains requests, waits for outstanding transfers and locked
+operations to finish, then asserts reset and synchronizes release. Its sequencer
+uses the enclosing system reset while all pipeline plugins use the local core
+reset. Quiescence request/ready signals remain an internal typed service.
+System reset must reset the shared fabric as well. There are no asynchronous bus
+crossings or extra bus pipeline stages in this arrangement.
+`resetVector` is a word-aligned table address: initial PC at +0, initial SP at +4.
+It is sampled on local reset exit. Single-core SoCs tie `resetRequest` low and
+`resetVector` to zero; quad reset control is entirely board-owned.
+
 The organization follows VexiiRiscv's plugin host, typed services, and generic
 pipeline links. The implemented ISA is now SH-2: J2's `BGND`, `CAS.L`, `SHAD`
 and `SHLD` encodings raise illegal-instruction exceptions. Complex instructions
@@ -25,6 +40,7 @@ the implementation outside these components; see [memory backends](memory-infere
 
 | Subsystem | State and responsibilities |
 |---|---|
+| `reset` | System-domain hold/drain state, internal quiescence service, local reset synchronization |
 | `fetch` | Aligned word request, retained lower halfword, opcode/address/first control word, fetch fault |
 | `decode` | Direct first operation, rising-edge continuation ROM, sequencer, hazards |
 | `schedule` | Registered slot enable, generic pipeline graph, final builder |

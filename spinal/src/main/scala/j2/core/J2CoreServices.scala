@@ -11,7 +11,6 @@ final case class J2CoreConfig(
     eventInjection: Boolean = false,
     instructionMasterId: Int = 0,
     dataMasterId: Int = 1,
-    resetControl: Boolean = false,
     coreId: Int = 0,
     coreCount: Int = 1
 ) {
@@ -23,10 +22,9 @@ final case class J2CoreConfig(
 }
 
 final class J2CoreIo(config: J2CoreConfig) extends Bundle {
-  // Optional SoC reset handshake: request quiescence before resetting this core.
-  val resetRequest      = if (config.resetControl) in Bool () else null
-  val resetReady        = if (config.resetControl) out Bool () else null
-  val resetVector       = if (config.resetControl) in UInt (32 bits) else null
+  // Identical on every CPU. Board wiring chooses reset holds and vector-table addresses.
+  val resetRequest      = in Bool ()
+  val resetVector       = in UInt (32 bits)
   val ibus              = master(J2Ahb.manager())
   val dbus              = master(J2Ahb.manager())
   val interrupts        = in Bits (config.interruptCount bits)
@@ -46,7 +44,16 @@ final class J2CoreIo(config: J2CoreConfig) extends Bundle {
 }
 
 // Services publish wires, never the owning plugin's registers or child components.
-trait J2ExternalService { def external: J2CoreIo }
+trait J2ExternalService {
+  def external: J2CoreIo
+  def systemClock: ClockDomain
+  def coreReset: Bool
+}
+final class J2ResetPort extends Bundle {
+  val request, ready = Bool()
+  val vector         = UInt(32 bits)
+}
+trait J2ResetService { def reset: J2ResetPort }
 trait J2CoreBusService {
   def instructionBus: j2.bus.ahb5.Ahb5Master
   def dataBus: j2.bus.ahb5.Ahb5Master

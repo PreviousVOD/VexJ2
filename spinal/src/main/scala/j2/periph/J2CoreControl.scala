@@ -4,7 +4,7 @@ import j2.bus.J2Apb
 import spinal.core._
 import spinal.lib._
 
-/** Software-owned secondary reset requests and SH-2 reset-table addresses. */
+/** Per-core reset holds and SH-2 reset-table addresses. CPU0's table is fixed at zero. */
 final class J2CoreControl(val coreCount: Int = 4) extends Component {
   require(coreCount >= 1 && coreCount <= 32)
   val io = new Bundle {
@@ -22,11 +22,11 @@ final class J2CoreControl(val coreCount: Int = 4) extends Component {
   when(io.bus.PADDR === 0) {
     io.bus.PRDATA := requests.resized
     when(io.bus.fire && io.bus.PWRITE) {
-      for (core <- 1 until coreCount)
+      for (core <- 0 until coreCount)
         when(io.bus.PSTRB(core / 8))(requests(core) := io.bus.PWDATA(core))
     }
   }
-  for (core <- 0 until coreCount)
+  for (core <- 1 until coreCount)
     when(io.bus.PADDR === 4 + core * 4) {
       io.bus.PRDATA := vectors(core).asBits
       when(io.bus.fire && io.bus.PWRITE) {

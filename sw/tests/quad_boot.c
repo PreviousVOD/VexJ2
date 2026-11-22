@@ -1,10 +1,15 @@
 #include <stdint.h>
 
 /* App */
+#include "cmt.h"
 #include "core_control.h"
+#include "intc.h"
 #include "mailbox.h"
 #include "pio.h"
 #include "system_info.h"
+#ifdef J2_QUAD_BOOT_UART
+#include "uart.h"
+#endif
 
 /* Small ROM-resident bring-up test. CPU0 initializes BSS; workers enter directly
  * through private vector tables and must not run the common C startup. */
@@ -13,6 +18,35 @@ static uint32_t          stacks[3][256] __attribute__((aligned(8)));
 static volatile uint32_t observed_sp[3];
 static volatile uint32_t counter;
 static volatile uint8_t  lock;
+
+#define TIMER_IRQS (J2_INTC_IRQ_MASK(J2_IRQ_CMT0) | J2_INTC_IRQ_MASK(J2_IRQ_CMT1))
+
+static void fail(unsigned code) {
+    PIO_DATA = 0xe0 | code;
+#ifdef J2_QUAD_BOOT_UART
+    uart_puts("Quad boot failed: ");
+    uart_hex(code, 2);
+    uart_tx('\n');
+#endif
+    for (;;) {
+    }
+}
+
+static void check_shared_interrupts(uint32_t enabled) {
+    for (unsigned timeout = 0; timeout < 1000; ++timeout) {
+        if ((INTC_ISPR(0) & TIMER_IRQS) != TIMER_IRQS) {
+            continue;
+        }
+
+        if ((INTC_ISER(0) & TIMER_IRQS) != enabled) {
+            fail(15);
+        }
+
+        return;
+    }
+
+    fail(14);
+}
 
 static void increment(volatile uint32_t *value, volatile uint8_t *mutex) {
     uint32_t acquired;
@@ -29,6 +63,9 @@ static void increment(volatile uint32_t *value, volatile uint8_t *mutex) {
 static void worker(unsigned id, unsigned generation) {
     uint32_t sp;
 
+    /* Shared requests must be visible, but CPU0's enables must stay private.
+     * Repeat this check after local reset while the peripheral stays pending. */
+    check_shared_interrupts(0);
     __asm__ volatile("mov r15,%0" : "=r"(sp));
     observed_sp[id - 1] = sp;
     mailbox_send(J2_IPC_BASE, 0, (generation << 8) | id);
@@ -55,12 +92,6 @@ static void worker_entry(void) {
 
 static void restarted_entry(void) {
     worker(system_core_id(), 3);
-}
-
-static void fail(unsigned code) {
-    PIO_DATA = 0xe0 | code;
-    for (;;) {
-    }
 }
 
 static void collect(unsigned wanted, unsigned generation) {
@@ -105,6 +136,9 @@ static void collect(unsigned wanted, unsigned generation) {
 }
 
 void boot_main(void) {
+#ifdef J2_QUAD_BOOT_UART
+    uart_init();
+#endif
     PIO_DIR  = 255;
     PIO_DATA = 1;
     if (system_info() != UINT32_C(0x00040000)) {
@@ -114,6 +148,18 @@ void boot_main(void) {
     if (core_control_read(J2_CORE_CONTROL_BASE) != 14) {
         fail(7);
     }
+
+    /* Keep both shared timer requests asserted across worker release/reset.
+     * CPU0 alone enables CMT0; SR.I remains 15 throughout this polling test. */
+    CMT_CMSTR = 0;
+    for (unsigned channel = 0; channel < 2; ++channel) {
+        CMT_CMCNT(channel) = 0;
+        CMT_CMCOR(channel) = 1;
+        CMT_CMCSR(channel) = CMT_CMIE | CMT_CKS_DIV8;
+    }
+    intc_enable(J2_IRQ_CMT0);
+    CMT_CMSTR = CMT_STR(0) | CMT_STR(1);
+    check_shared_interrupts(J2_INTC_IRQ_MASK(J2_IRQ_CMT0));
 
     for (unsigned core = 1; core < 4; ++core) {
         tables[core - 1][0] = (uint32_t)worker_entry;
@@ -166,6 +212,9 @@ void boot_main(void) {
     }
 
     PIO_DATA = 0x55;
+#ifdef J2_QUAD_BOOT_UART
+    uart_puts("Quad boot tests passed: shared IRQs, private enables, TAS and worker reset\n");
+#endif
     for (;;) {
     }
 }

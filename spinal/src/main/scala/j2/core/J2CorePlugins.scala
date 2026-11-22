@@ -9,16 +9,18 @@ import j2.core.regfile._
 import j2.core.schedule._
 import j2.core.misc._
 import spinal.lib.misc.plugin._
+import spinal.core._
 import scala.reflect.ClassTag
 
 object J2CorePlugins {
   def apply(config: J2CoreConfig): Seq[FiberPlugin] = Seq(
+    new J2ResetPlugin,
     new J2PpbPlugin(config.coreId, config.coreCount),
     new J2IntcPlugin(config),
     new J2FetchPlugin(config.instructionMasterId),
-    new J2MemoryPlugin(config.dataMasterId, config.resetControl),
+    new J2MemoryPlugin(config.dataMasterId),
     new J2DecodePlugin,
-    new J2SchedulePlugin(config.resetControl),
+    new J2SchedulePlugin,
     new J2RegisterPlugin,
     new J2ExecutePlugin,
     new J2MultiplyPlugin,
@@ -35,6 +37,7 @@ object J2CorePlugins {
       require(count == 1, s"expected exactly one ${tag.runtimeClass.getSimpleName}, found $count")
     }
     exactlyOne[J2ExternalService]()
+    exactlyOne[J2ResetService]()
     exactlyOne[J2CoreBusService]()
     exactlyOne[J2InterruptService]()
     exactlyOne[J2FetchService]()
@@ -51,4 +54,9 @@ object J2CorePlugins {
   }
 }
 
-final class J2ExternalPlugin(val external: J2CoreIo) extends FiberPlugin with J2ExternalService
+final class J2ExternalPlugin(
+    val external: J2CoreIo,
+    val systemClock: ClockDomain,
+    val coreReset: Bool
+) extends FiberPlugin
+    with J2ExternalService

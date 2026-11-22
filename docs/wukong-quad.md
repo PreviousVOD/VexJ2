@@ -67,9 +67,10 @@ Lossless delivery requires software flow control.
 There is one shared XIP read cache. Shared writable state lives in uncached
 SRAM/DDR; no private data caches or coherency protocol are introduced. Keep
 executable code immutable after workers start. CPU0 alone manages flash/cache
-control during the tests. Shared UART/CMT/PIO interrupt requests initially go
-to CPU0. Each core will also receive its own IPC FIFO interrupt through its
-private INTC. IPC polling remains available for initial startup diagnostics.
+control during the tests. Shared SCIF/CMT/PIO interrupt requests reach every
+core's private INTC. Software enables a source only on the core that uses it;
+the INTC enable bits reset to zero. Each core receives its own IPC FIFO interrupt.
+IPC polling remains available for initial startup diagnostics.
 
 ## Boot and reset contract
 
@@ -80,12 +81,14 @@ held in reset.
 
 `J2CoreControl` is a stand-alone APB4 peripheral at the profile's
 `coreControlBase` (`0xff009000`). There is no HMASTER/caller filtering; software
-assigns control ownership to CPU0. Each register is 32 bits:
+normally assigns control ownership to CPU0; another core may reset/release CPU0.
+Each register is 32 bits:
 
 | Offset | Register | Behavior |
 |---|---|---|
-| `0x00` | CR | RW reset requests, bits 1–3 for CPUs 1–3; reset value `0xe`. Bit 0/reserved bits read zero and ignore writes. |
-| `0x04 + 4*n` | RESET_VECTOR[n] | RW address of core n's SH-2 reset table; reset value zero; low two bits hardwired zero. |
+| `0x00` | CR | RW reset holds, bits 0–3 for CPUs 0–3; reset value `0xe`. Unimplemented bits read zero and ignore writes. |
+| `0x04` | RESET_VECTOR[0] | Read-only zero; writes ignored. CPU0 always uses the BootROM vector table. |
+| `0x04 + 4*n`, n=1–3 | RESET_VECTOR[n] | RW address of core n's SH-2 reset table; reset value zero; low two bits hardwired zero. |
 
 CR/vector writes honor APB byte strobes. Reserved/misaligned offsets read zero
 and ignore writes; the peripheral never stalls or raises PSLVERR. A table has
@@ -97,17 +100,25 @@ still initializes to zero. `sw/include/core_control.h` provides access helpers.
 There is no descriptor block, stackless worker BootROM dispatcher or caller-ID
 register in this shared peripheral.
 
-A running secondary reset is cooperative at the bus level. The core stops new
+A running core's reset is cooperative at the bus level. The core stops new
 pipeline work, finishes an active TAS RMW, and drains both instruction and data
-transactions before reporting readiness. The board then asserts only that CPU's
-reset. A pending reset request is retained until serviced even if software clears
+transactions before reporting readiness internally. Every target uses the same
+`J2Core`, with a required `J2ResetPlugin` owning reset sequencing. All cores expose
+identical request/vector inputs; CPU0's vector is hard-wired to zero by the SoC,
+and worker vectors come from `J2CoreControl`. The board does not implement the
+handshake state machine. All four cores share HCLK but own independent reset
+domains. All initially hold reset; the peripheral's CR reset value releases CPU0
+while keeping the workers held.
+A pending reset request is retained until serviced even if software clears
 CR while draining. Per-core reset synchronizers assert asynchronously and release
 after two local clock edges. Shared mailboxes, memory, bridge and BIUs stay live.
 CR reports the requested state, not an acknowledgement of reset completion.
 Software must arrange shutdown acknowledgement before reclaiming a worker's
-memory; hardware reset does not release software mutexes. CPU0 has no private
-reset bit. Its vector register resets to zero on whole-system reset, so this
-initial design always starts CPU0 from BootROM.
+memory; hardware reset does not release software mutexes. A core asserting its
+own level-controlled reset bit needs another core to clear it. CPU0-only reset
+does not reset workers or shared peripherals, so software must coordinate a
+system reboot separately. Whole-system reset dominates the plugin and resets
+the fabric together with the cores; it does not wait for bus quiescence.
 
 Each private PPB exposes a read-only **System Info** word at `0xffffe000`:
 
@@ -120,8 +131,8 @@ Single-core configurations return `0x00010000`. Writes are ignored and reserved
 words in `0xffffe000–0xffffe0ff` read zero. PPB remains data-only and requires
 aligned word accesses. `sw/include/system_info.h` lets every worker use the same
 entry function and select its mailbox/per-core state without shared-bus identity
-metadata. Shared peripherals interrupt CPU0; the IPC source is private to each
-bank's destination core.
+metadata. Shared peripheral requests reach all cores; each INTC independently
+controls acceptance. The IPC source is private to each bank's destination core.
 
 ## Build
 
@@ -252,18 +263,23 @@ CPU0 initializes shared BSS once. Workers enter directly through their tables,
 report private SPs through shared memory and send tokens via IPC. One vector
 table lives in DDR; the others are in SRAM. All four CPUs increment TAS-protected
 SRAM/DDR counters to exactly 64, then CPU0 resets/restarts workers without
-clearing shared state. Three simulation seeds pass. `J2ResetControlSpec` covers
+clearing shared state. Both CMT channels remain pending across worker release
+and reset; every core must observe them in its private INTC. Only CPU0 enables
+CMT0, and workers verify that their local enable bits remain clear. Three
+simulation seeds pass. `J2ResetPluginSpec` covers
 reset requests during waited instruction fetch and a locked read-modify-write.
 `J2CoreControlSpec` covers the full 32-core APB register/byte-lane layout;
 `J2SystemInfoSpec` checks packed single/quad identities and read-only behavior.
 
 ```sh
 cd spinal
-../tools/local/bin/sbt 'testOnly j2.board.WukongQuadSpec j2.core.J2ResetControlSpec j2.periph.J2CoreControlSpec j2.core.ppb.J2SystemInfoSpec'
+../tools/local/bin/sbt 'testOnly j2.board.WukongQuadSpec j2.core.J2ResetPluginSpec j2.periph.J2CoreControlSpec j2.core.ppb.J2SystemInfoSpec'
 ```
 
-These simulations are not a substitute for the broader step 4 application or
-physical-board acceptance. No quad image has been programmed onto the board yet.
+Physical-board results are recorded below. The same quad boot firmware can run
+as an XIP application using `sw/bootrom/test/scif_entry.S`, `sw/xipapp/app.x`,
+`-Dboot_main=xip_main`, and `-DJ2_QUAD_BOOT_UART`; link the BootROM UART driver
+for its completion/failure report.
 
 ## FPGA implementation results (2026-11-21)
 
@@ -335,8 +351,8 @@ Routed resources are 20,734 LUTs (32.70%), 16,833 flip-flops (13.28%),
 22 BRAM tiles (16.30%), and 20 DSPs (8.33%). XIP SCK is now 32 MHz after
 BootROM selects the divide-by-two setting.
 
-The generated bitstream is
-`build/wukong-v1-quad/vivado/j2_wukong_v1_quad.bit`, SHA-256
+The original benchmark bitstream is preserved at
+`build/wukong-v1-quad/before-reset-wrapper/j2_wukong_v1_quad.bit`, SHA-256
 `fed2e80d0737953dff640dda5f6da66f25628a55633307e8fbf8b9e9cfbd1d37`.
 Routed reports are in `build/wukong-v1-quad/vivado/`; logs are
 `build/quad-64-build.log` and `build/quad-64-sim.log`. This bitstream was later
@@ -426,3 +442,106 @@ all nine algorithm CRCs and the mailbox completion checks. It uses a ten-minute
 test-harness timeout because a full quad-CPU RTL benchmark takes minutes on the
 host. Its expected under-ten-second CoreMark warning is not a performance result.
 The result parser, image validation, and uploader checks pass 24 Python tests.
+
+## Common reset plugin validation (2026-11-22)
+
+The reset sequencer is now the required `J2ResetPlugin` in `J2Core` on every
+target. CPU0 and workers have identical reset/vector inputs; board wiring owns
+the fixed primary vector and the initial reset requests. No separate resettable
+core wrapper or external readiness signal remains.
+
+The complete Scala regression passes **178 tests**, including primary/worker
+reset during waited fetches and TAS, retained one-cycle requests, fixed and
+programmable board wiring, and active-low/active-high system reset. The native
+Verilator CPU, RTE and interrupt firmware tests all pass. Board/build Python
+checks pass 18 tests. Logs are `build/reset-plugin-regression.log`,
+`build/reset-plugin-directed.log`, and `build/reset-plugin-native-verif.log`.
+
+All three board builds pass their normal timing and qualification gates:
+
+| Target | SoC clock | Worst reported setup slack | Worst reported hold slack |
+|---|---:|---:|---:|
+| Tang Primer | 32 MHz | +5.620 ns | +0.221 ns |
+| Wukong single-core | 72 MHz | +0.299 ns | +0.046 ns |
+| Wukong quad-core | 64 MHz | +0.388 ns | +0.048 ns |
+
+Default placement/routing settings and board clock profiles are unchanged.
+Build logs are `build/reset-plugin-{tang,wukong,quad}-fpga.log`.
+
+The new quad bitstream was programmed through volatile JTAG and warm-booted the
+existing DDR3 validation application without writing flash. CPU0 collected and
+validated 300 iterations on each of CPU1–3: 900 total in **171.383640 seconds**,
+or **5.251376 iterations/s**. All nine algorithm CRCs match, all final CRCs are
+`0x8803`, and CPU0 serviced 326 CMT interrupts. The bitstream SHA-256 is
+`efa821d3dd88b423226dfb85045adf37751636c63bd741da29e850341a035bf5`.
+UART, programming provenance and parsed results are in
+`build/reset-plugin-hardware/{uart.log,results.json,coremark.json}`. The board
+is left on this bitstream with the completed DDR3 validation application.
+
+### All-target hardware regression
+
+The common-reset bitstreams were then validated on all three targets using
+volatile JTAG. Application uploads backed up every affected flash sector first.
+
+| Target | Clock | Hardware result |
+|---|---:|---|
+| `tang-primer` | 32 MHz | All 15 ISA/application pass markers after upload and again after reconfiguration/flash boot |
+| `wukong-v1` | 72 MHz | Same full suite passed after upload and after reconfiguration/flash boot |
+| `wukong-v1-quad` | 64 MHz | Both CoreMark seed sets passed from XIP/SRAM and DDR3; CPU0 validated all CPU1–3 CRCs |
+
+The single-core suite covers startup, APB subword accesses, XIP cache,
+external memory, CMT/INTC, SRAM/external-memory atomics and instruction fetch,
+forwarding, multiply/MAC, exceptions and rejected non-SH-2 extensions.
+
+| Quad placement | Seed set | Total iterations | Seconds | Aggregate iterations/s |
+|---|---|---:|---:|---:|
+| XIP/SRAM | Performance | 900 | 35.329216 | 25.474667 |
+| XIP/SRAM | Validation | 900 | 35.557600 | 25.311045 |
+| DDR3 | Performance | 900 | 170.842768 | 5.268002 |
+| DDR3 | Validation | 900 | 171.382376 | 5.251415 |
+
+These runs precede the shared-interrupt fanout change below. Results, UART logs,
+application/bitstream hashes and flash backups are under
+`build/reset-plugin-all-targets/`; its `results.json` aggregates all runs.
+Tang bitstream SHA-256:
+`d144314c33da3f55064d30c913a9257dd2c5a3222fbd5aad298ae0e8017b391f`.
+Single-core Wukong bitstream SHA-256:
+`c7ca0dbd077d3d5f734a887deb23ece85bff557104952e917f0260986477a396`.
+The quad bitstream hash is the `efa821…` hash recorded above.
+
+### Shared interrupt fanout
+
+SCIF, CMT and PIO requests now reach every core's private INTC; IPC remains
+specific to each destination FIFO. Software chooses ownership through each
+INTC's independent enable bits, which reset disabled.
+
+The updated quad boot regression verifies both CMT requests on every core,
+private enable state, SRAM/DDR TAS counters, and worker reset/restart while
+the shared peripheral requests stay asserted. It passes three randomized
+DDR seeds. The quad CoreMark simulation and INTC tests also pass: **17 tests**
+total, recorded in `build/shared-irqs-sim.log`.
+
+The updated quad image passes the default 64 MHz implementation flow, including
+CDC/bus-skew qualification, with **+0.438 ns setup** and **+0.031 ns hold**
+slack. Its SHA-256 is
+`d84aa6d9c74ba5439af8db63879d62e5ad0a3cda13ecdc6f30ffb54b61a09e83`;
+the build log is `build/shared-irqs-quad-fpga.log`.
+
+The XIP form of the directed quad boot test also passes on the physical Wukong
+board with this image. CPU0 releases and restarts all workers, every core sees
+the shared timer requests with the expected private enables, and the SRAM/DDR
+TAS counters reach 64. The UART completion marker is
+`Quad boot tests passed: shared IRQs, private enables, TAS and worker reset`.
+Build arguments, firmware, flash backup, hashes and UART evidence are in
+`build/shared-irqs-quad-boot/`.
+
+The updated bitstream also passes the 300-iteration-per-worker DDR3 CoreMark
+validation run: CPU0 collects **900 iterations in 171.264000 seconds**
+(**5.255045 aggregate iterations/s**), all three workers' algorithm CRCs match,
+all final CRCs are `0x8803`, and CPU0 services 326 CMT interrupts. Results and
+UART evidence are in `build/shared-irqs-quad-ddr/`. The final three-target report
+is `build/reset-plugin-all-targets/final-results.json`.
+
+Tang is left on the ISA test application. Wukong is left on the updated quad
+bitstream and completed DDR3 validation application. All FPGA downloads used
+volatile JTAG.

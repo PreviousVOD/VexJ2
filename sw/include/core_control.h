@@ -3,10 +3,11 @@
 
 #include <stdint.h>
 
-/* CR bit 0 is reserved. Bits 1..N-1 request secondary reset (1 = held).
+/* CR bits 0..N-1 request local reset (1 = held). CPU0's vector is fixed at zero.
  * There is no caller access check; software must serialize CR updates.
  * The SoC drains transfers and completes locked RMW before asserting reset.
- * Do not reuse a worker's memory until it has acknowledged shutdown in software. */
+ * Do not reuse a worker's memory until it has acknowledged shutdown in software.
+ * A core that holds itself in reset needs another core to release it. */
 #define J2_CORE_CONTROL_CR_OFFSET    UINT32_C(0)
 #define J2_CORE_CONTROL_VECTOR(core) (UINT32_C(4) + (uint32_t)(core) * UINT32_C(4))
 

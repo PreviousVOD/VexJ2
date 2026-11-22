@@ -46,7 +46,7 @@ class WukongQuadSpec extends munit.FunSuite {
   }
 
   test(
-    "four real CPUs boot via SRAM/DDR vectors, contend on TAS, and reset/release independently"
+    "four CPUs boot, observe shared IRQs with private enables, contend on TAS, and reset independently"
   ) {
     val out = Paths.get("../build/quad-boot-test").toAbsolutePath.normalize
     Files.createDirectories(out)
@@ -69,6 +69,7 @@ class WukongQuadSpec extends munit.FunSuite {
         "-fno-builtin",
         "-nostdlib",
         "-I../sw/include",
+        "-I../build/wukong-v1-quad/include",
         "-include",
         "../build/wukong-v1-quad/rom/board.h",
         "-Wl,--defsym=J2_SRAM_BYTES=32768",

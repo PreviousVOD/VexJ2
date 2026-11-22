@@ -5,9 +5,7 @@ import j2.bus.ahb5._
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
 
-final class J2MemoryPlugin(masterId: Int = 1, resetControl: Boolean = false)
-    extends FiberPlugin
-    with J2MemoryService {
+final class J2MemoryPlugin(masterId: Int = 1) extends FiberPlugin with J2MemoryService {
   val allocation = during build new Area {
     val port                           = new J2MemoryPort
     val wbData, maData                 = RegInit(U(0, 32 bits))
@@ -41,15 +39,15 @@ final class J2MemoryPlugin(masterId: Int = 1, resetControl: Boolean = false)
     a.port.entryFault := t.inService && ((a.active && a.addressSent && io.HREADY && io.HRESP) || (issue && misaligned))
 
     io.address.HADDR := ma.address
-    if (resetControl) {
-      val external           = host[J2ExternalService].external
+    val boot = new Area {
+      val reset              = host[J2ResetService].reset
       val captured           = RegInit(False)
       val vectorPc, vectorSp = Reg(UInt(32 bits)) init 0
       val remaining          = Reg(UInt(2 bits)) init 2
       // Snapshot once on leaving reset; running writes affect only the next reset.
       when(!captured) {
-        vectorPc := external.resetVector
-        vectorSp := external.resetVector + 4
+        vectorPc := reset.vector
+        vectorSp := reset.vector + 4
         captured := True
       }
       when(remaining === 2)(io.address.HADDR := vectorPc)

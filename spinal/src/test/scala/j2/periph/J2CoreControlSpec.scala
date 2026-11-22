@@ -57,8 +57,12 @@ class J2CoreControlSpec extends munit.FunSuite {
         assertEquals((read(0) >> (lane * 8)) & 255, 0L)
       }
       write(0, 1)
-      assertEquals(read(0), 0L, "CPU0 reset bit must remain zero")
-      for (core <- 0 until 32) {
+      assertEquals(read(0), 1L, "CPU0 uses the same reset hold as workers")
+      assertEquals(dut.io.resetRequest.toLong, 1L)
+      write(4, 0x80000003L)
+      assertEquals(read(4), 0L, "CPU0 vector is fixed at zero")
+      assertEquals(dut.io.resetVector(0).toLong, 0L)
+      for (core <- 1 until 32) {
         write(4 + 4 * core, 0x80000000L + core * 8 + 3)
         assertEquals(read(4 + 4 * core), 0x80000000L + core * 8)
         write(4 + 4 * core, 0x12345678, 12)

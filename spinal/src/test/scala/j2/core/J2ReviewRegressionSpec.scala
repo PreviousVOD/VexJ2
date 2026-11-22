@@ -18,8 +18,10 @@ class J2ReviewRegressionSpec extends munit.FunSuite {
         val competitor                              = slave(J2Ahb.manager())
       }
       val cpu = new J2Core
-      cpu.io.interrupts := 0
-      cpu.io.nmi        := True
+      cpu.io.resetRequest := False
+      cpu.io.resetVector  := 0
+      cpu.io.interrupts   := 0
+      cpu.io.nmi          := True
       val matrix = new Ahb5Interconnect(J2Ahb.config, 3, Seq(SizeMapping(0, 0x1000)))
       matrix.io.managers(0) <> cpu.io.ibus
       matrix.io.managers(1) <> cpu.io.dbus
