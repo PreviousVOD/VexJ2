@@ -35,8 +35,9 @@ final class J2Rom(initFile: String) extends Component {
   when(port.rsp.fire)(pending := False)
 }
 
-final class J2Sram(sizeBytes: Int = 32768) extends Component {
+final class J2Sram(sizeBytes: Int = 32768, baseAddress: BigInt = 0x8000) extends Component {
   require(sizeBytes >= 8 && (sizeBytes & (sizeBytes - 1)) == 0)
+  require(baseAddress >= 0 && baseAddress % 4 == 0 && baseAddress + sizeBytes <= (BigInt(1) << 32))
   private val words    = sizeBytes / 4
   val io               = new Bundle { val bus = slave(J2Ahb.subordinate()) }
   private val endpoint = new J2AhbMemoryEndpoint
@@ -44,8 +45,8 @@ final class J2Sram(sizeBytes: Int = 32768) extends Component {
   private val port    = endpoint.io.memory
   private val pending = RegInit(False)
   port.cmd.ready := !pending
-  // SRAM starts at 0x8000, which is not naturally aligned for sizes above 32 KiB.
-  private val address = ((port.cmd.address - U(0x8000, 32 bits)) >> 2).resize(log2Up(words))
+  // Subtract before narrowing: board SRAM need not be aligned to its total size.
+  private val address = ((port.cmd.address - U(baseAddress, 32 bits)) >> 2).resize(log2Up(words))
   private val banks   = Seq.fill(4)(Mem(Bits(8 bits), words))
   banks.foreach { bank =>
     bank.setTechnology(ramBlock)

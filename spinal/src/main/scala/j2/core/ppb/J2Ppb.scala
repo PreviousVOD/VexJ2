@@ -3,14 +3,19 @@ package j2.core.ppb
 import j2.bus.{J2AddressMap, J2Ahb}
 import j2.bus.ahb5._
 import j2.bus.apb._
+import j2.periph.J2Sram
 import spinal.core._
 import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
 
 object J2Ppb {
   val aperture   = J2AddressMap.ppb
+  val registers  = SizeMapping(aperture.base, 0x1000)
   val systemInfo = SizeMapping(aperture.base, 0x100)
   val intc       = SizeMapping(aperture.base + 0x900, 0x200)
+  val aseUbc     = SizeMapping(aperture.base + 0x200, 0x100)
+  val userUbc    = SizeMapping(aperture.base + 0x300, 0x100)
+  val aseMemory  = SizeMapping(aperture.base + 0x10000, 0x1000)
 }
 
 /** Split the private aperture from an external manager port. Address selection and response
@@ -53,34 +58,46 @@ final class J2PpbRouter extends Component {
   io.external.HWDATA := io.input.HWDATA
 }
 
-/** Core-local width/alignment checks, then the AHB/APB bridge and private matrix. The INTC port
-  * uses absolute addresses; system information is a private read-only leaf.
+/** Private executable SRAM plus register width/alignment checks and an AHB/APB bridge. The INTC
+  * port uses absolute addresses; system information is a private read-only leaf.
   */
 final class J2PpbFabric(coreId: Int = 0, coreCount: Int = 1) extends Component {
   val io = new Bundle {
-    val bus  = slave(J2Ahb.subordinate())
-    val intc = master(Apb4(Apb4Config(32, 32)))
+    val bus             = slave(J2Ahb.subordinate())
+    val intc            = master(Apb4(Apb4Config(32, 32)))
+    val aseUbc, userUbc = master(Apb4(Apb4Config(32, 32)))
   }
-  private val bridge = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
-  private val error  = new Ahb5DefaultSubordinate(J2Ahb.config)
-  private val legal = J2Ppb.aperture.hit(io.bus.address.HADDR) &&
-    io.bus.address.HSIZE === 2 &&
-    io.bus.address.HADDR(1 downto 0) === 0
+  private val decoder =
+    new Ahb5SubordinateDecoder(J2Ahb.config, Seq(J2Ppb.registers, J2Ppb.aseMemory))
+  decoder.io.input <> io.bus
+  private val ram = new J2Sram(J2Ppb.aseMemory.size.toInt, J2Ppb.aseMemory.base)
+  ram.io.bus <> decoder.io.outputs(1)
+  private val registers = decoder.io.outputs(0)
+  private val bridge    = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
+  private val error     = new Ahb5DefaultSubordinate(J2Ahb.config)
+  private val userBbrHalfword = registers.address.HSIZE === 1 &&
+    (registers.address.HADDR === J2Ppb.userUbc.base + 0xa0 ||
+      registers.address.HADDR === J2Ppb.userUbc.base + 0xb0)
+  private val legal = (registers.address.HSIZE === 2 &&
+    registers.address.HADDR(1 downto 0) === 0) || userBbrHalfword
   private val dataLegal = RegInit(False)
-  when(io.bus.HREADY)(dataLegal := io.bus.HSEL && legal)
+  when(registers.HREADY)(dataLegal := registers.HSEL && legal)
   for ((target, selected) <- Seq(bridge.io.ahb -> legal, error.io.bus -> !legal)) {
-    target.address := io.bus.address
-    target.HWDATA  := io.bus.HWDATA
-    target.HREADY  := io.bus.HREADY
-    target.HSEL    := io.bus.HSEL && selected
+    target.address := registers.address
+    target.HWDATA  := registers.HWDATA
+    target.HREADY  := registers.HREADY
+    target.HSEL    := registers.HSEL && selected
   }
-  io.bus.HREADYOUT := Mux(dataLegal, bridge.io.ahb.HREADYOUT, error.io.bus.HREADYOUT)
-  io.bus.HRESP     := Mux(dataLegal, bridge.io.ahb.HRESP, error.io.bus.HRESP)
-  io.bus.HRDATA    := Mux(dataLegal, bridge.io.ahb.HRDATA, error.io.bus.HRDATA)
+  registers.HREADYOUT := Mux(dataLegal, bridge.io.ahb.HREADYOUT, error.io.bus.HREADYOUT)
+  registers.HRESP     := Mux(dataLegal, bridge.io.ahb.HRESP, error.io.bus.HRESP)
+  registers.HRDATA    := Mux(dataLegal, bridge.io.ahb.HRDATA, error.io.bus.HRDATA)
 
-  private val matrix = new Apb4Matrix(bridge.apbConfig, Seq(J2Ppb.intc, J2Ppb.systemInfo))
+  private val matrix =
+    new Apb4Matrix(bridge.apbConfig, Seq(J2Ppb.intc, J2Ppb.systemInfo, J2Ppb.aseUbc, J2Ppb.userUbc))
   matrix.io.input <> bridge.io.apb
   io.intc <> matrix.io.outputs(0)
+  io.aseUbc <> matrix.io.outputs(2)
+  io.userUbc <> matrix.io.outputs(3)
   private val info = new J2SystemInfo(coreId, coreCount)
   j2.bus.J2Apb.connect(matrix.io.outputs(1), info.io.bus)
 }

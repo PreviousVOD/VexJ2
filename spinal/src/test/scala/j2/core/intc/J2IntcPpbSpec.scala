@@ -14,7 +14,10 @@ class J2IntcPpbSpec extends munit.FunSuite {
       val accept    = in Bool ()
     }
     val fabric = new J2PpbFabric
-    val intc   = new J2Intc(IntcConfig(6))
+    for (bus <- Seq(fabric.io.aseUbc, fabric.io.userUbc)) {
+      bus.PREADY := True; bus.PSLVERR := False; bus.PRDATA := 0
+    }
+    val intc = new J2Intc(IntcConfig(6))
     J2Ahb.connect(io.bus, fabric.io.bus)
     // INTC base is 0x100 into a 512-byte boundary: truncating absolute PADDR would
     // swap the control and priority regions. Translate before reducing the width.

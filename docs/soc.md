@@ -26,6 +26,8 @@ flowchart TB
     CPU -->|Private I/D| PB[Private BIU and PPB fabric]
     PB --> INTC[Private INTC]
     PB --> INFO[Private System Info]
+    PB --> ARAM[Private ASE RAM]
+    PB --> UBC[Separate ASE and application UBC banks]
     INTC -. Interrupt request .-> CPU
     AHB --> RB[ROM BIU] --> ROM[Board ROM]
     AHB --> SB[SRAM BIU] --> SRAM[Board SRAM]
@@ -164,20 +166,22 @@ The two external-memory entries below are alternatives selected by the board.
 | Quad core reset/vector control | `0x40009000` |
 | Private System Info | `0xe0000000` (256-byte block) |
 | Private INTC | `0xe0000900` (512-byte block) |
+| ASE break controller | `0xe0000200` (256-byte block) |
+| Application UBC | `0xe0000300` (256-byte block) |
+| Private ASE RAM | `0xe0010000`–`0xe0010fff` |
 
 Shared IP uses 4 KiB windows within `0x40000000–0x4fffffff`; board validation
 rejects control windows outside that region or overlapping GPIO/another control.
 The private PPB aperture is `0xe0000000–0xefffffff`, decoded independently by
 each core for instruction and data accesses. The entire range is executable and
 non-cacheable; both CPU ports share the private fabric, while unmapped addresses
-still fault locally. ASE RAM will be placed within this range. There are no compatibility aliases at the former `0xff00xxxx` or
+still fault locally. ASE RAM is a native AHB leaf within this range. There are no compatibility aliases at the former `0xff00xxxx` or
 `0xffffexxx` addresses. Firmware and FPGA images must be rebuilt together.
 
-PPB offsets `0x100` and `0x200` are reserved for planned UDI control and the
-single shared UBC register block; they currently fault as unmapped. The UBC's
-first five channels are reserved for ASE use by software convention, with the
-trailing channels used by application software through the same registers.
-There is no separate application UBC block at PPB offset `0x300`.
+PPB offset `0x100` remains reserved for future UDI control and faults as unmapped.
+The [ASE and application UBC banks](ubc.md) at offsets `0x200` and `0x300` have
+independent registers and match flags. Their comparator notifications are not yet
+connected to precise monitor entry or user-break exception delivery.
 
 ROM and SRAM describe native Spinal `Mem` with synchronous one-cycle reads.
 Board generation selects [memory backends](memory-inference.md) independently

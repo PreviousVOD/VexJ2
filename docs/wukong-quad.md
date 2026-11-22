@@ -127,9 +127,13 @@ Each private PPB exposes a read-only **System Info** word at `0xe0000000`:
 
 Single-core configurations return `0x00010000`. Writes are ignored and reserved
 words in `0xe0000000–0xe00000ff` read zero. The entire PPB range is executable and
-non-cacheable; its current register leaves require aligned word accesses. `sw/include/system_info.h` lets every worker use the same
+non-cacheable; register leaves support aligned words, with application UBC BBR
+halfwords also supported. `sw/include/system_info.h` lets every worker use the same
 entry function and select its mailbox/per-core state without shared-bus identity
-metadata. Shared peripheral requests reach all cores; each INTC independently
+metadata. Each core also owns 4 KiB ASE RAM at `0xe0010000` and independent
+ASE/application UBC banks at `0xe0000200`/`0xe0000300`; see [their contract](ubc.md).
+RAM contents survive local reset; controller registers and flags reset.
+Shared peripheral requests reach all cores; each INTC independently
 controls acceptance. The IPC source is private to each bank's destination core.
 
 ## Build

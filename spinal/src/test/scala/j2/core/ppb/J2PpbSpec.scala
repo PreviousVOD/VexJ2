@@ -19,6 +19,9 @@ class J2PpbSpec extends munit.FunSuite {
     io.external <> router.io.external
     fabric.io.bus <> router.io.privateBus
     io.intc <> fabric.io.intc
+    for (bus <- Seq(fabric.io.aseUbc, fabric.io.userUbc)) {
+      bus.PREADY := True; bus.PSLVERR := False; bus.PRDATA := 0
+    }
   }
 
   test("private access checks, APB waits/errors, response ownership and lock isolation") {

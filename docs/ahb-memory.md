@@ -7,6 +7,7 @@ under `spinal/src/test/scala`; it is absent from production RTL.
 ```mermaid
 flowchart LR
   CPU[CPU instruction/data AHB5] --> MATRIX[AHB5 routing matrix]
+  CPU --> PPB[Core-private BIU / PPB decoder] --> ASE[4 KiB ASE RAM]
   MATRIX --> ROMBIU[ROM BIU] --> ROM[Boot ROM]
   MATRIX --> SRAMBIU[SRAM BIU] --> SRAM[SRAM]
   MATRIX --> XIPBIU[XIP BIU] --> CACHE[Shared XIP cache]
@@ -44,6 +45,10 @@ gaps. Memory leaves neither release nor reinterpret those reservations.
 - ROM/SRAM retain their 32 KiB sizes, synchronous reads and generic block-memory
   implementation policies. SRAM writes happen only on command acceptance;
   stalls cannot repeat a write. Four byte banks preserve BE32 lane selection.
+- Each core also has 4 KiB of ASE RAM at `0xe0010000`, using the same SRAM engine
+  with a configurable base. PPB decodes its complete window before address
+  narrowing. Both CPU ports can access it; reset preserves the stored bytes.
+  See [ASE memory and UBC](ubc.md) for its reset and access contract.
 - The cache retains its two ways, configurable geometry, synchronous arrays,
   full-line publication and APB invalidate register. An accepted request stays
   pending through invalidation/refill retries. Short, long or errored refills

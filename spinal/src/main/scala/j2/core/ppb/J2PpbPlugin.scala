@@ -2,6 +2,7 @@ package j2.core.ppb
 
 import j2.bus.{J2Ahb, J2Biu}
 import j2.core._
+import j2.core.ubc.J2UbcService
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
 
@@ -31,6 +32,9 @@ final class J2PpbPlugin(coreId: Int = 0, coreCount: Int = 1)
     privateBiu.io.managers(0) <> fetch.io.privateBus
     privateBiu.io.managers(1) <> data.io.privateBus
     fabric.io.bus <> privateBiu.io.subordinate
+    val ubc = host[J2UbcService]
+    j2.bus.J2Apb.connect(fabric.io.aseUbc, ubc.aseRegisters)
+    j2.bus.J2Apb.connect(fabric.io.userUbc, ubc.userRegisters)
 
     val source = fabric.io.intc
     val target = host[J2InterruptService].registers

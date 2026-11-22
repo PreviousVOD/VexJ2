@@ -1,72 +1,49 @@
-# Shared UBC and ASE break controller implementation plan
+# SH-2A ASE and application UBC implementation plan
 
-Status: planned, not implemented. This is part of the
-[UDI execution based debug plan](udi-debug-plan.md). The bus-address refactor
-reserves **`0xE0000200`** within the private PPB for one controller register
-block; this address is not decoded as a peripheral until UBC is implemented.
+Status: PPB RAM, both register banks, comparators and diagnostic CPU observation
+are implemented. Precise execution control and UDI remain planned. See the
+[current register and RAM contract](ubc.md) and [UDI plan](udi-debug-plan.md).
 
-## Controller ownership
+## Register banks and ownership
 
-Each core has one break controller and one set of registers, including BRCR.
-The first five channels, numbered 0–4, are reserved for the ASE monitor.
-Application software uses the trailing channels. This is a software allocation
-convention: application code and monitor code access the same registers, without
-separate banks, aliases, register views or hardware write masks hiding ASE bits.
+Use separate SH-2A banks as selected after checking the XsSight `.cpu` and `.XSP`
+files. This supersedes the provisional shared seven-channel design and its
+first-five-channel software reservation. Do not reuse that proposal's bit layout.
 
-Application read-modify-write operations must preserve the ASE-owned channel
-fields. Monitor operations must preserve the application-owned channel fields.
-The same rule applies to enable bits, before/after controls and match status:
-clearing all flags or overwriting the whole BRCR is not valid session cleanup.
+- ASE bank: `0xE0000200`, two full channels, one step channel and seven simple
+  instruction channels. PCB is at +0xC0, arm bits at +0xCC, match flags at +0xF0.
+- Application bank: `0xE0000300`, two full channels with independent BRCR at +0xC0.
+- ASE RAM: `0xE0010000–0xE0010FFF`, private executable storage per core.
 
-This supersedes the earlier proposal for two independent banks and its assumed
-SH-2A ten-slot allocation. The earlier exact BAR/BBR/BRCR/CCMFR tables and derived
-capacity claims are withdrawn; they described the recovered ASE-only layout,
-not the combined controller specified here. There is no additional application
-UBC reservation at `0xE0000300`.
-
-The exact trailing-channel count, channel capabilities and combined BRCR bit
-layout must be fixed before controller RTL or its software header is written.
-The present instruction establishes ownership of channels 0–4, not a new total
-channel count or a bit-for-bit mapping from the recovered ASE-only registers.
-Keep the controller base separate from its relative register definitions so the
-bus refactor does not embed an unconfirmed register layout.
+Both banks use the reusable `J2Ubc` peripheral and are software-visible without
+an access-mode filter. Their configuration and flags are independent. The exact
+implemented masks and reserved fields are documented in [UBC](ubc.md); generated
+software constants come from `J2UbcRegisters` and `J2Ppb`.
 
 ## PPB integration
 
-The private PPB aperture is **`0xE0000000–0xEFFFFFFF`**. Each core decodes it
-locally for both instruction and data accesses. The whole PPB range is executable;
-there is no execute-permission filter. Unassigned addresses fault without reaching
-the shared fabric. Existing peripherals require aligned 32-bit accesses.
-External shared IP occupies **`0x40000000–0x4FFFFFFF`**. Both regions are
-non-cacheable for instruction and data accesses.
+The whole `0xE0000000–0xEFFFFFFF` PPB is executable and non-cacheable. Both CPU
+ports share a private BIU. A native AHB decoder separates RAM from the register
+bridge. Registers support aligned words plus native application BBR halfwords;
+RAM supports BE32 byte, halfword and word transfers. Unassigned addresses fault
+locally without leaking requests or lock reservations onto the board fabric.
 
-- Add the future UBC leaf at `0xE0000200` to the private APB matrix. Reserve
-  `0x100` bytes for the leaf, subject to checking that the finalized combined
-  register layout fits; leave the unused neighboring space unmapped.
-- Implement a reusable `J2Ubc` component and a `J2UbcPlugin` service provider.
-  The peripheral owns comparator configuration, status and pending match state;
-  the scheduler and architectural plugins own execution and state changes.
-- Expose a relative-address APB port and typed instruction/data/break ports.
-  The PPB plugin subtracts the base before narrowing the leaf address.
-- Validate one provider when configured. The later debug subsystem uses this
-  same controller, rather than creating a second copy for ASE.
-- Keep APB writes single-shot on transfer completion, honor PSTRB, preserve
-  unaffected byte lanes and give reserved fields explicitly documented behavior.
-- Local core reset clears that core's controller configuration and pending
-  events. Reset, status, register writes and matching must remain isolated
-  between cores, despite their identical PPB addresses.
+`J2UbcPlugin` supplies the two register ports and typed raw match notifications.
+It observes instruction admission and successful operand transfers. The following
+boundary rules describe remaining work before those notifications may stop the
+core. They must not be replaced with a generic peripheral IRQ.
 
-Application-channel events and ASE-channel events have distinct consumers.
-ASE channels request dedicated monitor entry, independent of SR.I. Application
-channels use the eventual user-break exception path. They must not be silently
-redirected to the monitor or exposed as ordinary peripheral IRQs. Define that
-exception path with the combined register map before enabling application breaks.
+ASE events require dedicated monitor entry independent of SR.I. Application
+channel events require the user-break exception path. Preserve interrupt pending
+state while implementing these distinct consumers. Local core reset clears both
+banks; RAM contents survive reset. UDI must later own image validity and upload
+access while the CPU is held in reset.
 
 ## Match engine behavior
 
 Retain UBC comparison semantics: instruction/data cycle selection, read/write,
 operand size, masked address, optional masked data, and before/after instruction
-execution. Implement only documented capabilities of each finalized channel.
+execution. Implement only documented capabilities of each supported channel.
 Do not treat unsupported cycle selections as match-any conditions.
 
 For address masks, a one ignores the corresponding bit. Instruction comparison
@@ -98,9 +75,9 @@ microsteps must not produce successful access matches. Peer-core and DMA
 traffic are outside the first implementation.
 
 Keep diagnostic match flags separate from eligible requests. Disarmed channels
-may record matches if the finalized UBC contract follows the recovered behavior,
+may record matches as in the recovered behavior,
 but stale flags must not fabricate a new request when a channel is later armed.
-Define flag clear semantics from the finalized map and test simultaneous
+Define flag clear semantics from the implemented map and test simultaneous
 hardware-set/software-clear behavior explicitly. Neither software owner may
 clear the other owner's flags during ordinary cleanup.
 
@@ -154,69 +131,39 @@ for an unrelated wake source.
 
 ## Firmware and host contract
 
-Generate register constants and owner masks from one canonical layout. Provide
-application helpers which preserve channels 0–4 in shared registers and monitor
-helpers which preserve trailing application channels. These helpers express the
-software convention; they do not imply hardware access restrictions.
+ASE host allocation uses its two full channels for address/data conditions, its
+step channel for masked-PC after-execution conditions, and seven simple channels
+for exact instruction addresses. Report capacity from these capabilities. Do not
+borrow application channels. Debugger cleanup leaves the application bank alone.
 
-Configure a channel while disarmed, then arm it last. Clean up only the owner's
-channels and flags. For instruction breakpoints, preserve any user-channel state
-while stepping over a debugger breakpoint. Single-step uses one of the five ASE
-channels configured for an after-execution instruction match; it is not a
-separate instruction or a second break controller.
+Park unused ASE comparators at odd addresses, disarm before reconfiguration,
+clear only intended W0C flags and preserve PCB bits in shared control/status
+words. The application bank has its own two-channel initialization and cleanup.
+Regenerate `sw/include/j2_ubc_regs.h` from the RTL definitions after map changes.
 
-Do not carry forward the previous seven-debugger-breakpoint capacity claim.
-Debugger instruction breakpoints, data watchpoints and step share the first five
-channels according to their finalized capabilities. OpenOCD must report actual
-remaining capacity and reject unsupported conditions before changing registers.
+## Remaining implementation sequence
 
-The monitor programs UBC through ordinary memory commands and reports the
-acknowledged cause snapshot. It must not infer a forced UDI break's cause from
-unrelated sticky flags on application channels. The host's J2 profile uses the
-relocated base without changing defaults for Renesas targets.
+1. Add precise instruction/group completion and admission interlocks, retaining
+   diagnostic comparison events as distinct from eligible stop requests.
+2. Test stable requests with explicit entry consumers, including fault and flush
+   cancellation, delayed branches, TAS and deferred writes.
+3. Implement monitor entry/return and application user-break exception delivery.
+4. Connect UDI loading and monitor mode, suppress recursive ASE comparison, then
+   finish host allocation, stepping and multicore validation.
 
-## Implementation and validation sequence
+Required boundary tests cover no younger side effects before a stop, all older
+writes committed, read-data watchpoint serialization, masked and simultaneous
+interrupts, SLEEP, MUL/MAC, delay slots, multi-access faults and reset arbitration.
 
-1. Finalize the combined channel/register table, owner masks, status-clear rules
-   and application-event semantics. Retain the first-five-channel convention.
-2. Implement the reusable APB peripheral and tests using synthetic typed events.
-   Connect the optional PPB leaf and verify access/reset/isolation.
-3. Add core instruction/data observation, precise completion and admission
-   interlocks. Test with explicit entry consumers; do not use a generic debug
-   interrupt as a stand-in for precise ASE entry.
-4. Connect monitor entry/return and the application user-break path, then add
-   host allocation, step-over and multicore validation.
+The peripheral increment tests register masks/strobes/W0C races, all channel
+classes, operand sizes and values, independent banks/cores, reset behavior, RAM
+lanes and decode, actual RAM execution and live CPU match flags. Core-boundary
+work also requires native ISA/RTE/interrupt and quad regressions. End-to-end claims
+require real monitor/host tests and board timing qualification.
 
-Required tests cover:
+## References
 
-- All register offsets, reserved bits, partial strobes, reset, held accesses,
-  flag-clear races and shared-register read-modify-write preservation.
-- Application code updating trailing channels without altering any ASE field;
-  monitor initialization/removal/stepping without altering application channels.
-- Instruction halfword-buffer hits, squashed fetches, retry deduplication,
-  before/after matches, delay slots and odd-address parking.
-- All data sizes and BE32 lanes, mask/value comparisons, overlap examples,
-  wait states, faults, multi-access instructions and TAS.
-- Stable requests under backpressure, correct owner routing and no duplicate
-  event from retained pipeline state.
-- Architectural witnesses proving no younger store escapes a precise stop and
-  all older register/multiplier effects are committed.
-- SLEEP, pending interrupts, synchronous exceptions and monitor exclusion.
-- Full PPB aperture isolation, legacy-address non-aliasing and independent
-  per-core state/reset.
-
-The peripheral-only increment needs UBC/PPB/plugin tests and the Scala suite.
-Core-boundary work also requires native ISA/RTE/interrupt and quad regressions.
-End-to-end claims require actual monitor/host tests and board timing qualification.
-
-## References and limits
-
-The [recovered break-controller reference](../../J2_Ref/SuperH_DebugSpec/OUT/BREAK_CONTROLLER.md)
-and [SH7206 manual extraction, chapter 6](../../J2_Ref/SuperH_DebugSpec/OUT/text/REN_r01uh0283ej_sh7206_MAH_20110822_1.txt)
-provide comparison rules and examples of channelized register layouts. Their
-ASE-only tables do not override the specified shared-register/channel ownership
-model. Undocumented fields require evidence or an explicit documented J2 subset;
-do not assign speculative hardware meanings to reserved BRCR fields.
-
-Current implementation contracts are in [CPU architecture](cpu-architecture.md),
-[PPB and INTC](ppb-intc.md) and [the SoC address map](soc.md).
+- [7206 XsSight CPU profile](../../J2_Ref/SuperH_DebugSpec/SW/XsSight/CPU/7206.cpu)
+- [7206 XsSight peripheral map](../../J2_Ref/SuperH_DebugSpec/SW/XsSight/CPU/7206.XSP)
+- [Recovered break controller](../../J2_Ref/SuperH_DebugSpec/OUT/BREAK_CONTROLLER.md)
+- [SH7206 manual extraction, chapter 6](../../J2_Ref/SuperH_DebugSpec/OUT/text/REN_r01uh0283ej_sh7206_MAH_20110822_1.txt)

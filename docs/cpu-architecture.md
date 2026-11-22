@@ -46,7 +46,8 @@ the implementation outside these components; see [memory backends](memory-infere
 | `schedule` | Registered slot enable, generic pipeline graph, final builder |
 | `regfile` | Register file, W/Z writeback selection and suppression |
 | `execute` | Datapath, multiplier/MACH/MACL, data bus transactions and faults |
-| `ppb` | Private instruction/data routing, arbitration, access checks and APB bridge/matrix |
+| `ppb` | Private instruction/data routing, arbitration, ASE RAM and APB register matrix |
+| `ubc` | Independent ASE/application registers, comparator events and match flags |
 | `intc` | Private interrupt registers, NMI detection, registered selection and acceptance handshake |
 | `misc` | PC/SR, instruction metadata, traps/events, sleep, debug observation |
 
@@ -79,9 +80,15 @@ and non-cacheable. Both CPU ports route PPB accesses through a core-private BIU
 to the same fabric, preserving instruction/data attributes and response ownership.
 There is no PPB execute-permission filter. Mapped register words can supply
 instructions; unassigned addresses still fault locally on either port.
-Current register accesses pass through word/alignment checks, the BE32 AHB5
-bridge and a private APB4 matrix. Byte, halfword and misaligned accesses fault.
-ASE RAM will occupy PPB space and use this instruction/data path.
+A native AHB decoder separates ASE RAM at `0xe0010000–0xe0010fff` from
+registers. RAM supports naturally aligned BE32 byte/halfword/word accesses and
+retains its contents across reset. Register accesses pass through word/alignment
+checks, the BE32 bridge and a private APB4 matrix. Subword register accesses
+fault except for the application UBC BBR0/BBR1 native halfwords.
+Independent ASE and application UBC banks occupy `0xe0000200` and `0xe0000300`.
+`J2UbcPlugin` observes instruction admission and successful operand completion;
+its match notifications are diagnostic events, not yet precise stop requests.
+See [UBC and ASE RAM](ubc.md) for the implemented subset and remaining entry work.
 The System Info word at `0xe0000000` contains
 core ID in bits 15:0 and core count in bits 31:16; it is read-only, with the rest
 of its 256-byte block reading zero. The INTC window at

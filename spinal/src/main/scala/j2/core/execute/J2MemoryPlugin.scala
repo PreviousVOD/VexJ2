@@ -65,7 +65,8 @@ final class J2MemoryPlugin(masterId: Int = 1) extends FiberPlugin with J2MemoryS
     )
     io.address.HBURST := Ahb5Burst.SINGLE
     // Both shared IP and private PPB data accesses are non-cacheable.
-    val deviceAccess = J2AddressMap.externalIp.hit(ma.address) || J2AddressMap.ppb.hit(ma.address)
+    val deviceAccess =
+      J2AddressMap.externalIp.hit(io.address.HADDR) || J2AddressMap.ppb.hit(io.address.HADDR)
     io.address.HPROT     := Mux(deviceAccess, B"0011", B"1011")
     io.address.HMASTER   := masterId
     io.address.HMASTLOCK := a.locked
@@ -94,6 +95,22 @@ final class J2MemoryPlugin(masterId: Int = 1) extends FiberPlugin with J2MemoryS
       J2MemSize.BYTE -> byte.asSInt.resize(32).asUInt,
       J2MemSize.WORD -> word.asSInt.resize(32).asUInt,
       J2MemSize.LONG -> io.HRDATA.asUInt
+    )
+    // Successful operand observations, before the private/external split. These
+    // are comparison events, not a promise that the instruction group has retired.
+    a.port.completed.valid := a.active && a.addressSent && io.HREADY && !io.HRESP &&
+      !t.inService && boot.remaining === 0
+    a.port.completed.address := ma.address
+    a.port.completed.write   := ma.write
+    a.port.completed.size    := io.address.HSIZE.resized
+    a.port.completed.data := Mux(
+      ma.write,
+      io.HWDATA,
+      ma.size.mux(
+        J2MemSize.BYTE -> (byte ## byte ## byte ## byte),
+        J2MemSize.WORD -> (word ## word),
+        J2MemSize.LONG -> io.HRDATA
+      )
     )
     // MA captures the final AHB response even while slots are stopped.
     // An ERROR result travels to WB without architectural writeback.

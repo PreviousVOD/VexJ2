@@ -1,8 +1,9 @@
 # J2 UDI execution based debug implementation plan
 
-Status: planned, not implemented. The first implementation increment is the
-[core-private ASE UBC](ase-ubc-plan.md). Each CPU executes a source-built SH-2
-monitor from private ASE RAM; UDI transports the monitor and its mailbox words.
+Status: transport and monitor execution are planned. Private ASE RAM, separate
+UBC banks and diagnostic matching are implemented; see
+[the controller plan](ase-ubc-plan.md). Each CPU will execute a source-built SH-2
+monitor from private ASE RAM; UDI will transport the monitor and its mailbox words.
 
 ## Agreed scope
 
@@ -13,15 +14,12 @@ monitor from private ASE RAM; UDI transports the monitor and its mailbox words.
   single-step, hardware instruction breakpoints and data watchpoints.
 - Integrate four independent Wukong cores, each with private ASE RAM, debug
   state, UBC and UDI TAP. Do not implicitly halt or reset peer cores.
-- Implement one UBC/break controller per core, with one shared register block on
-  PPB. Channels 0–4 are reserved for the ASE monitor by software convention;
-  application software uses the trailing channels and preserves the ASE fields
-  when writing BRCR or other shared registers. There is no separate application
-  bank, alias, access-controlled view or hardware write mask hiding ASE channels.
-  This supersedes the earlier separate-bank and ten-slot allocation proposals.
-- Use documented J2 behavior where the recovered register descriptions are
-  incomplete. Finalize the shared channel/register map before UBC implementation;
-  do not assume the earlier SH-2A ASE-only masks describe this combined controller.
+- Use separate SH-2A ASE and application UBC banks, as confirmed from the XsSight
+  CPU/peripheral files. ASE has two full channels, one step channel and seven
+  simple PC channels; application UBC has two full channels and its own BRCR.
+  This supersedes the provisional shared seven-channel design.
+- Implement documented J2 subsets at the recovered offsets. Unsupported fields
+  remain reserved; do not assign speculative meanings to undocumented ASE flags.
 - Board reset always wins. A reset-held worker can receive an ASE image but
   cannot execute its monitor until the board's core-control hold is released.
 - Extend the canonical OpenOCD `sh` implementation in the sibling debug research
@@ -35,30 +33,32 @@ The entire PPB range is executable. Instruction and data ports share the private
 fabric; unassigned addresses still fault locally. Assigned register blocks remain small.
 The implemented leaf map is listed in [the SoC reference](soc.md).
 
-Add optional `J2DebugConfig` independently of the existing `exposeDebug`
-observation option. Keep debug disabled in existing core/board configurations
-and enable it in Wukong quad. Introduce typed debug, UBC and execution-boundary
-services; retain one owner for each architectural register.
+Add optional `J2DebugConfig` for transport and execution control independently
+of the existing `exposeDebug` observation option. RAM and UBC banks already exist
+in each core. Enable the later UDI subsystem in Wukong quad first. Retain one
+owner for each architectural register and extend the typed UBC service with
+precise execution-boundary services.
 
 | Per-core region | Planned use |
 |---|---|
-| Within PPB, base to be assigned with RAM integration | 4 KiB executable ASE RAM |
+| `0xE0010000–0xE0010FFF` | Implemented 4 KiB executable ASE RAM |
 | `0xE0000100–0xE00001FF` | Debug control, saved PC/SR/SP, mailbox, cause and fault status |
-| `0xE0000200–0xE00002FF` | Shared UBC registers for ASE and application channels |
+| `0xE0000200–0xE00002FF` | Implemented ASE break-controller bank |
+| `0xE0000300–0xE00003FF` | Implemented application UBC bank |
 
 ASE RAM uses synchronous inferred block RAM. Reserve the first 3 KiB for monitor
 code/data, 512 bytes for injected instructions and 512 bytes for context/stack;
 enforce section sizes at link time. Place ASE RAM inside PPB and route both I/D
 accesses through the existing private fabric. The entire PPB range is executable,
 including mapped registers; do not add an aperture-wide or ASE-only execution
-restriction. Current APB register leaves require aligned 32-bit accesses. Define
-RAM byte/halfword/word lane behavior separately when the RAM leaf is integrated.
-The earlier `0xFC000000` RAM proposal is withdrawn; no RAM leaf is added by the
-bus-address refactor.
+restriction. APB registers use aligned words, with native application BBR
+halfwords also supported. RAM supports naturally aligned BE32 byte/halfword/word
+transfers. The earlier `0xFC000000` RAM proposal is withdrawn.
 
-Keep UDI transport, image-valid state and ASE RAM outside local CPU reset. Local
-reset retains the image; system reset invalidates it. UBC reset behavior is
-specified in the detailed controller plan.
+Keep UDI transport and image-valid state outside local CPU reset. RAM contents
+already survive reset; add system-reset invalidation of the image-valid metadata
+when transport is implemented. UBC reset behavior is specified in the detailed
+controller plan.
 
 ## UDI transport and monitor
 
@@ -164,11 +164,9 @@ debug remain disabled in this release.
 
 ## Delivery order and acceptance
 
-1. Finalize the combined UBC register map, then implement the reusable peripheral,
-   PPB integration and its directed tests
-   according to [the detailed plan](ase-ubc-plan.md). Keep the ASE entry consumer
-   an explicit dependency rather than substituting a generic interrupt.
-2. Implement TAP, loader, mailbox and ASE RAM.
+1. Complete: RAM, reusable ASE/application peripherals, PPB integration,
+   diagnostic observations and directed tests, described in [the detailed plan](ase-ubc-plan.md).
+2. Implement TAP, loader and mailbox, including upload while a core is held reset.
 3. Add precise execution boundaries, entry/return, reset arbitration and monitor.
 4. Connect UBC events, finish host run control and qualify the quad board.
 

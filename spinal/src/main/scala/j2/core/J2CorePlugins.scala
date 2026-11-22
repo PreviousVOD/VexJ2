@@ -3,6 +3,7 @@ package j2.core
 import j2.core.fetch._
 import j2.core.intc.J2IntcPlugin
 import j2.core.ppb.J2PpbPlugin
+import j2.core.ubc.{J2UbcPlugin, J2UbcService}
 import j2.core.decode._
 import j2.core.execute._
 import j2.core.regfile._
@@ -17,6 +18,7 @@ object J2CorePlugins {
     new J2ResetPlugin,
     new J2PpbPlugin(config.coreId, config.coreCount),
     new J2IntcPlugin(config),
+    new J2UbcPlugin,
     new J2FetchPlugin(config.instructionMasterId),
     new J2MemoryPlugin(config.dataMasterId),
     new J2DecodePlugin,
@@ -40,6 +42,7 @@ object J2CorePlugins {
     exactlyOne[J2ResetService]()
     exactlyOne[J2CoreBusService]()
     exactlyOne[J2InterruptService]()
+    exactlyOne[J2UbcService]()
     exactlyOne[J2FetchService]()
     exactlyOne[J2MemoryService]()
     exactlyOne[J2DecodeService]()

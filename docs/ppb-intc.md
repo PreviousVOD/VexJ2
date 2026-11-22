@@ -5,18 +5,21 @@
 Each core owns an executable, non-cacheable private peripheral bus (PPB) at
 `0xe0000000–0xefffffff`. System Info occupies `0xe0000000–0xe00000ff`; INTC occupies `0xe0000900–0xe0000aff`.
 
-Offsets `0x100` and `0x200` are reserved for planned UDI control and UBC;
-neither is implemented yet. UBC will expose one register block shared by the ASE
-monitor and application software. The first five controller channels are
-reserved for ASE by convention; application writes preserve those channel fields.
-Offset `0x300` is unassigned, not a second UBC bank.
+ASE break control occupies `0xe0000200–0xe00002ff`; application UBC occupies
+`0xe0000300–0xe00003ff`. These are independent SH-2A banks with separate BRCRs.
+ASE RAM occupies `0xe0010000–0xe0010fff`. See [the UBC/RAM contract](ubc.md) for
+channel capabilities, register masks, matching and reset behavior. Offset `0x100`
+remains reserved for future UDI control and currently faults as unmapped.
 
 `J2PpbPlugin` routes instruction and data accesses locally; they never reach the
 SoC matrix. Both ports share a private BIU and the same mapped targets. The entire
 PPB range is executable: instruction fetches read mapped register words through
 the APB bridge, retaining the instruction attribute in PPROT. Unassigned PPB
 addresses still fault on both ports. Ordinary external fetches bypass the private
-arbiter. Future ASE RAM belongs within PPB; no RAM is added by this routing change.
+arbiter. A native AHB decoder separates the RAM leaf from the APB register
+bridge. RAM supports naturally aligned byte, halfword and word transfers;
+register leaves use aligned-word accesses, with native halfword access also
+supported at application UBC BBR0/BBR1.
 
 The controller uses NVIC-style enable/pending aliases with SH-2 priority and
 exception entry. It does not emulate a particular Renesas register layout.

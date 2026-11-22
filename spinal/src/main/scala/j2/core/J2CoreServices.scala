@@ -82,6 +82,7 @@ final class J2FetchPort extends Bundle {
   val faultPc                           = UInt(32 bits)
 }
 final class J2MemoryPort extends Bundle {
+  val completed                                    = Flow(j2.periph.J2UbcDataAccess())
   val read                                         = UInt(32 bits)
   val readValid, active, fault, entryFault, issued = Bool()
   val locked                                       = Bool()
