@@ -13,10 +13,12 @@ class J2BiuQuadSpec extends munit.FunSuite {
   private val managers  = 0 until 8
   private val dataPorts = Seq(1, 3, 5, 7)
 
-  class Probe extends Component {
+  private val memoryBases = Seq(0x0000, 0x1000, 0x3000, 0x4000)
+
+  class Probe(val managerCount: Int) extends Component {
     val io = new Bundle {
-      val managers    = Vec(slave(Ahb5Master(J2Ahb.config)), 8)
-      val memories    = Vec(master(Ahb5(J2Ahb.config)), 2)
+      val managers    = Vec(slave(Ahb5Master(J2Ahb.config)), managerCount)
+      val memories    = Vec(master(Ahb5(J2Ahb.config)), memoryBases.size)
       val peripherals = Vec(master(Apb4(Apb4Config(32, 32))), 2)
       val apbAccepted = out Bool ()
       val apbMaster   = out UInt (4 bits)
@@ -24,21 +26,24 @@ class J2BiuQuadSpec extends munit.FunSuite {
     }
     val matrix = new Ahb5RoutingMatrix(
       J2Ahb.config,
-      8,
-      Seq(SizeMapping(0, 0x1000), SizeMapping(0x1000, 0x1000), SizeMapping(0x2000, 0x1000)),
-      (0 until 8).map(i => if (i % 2 == 0) Set(0, 1) else Set(0, 1, 2))
+      managerCount,
+      (memoryBases :+ 0x2000).map(base => SizeMapping(base, 0x1000)),
+      (0 until managerCount).map { i =>
+        if (i % 2 == 0) { Set(0, 1, 2, 3) }
+        else { Set(0, 1, 2, 3, 4) }
+      }
     )
     matrix.io.managers <> io.managers
-    val bius = (0 until 3).map { index =>
-      val biu = new J2Biu(J2Ahb.config, 8)
+    val bius = (0 until 5).map { index =>
+      val biu = new J2Biu(J2Ahb.config, managerCount)
       biu.setName(s"biu_$index")
       biu.io.managers <> matrix.io.destinations(index)
       biu
     }
-    for (i <- 0 until 2)
+    for (i <- memoryBases.indices)
       io.memories(i) <> bius(i).io.subordinate
     val bridge = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
-    bridge.io.ahb <> bius(2).io.subordinate
+    bridge.io.ahb <> bius(4).io.subordinate
     val apb = new Apb4Matrix(
       bridge.apbConfig,
       Seq(SizeMapping(0x2000, 0x400), SizeMapping(0x2800, 0x400))
@@ -64,14 +69,15 @@ class J2BiuQuadSpec extends munit.FunSuite {
 
   /** Independent stateful slaves: effects occur at data completion, never at address acceptance. */
   class Rig(val dut: Probe) {
+    private val managers        = 0 until dut.managerCount
     val words                   = mutable.Map.empty[Int, BigInt]
     val accepted                = mutable.ArrayBuffer.empty[Beat]
     val apbAccepted             = mutable.ArrayBuffer.empty[(Int, Int)]
     val effects                 = mutable.ArrayBuffer.empty[(Int, BigInt, Int)]
-    val pending                 = Array.fill[Option[Pending]](2)(None)
+    val pending                 = Array.fill[Option[Pending]](memoryBases.size)(None)
     private val apbPending      = Array.fill[Option[ApbBeat]](2)(None)
     private val apbWaits        = Array.fill(2)(0)
-    private val held            = Array.fill[Option[BigInt]](2)(None)
+    private val held            = Array.fill[Option[BigInt]](memoryBases.size)(None)
     var latency: Int => Int     = _ => 3
     var failing: Int => Boolean = _ => false
     var cycles                  = 0
@@ -128,9 +134,11 @@ class J2BiuQuadSpec extends munit.FunSuite {
       dut.clockDomain.assertReset()
       for (_ <- 0 until 4)
         edge()
+      for (i <- memoryBases.indices) {
+        pending(i) = None
+        held(i)    = None
+      }
       for (i <- 0 until 2) {
-        pending(i)    = None
-        held(i)       = None
         apbPending(i) = None
         apbWaits(i)   = 0
       }
@@ -258,7 +266,7 @@ class J2BiuQuadSpec extends munit.FunSuite {
     }
     def finish(ports: Seq[Int], failures: Set[Int] = Set.empty): Map[Int, Reply] = {
       val done   = mutable.Map.empty[Int, Reply]
-      val errors = Array.fill(8)(0)
+      val errors = Array.fill(dut.managerCount)(0)
       var waited = 0
       while (done.size != ports.size && waited < 800) {
         val replies = tick()
@@ -283,8 +291,48 @@ class J2BiuQuadSpec extends munit.FunSuite {
     }
   }
 
-  private lazy val compiled                = SimConfig.withVerilator.compile(new Probe)
+  private lazy val compiled                = SimConfig.withVerilator.compile(new Probe(8))
+  private lazy val singleCoreCompiled      = SimConfig.withVerilator.compile(new Probe(2))
   private def run(body: Rig => Unit): Unit = compiled.doSim(dut => body(new Rig(dut)))
+
+  for (count <- Seq(2, 8)) {
+    test(
+      s"$count managers: waited XIP/DDR instruction reads do not delay other memory data reads"
+    ) {
+      val model = if (count == 2) { singleCoreCompiled }
+      else { compiled }
+      model.doSim { dut =>
+        val r = new Rig(dut)
+        for (slow <- Seq(0x3000, 0x4000); fast <- memoryBases.filter(_ != slow)) {
+          r.latency = _ => 2
+          val start = r.cycles
+          r.single(1, Request(fast + 0x80))
+          val baseline = r.cycles - start
+          r.latency = address =>
+            if ((address & 0xf000) == slow) { 200 }
+            else { 2 }
+          val concurrentStart = r.cycles
+          r.launch(Seq(0 -> Request(slow + 0x80), 1 -> Request(fast + 0x80)))
+          var done = false
+          while (!done && r.cycles - concurrentStart < 50) {
+            val replies = r.tick()
+            assert(!replies(0).ready, "slow instruction transaction finished too early")
+            done = replies(1).ready
+            if (done) {
+              assertEquals(replies(1).data, r.read(fast + 0x80))
+              assert(!replies(1).error)
+            }
+          }
+          assert(done, "unrelated memory stalled behind instruction fetch")
+          assertEquals(r.cycles - concurrentStart, baseline, "unrelated wait added D-bus latency")
+          assertEquals(r.finish(Seq(0))(0).data, r.read(slow + 0x80))
+          println(
+            s"BIU independence managers=$count slow=$slow fast=$fast D-latency=$baseline cycles"
+          )
+        }
+      }
+    }
+  }
 
   test(
     "eight IDs preserve simultaneous request, write-data and response ownership under random waits"
@@ -294,8 +342,9 @@ class J2BiuQuadSpec extends munit.FunSuite {
       r.latency = _ => random.nextInt(9)
       for (round <- 0 until 48) {
         val requests = managers.map { i =>
-          val domain  = if (i % 2 == 0) random.nextInt(2) else random.nextInt(3)
-          val address = domain * 0x1000 + i * 32 + (round % 4) * 4
+          val bases = if (i % 2 == 0) { memoryBases }
+          else { memoryBases :+ 0x2000 }
+          val address = bases(random.nextInt(bases.size)) + i * 32 + (round % 4) * 4
           i -> Request(
             address,
             write = i % 2 == 1 && random.nextBoolean(),
@@ -315,12 +364,18 @@ class J2BiuQuadSpec extends munit.FunSuite {
         val native = r.accepted.drop(before)
         assertEquals(
           native.map(b => (b.id, b.request.address)).toSet,
-          requests.filter(_._2.address < 0x2000).map { case (i, req) => (i, req.address) }.toSet
+          requests
+            .filter(r => (r._2.address & 0xf000) != 0x2000)
+            .map { case (i, req) => (i, req.address) }
+            .toSet
         )
         assert(native.forall(b => b.prot == (if (b.id % 2 == 0) 10 else 3)))
         assertEquals(
           r.apbAccepted.drop(apbBefore).toSet,
-          requests.filter(_._2.address >= 0x2000).map { case (i, req) => (i, req.address) }.toSet
+          requests
+            .filter(r => (r._2.address & 0xf000) == 0x2000)
+            .map { case (i, req) => (i, req.address) }
+            .toSet
         )
         assertEquals(
           r.effects.drop(writesBefore).toSeq.sorted,
@@ -368,15 +423,15 @@ class J2BiuQuadSpec extends munit.FunSuite {
 
   test("each D port reserves each whole BIU through gaps while another domain progresses") {
     run { r =>
-      for (domain <- 0 until 3; owner <- dataPorts) {
-        val base  = domain * 0x1000
-        val other = ((domain + 1) % 2) * 0x1000
+      for (base <- memoryBases :+ 0x2000; owner <- dataPorts) {
+        val other = if (base == 0) { 0x1000 }
+        else { 0 }
         // The owner's I port has no authority to borrow or release its D-port lock.
         val competitors = dataPorts.filter(_ != owner) ++
-          (if (domain < 2) Seq(owner - 1) else Seq.empty)
+          (if (base != 0x2000) Seq(owner - 1) else Seq.empty)
         val read = r.single(owner, Request(base + 0x100, lock = true)).data
         // Distinct APB peripherals still share one reservation.
-        val contested = base + (if (domain == 2) 0x800 else 0x200)
+        val contested = base + (if (base == 0x2000) 0x800 else 0x200)
         r.launch(competitors.map(i => i -> Request(contested + i * 4)))
         for (_ <- 0 until 12) {
           val replies = r.tick()

@@ -214,8 +214,8 @@ fetch, but the next instruction cannot. The reservation releases on atomic
 write completion or bus error, independently of pipeline advance. A retained
 EX microstep cannot reassert a completed reservation.
 
-The SoC routes AHB through `Ahb5RoutingMatrix` to independent arbiters for ROM,
-SRAM, XIP and external memory. A standalone system `J2Biu` precedes the AHB-to-APB
+The SoC routes AHB through `Ahb5RoutingMatrix` to a dedicated `J2Biu` for each of
+ROM, SRAM, XIP and external memory. A standalone system `J2Biu` precedes the AHB-to-APB
 bridge and peripheral matrix. BIUs are outside the AMBA library. The generic
 fabric has no CPU pairing or instruction-port borrowing. Memory leaf adapters
 use native AHB5 interfaces; peripheral registers use APB4 with naturally aligned

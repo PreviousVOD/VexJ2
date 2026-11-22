@@ -65,12 +65,17 @@ final class J2TangPrimerSoc(config: J2SocConfig) extends Component {
   )
   matrix.io.managers(0) <> cpu.io.ibus
   matrix.io.managers(1) <> cpu.io.dbus
-  private val memoryPorts = Seq(rom.io.bus, sram.io.bus, flash.io.bus, io.memory)
-  for (index <- memoryPorts.indices) {
-    val arbiter = new Ahb5SubordinateArbiter(J2Ahb.config, 2)
-    arbiter.setName(s"memoryArbiter_$index")
-    arbiter.io.managers <> matrix.io.destinations(index)
-    arbiter.io.subordinate <> memoryPorts(index)
+  private val memories = Seq(
+    "romBiu" -> rom.io.bus,
+    "sramBiu" -> sram.io.bus,
+    "xipBiu" -> flash.io.bus,
+    "externalMemoryBiu" -> io.memory
+  )
+  for (((name, port), index) <- memories.zipWithIndex) {
+    val biu = new J2Biu(J2Ahb.config, 2)
+    biu.setName(name)
+    biu.io.managers <> matrix.io.destinations(index)
+    biu.io.subordinate <> port
   }
   private val peripheralBiu = new J2Biu(J2Ahb.config, 2)
   peripheralBiu.io.managers <> matrix.io.destinations(4)

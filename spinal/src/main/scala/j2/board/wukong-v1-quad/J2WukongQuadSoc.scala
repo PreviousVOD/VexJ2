@@ -94,19 +94,18 @@ final class J2WukongQuadSoc(
     matrix.io.managers(core * 2) <> cpu.io.ibus
     matrix.io.managers(core * 2 + 1) <> cpu.io.dbus
   }
-  private val memoryPorts = Seq(rom.io.bus, sram.io.bus, flash.io.bus, io.memory)
-  for (index <- memoryPorts.indices)
-    if (index == 1 || index == 3) {
-      val biu = new J2Biu(J2Ahb.config, 8)
-      biu.setName(s"memoryBiu_$index")
-      biu.io.managers <> matrix.io.destinations(index)
-      biu.io.subordinate <> memoryPorts(index)
-    } else {
-      val arbiter = new Ahb5SubordinateArbiter(J2Ahb.config, 8)
-      arbiter.setName(s"memoryArbiter_$index")
-      arbiter.io.managers <> matrix.io.destinations(index)
-      arbiter.io.subordinate <> memoryPorts(index)
-    }
+  private val memories = Seq(
+    "romBiu" -> rom.io.bus,
+    "sramBiu" -> sram.io.bus,
+    "xipBiu" -> flash.io.bus,
+    "externalMemoryBiu" -> io.memory
+  )
+  for (((name, port), index) <- memories.zipWithIndex) {
+    val biu = new J2Biu(J2Ahb.config, 8)
+    biu.setName(name)
+    biu.io.managers <> matrix.io.destinations(index)
+    biu.io.subordinate <> port
+  }
   private val peripheralBiu = new J2Biu(J2Ahb.config, 8)
   peripheralBiu.io.managers <> matrix.io.destinations(4)
   private val peripheralBridge = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)

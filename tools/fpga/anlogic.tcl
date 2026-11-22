@@ -20,6 +20,9 @@ proc fpga_run {} {
     map_macro
     map
     fpga_hook board_post_synth
+    # Preserve mapped usage and cell details for synthesis resource inspection.
+    report_area -verbose -file [file join $reports ${top}_area_mapped.txt]
+    write_verilog [file join $reports ${top}_mapped.v]
     pack
     place
     route

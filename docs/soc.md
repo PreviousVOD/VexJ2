@@ -2,8 +2,8 @@
 
 [Project overview](../README.md) · [CPU architecture](cpu-architecture.md)
 
-`J2TangPrimerSoc` and `J2WukongSoc` are independent, complete SoC definitions.
-Each directly instantiates its CPU, ROM/SRAM, bus matrix, BIU, boot SCIF, CMT
+`J2TangPrimerSoc`, `J2WukongSoc` and `J2WukongQuadSoc` are independent, complete
+SoC definitions. Each directly instantiates its CPUs, ROM/SRAM, bus matrix, BIUs, boot SCIF, CMT
 and board peripherals. Physical wrappers supply clocks, reset, pads and
 external-memory controllers. Source paths and commands below are relative
 to the repository root.
@@ -15,14 +15,16 @@ to the repository root.
 | `j2.core` | Reusable processor, private PPB and INTC |
 | `j2.board.tang_primer.J2TangPrimerSoc` | Tang CPU, ROM/SRAM, AHB/APB topology, SCIF/CMT, 32-bit GPIO and cached Winbond endpoint |
 | `j2.board.wukong_v1.J2WukongSoc` | Wukong CPU, ROM/SRAM, AHB/APB topology, SCIF/CMT, 24 GPIO pads and cached SF3 endpoint |
+| `j2.board.wukong_v1_quad.J2WukongQuadSoc` | Four Wukong CPUs, shared memories, per-memory BIUs, APB mailbox/core control and per-core interrupt wiring |
 | `J2TangPrimer` / `J2Wukong` | Physical pins, clocks/reset, pad primitives and SDRAM/DDR integration |
 | `j2.bus` / `j2.periph` | Reusable bus and peripheral IP instantiated by each board |
 
 ```mermaid
 flowchart TB
   subgraph BOARD[Complete board-specific SoC]
-    CPU[CPU and private INTC] --> AHB[Board AHB map and memory arbiters]
-    AHB --> RAM[Board ROM and SRAM instances]
+    CPU[CPU and private INTC] --> AHB[Board AHB routing matrix]
+    AHB --> RB[ROM BIU] --> ROM[Board ROM]
+    AHB --> SB[SRAM BIU] --> SRAM[Board SRAM]
     AHB --> BIU[Peripheral BIU and AHB-to-APB bridge]
     BIU --> APB[Board APB matrix]
     APB --> SCIF[Boot SCIF at scifBase]
@@ -31,10 +33,11 @@ flowchart TB
     CMT -. Board IRQ map .-> CPU
     APB --> GPIO[Board GPIO]
     APB --> CTRL[Flash and cache controls]
-    AHB --> FLASH[J2CachedSpiFlash]
+    AHB --> XB[XIP BIU] --> FLASH[J2CachedSpiFlash]
+    AHB --> MB[External-memory BIU]
     CTRL --> FLASH
   end
-  AHB --> MEM[Board SDRAM or DDR controller]
+  MB --> MEM[Board SDRAM or DDR controller]
   GPIO --> PADS[Available board GPIO pads]
   FLASH --> SPI[Board application-flash pins]
 ```
@@ -66,11 +69,13 @@ order. Its SoC connects these names to its own peripheral request signals and
 sizes the CPU's private INTC accordingly. Elaboration rejects missing, duplicate
 or unknown connections. There is no shared SoC interrupt list.
 
-Both profiles currently use `CMT0,CMT1,SCIF_ERI,SCIF_RXI,SCIF_TXI,SCIF_BRI,PIO` (sources
+Both single-core profiles use `CMT0,CMT1,SCIF_ERI,SCIF_RXI,SCIF_TXI,SCIF_BRI,PIO` (sources
 0–6, vectors 64–70), preserving their existing numbering. The firmware build
 generates `j2_board_irqs.h` from the selected profile for both C and assembly.
 BootROM, application and CoreMark vector tables use those definitions, while
 `j2_intc_regs.h` contains only the reusable controller's register definitions.
+Quad Wukong adds `IPC`; shared peripheral requests reach every private INTC,
+while each core receives only its own mailbox bank's IPC request.
 Rebuild RTL and firmware together after changing the board's interrupt map.
 Adding a peripheral means defining its physical request connection in that
 board's SoC and adding its name to that board's properties.
@@ -79,14 +84,16 @@ FPGA generation and simulation instantiate the same board-specific SoC.
 ## Bus matrix
 
 `Ahb5RoutingMatrix` connects native 32-bit, big-endian CPU instruction and data
-ports, with HMASTER values 0 and 1. Both use SINGLE transfers and separate
+ports. Single-core targets use HMASTER values 0 and 1; quad Wukong uses eight
+ports, with I/D IDs `2 * core` and `2 * core + 1`. Both use SINGLE transfers and separate
 address/data phases. The I-bus reaches ROM, SRAM, XIP and external memory; the
 D-bus additionally reaches the peripheral domain. Unmapped or forbidden
 accesses return the standard two-cycle AHB ERROR response.
 
 ROM, SRAM, XIP and external memory remain on AHB5, each behind an independent
-`Ahb5SubordinateArbiter`. The routing matrix exposes decoded ports; these
-arbiters are instantiated explicitly in each board SoC.
+`J2Biu`. The routing matrix exposes decoded ports; these standalone BIUs
+are instantiated explicitly in each board SoC. Each contains one generic
+`Ahb5SubordinateArbiter`, so arbitration is not duplicated.
 
 A standalone **`J2Biu`**, outside the generic AMBA library, covers the peripheral
 domain covering its board's APB mappings (currently `0xff000000`–`0xff004fff`). It precedes `Ahb5ToApb4Bridge` and `Apb4Matrix`,

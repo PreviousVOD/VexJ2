@@ -38,9 +38,9 @@ ingress and routes responses independently of HMASTER.
 ```mermaid
 flowchart LR
   CPU["CPU0–3<br/>private PPB / INTC per CPU"] --> M["AHB5 routing matrix<br/>8 I/D ingress ports"]
-  M --> R["ROM arbiter → shared BootROM"]
+  M --> R["ROM BIU → shared BootROM"]
   M --> S["SRAM BIU → shared SRAM"]
-  M --> X["XIP arbiter → shared read cache / SF3"]
+  M --> X["XIP BIU → shared read cache / SF3"]
   M --> D["DDR BIU → existing AHB / MIG bridge"]
   M --> P["Peripheral BIU → AHB / APB4 bridge"]
   P --> APB["APB4 matrix<br/>SCIF / CMT / PIO / SPI / cache control / IPC / core control"]
@@ -49,11 +49,9 @@ flowchart LR
   IPC --> INTC["One held-level IPC request per private INTC"]
 ```
 
-Use stand-alone `J2Biu` boundaries for SRAM, DDR and the APB domain so all three
-locked destinations exercise the system wrapper. Keep them outside the generic
-AMBA routing matrix. The current BIU composes the generic round-robin arbiter;
-it does not yet implement programmable access-control policy. Shared ROM and
-XIP remain independently arbitrated. Only D ports reach APB;
+Each of ROM, SRAM, XIP, DDR and the APB domain has its own standalone `J2Biu`
+connected directly to the generic AMBA routing matrix. The current BIU composes the generic round-robin arbiter;
+it does not yet implement programmable access-control policy. Each destination is independently arbitrated. Only D ports reach APB;
 instruction attempts to access those regions fault. IPC is an APB4 slave behind
 the peripheral matrix and shares that domain's BIU. One peripheral contains
 per-core CR/SR/WDATA/RDATA banks at a 0x10 stride. WDATA writes enqueue; local
@@ -545,3 +543,8 @@ is `build/reset-plugin-all-targets/final-results.json`.
 Tang is left on the ISA test application. Wukong is left on the updated quad
 bitstream and completed DDR3 validation application. All FPGA downloads used
 volatile JTAG.
+
+The subsequent per-memory BIU update gives ROM and XIP the same standalone
+BIU boundary as SRAM and DDR. Its simulation, three-target hardware results,
+timing and per-BIU resource counts are recorded in
+[Native AHB memory paths](ahb-memory.md#per-memory-biu-composition).
