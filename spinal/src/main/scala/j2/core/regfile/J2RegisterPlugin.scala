@@ -36,6 +36,11 @@ final class J2RegisterPlugin(udiEnabled: Boolean = false)
     io.writeW.data    := m.read
     io.writeZ.enable := s.state.exAction.regWriteZ && !m.fault &&
       (s.state.exAction.zSelect =/= J2ZBusSelect.WBUS || m.readValid)
+    if (udiEnabled) {
+      val saved = j2.core.udi.J2AsePc.register
+      when(s.state.ex.regY === saved)(registers.y := host[j2.core.udi.J2DebugService].debug.savedPc)
+      when(s.state.ex.regZ === saved)(io.writeZ.enable := False)
+    }
     io.writeZ.address := s.state.ex.regZ
     io.writeZ.data    := Mux(s.state.exAction.prWritePc, pc.pc, e.zbus)
   }

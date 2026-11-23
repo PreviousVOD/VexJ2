@@ -68,6 +68,9 @@ final class J2ArchitecturalPlugin extends FiberPlugin with J2ArchitecturalServic
     // Architectural addresses remain distinct from the speculative microcode PC.
     val resumePc = Mux(d.delaySlot, Mux(s.state.exAction.pcWriteZ, e.zbus, a.pc), f.pc + 2)
     a.port.metadata.resumePc := Mux(d.startInstruction, resumePc, a.operationResumePc)
+    // RTE also writes SR from memory. Only an explicit LDC updates the ASE return SR.
+    val srOpcode = d.operation.code & U(0xf0ff, 16 bits)
+    a.port.metadata.loadSr := !d.operation.system && (srOpcode === 0x4007 || srOpcode === 0x400e)
     a.port.metadata.pc       := Mux(d.startInstruction, f.pc, a.operationPc)
     when(s.advance) {
       when(d.startInstruction && !debug.hold) {

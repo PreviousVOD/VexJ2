@@ -10,6 +10,10 @@ final class J2AseAccess extends Bundle {
   val write  = Bool()
   val data   = Bits(32 bits)
 }
+final class J2AseContextWrite extends Bundle {
+  val offset = UInt(8 bits)
+  val data = Bits(32 bits)
+}
 final class J2AseResponse extends Bundle {
   val data  = Bits(32 bits)
   val error = Bool()
@@ -29,7 +33,7 @@ final class J2Udi extends Component {
     val savedPc, savedSr, savedSp           = in UInt (32 bits)
     val access                              = slave(Stream(new J2AseAccess))
     val response                            = master(Flow(new J2AseResponse))
-    val contextWrite                        = master(Flow(Bits(96 bits)))
+    val contextWrite                        = master(Flow(new J2AseContextWrite))
   }
   val tap = new J2UdiTap
   tap.io.pins <> io.pins
@@ -124,7 +128,8 @@ final class J2Udi extends Component {
   val apb = io.registers
   apb.PREADY              := True; apb.PSLVERR := False; apb.PRDATA := 0
   io.contextWrite.valid   := False
-  io.contextWrite.payload := io.savedSp.asBits ## io.savedSr.asBits ## io.savedPc.asBits
+  io.contextWrite.payload.offset := apb.PADDR
+  io.contextWrite.payload.data := apb.PWDATA
   switch(apb.PADDR) {
     is(0)(apb.PRDATA  := tap.io.instruction.resize(32))
     is(4)(apb.PRDATA  := hostOwns.asBits.resize(32))
@@ -141,14 +146,7 @@ final class J2Udi extends Component {
         is(8)(when(!hostOwns)(sddr := apb.PWDATA))
         is(12)(when(apb.PWDATA(4))(error := False))
         is(16, 20, 24) {
-          when(io.mode) {
-            io.contextWrite.valid := True
-            switch(apb.PADDR) {
-              is(16)(io.contextWrite.payload(31 downto 0)  := apb.PWDATA)
-              is(20)(io.contextWrite.payload(63 downto 32) := apb.PWDATA)
-              is(24)(io.contextWrite.payload(95 downto 64) := apb.PWDATA)
-            }
-          }
+          io.contextWrite.valid := io.mode
         }
       }
     } otherwise { apb.PSLVERR := True }

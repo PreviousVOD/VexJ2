@@ -103,7 +103,10 @@ synchronous faults take priority and release hold for normal exception handling.
 Save resume PC/SR/R15 privately and R0 at ASE RAM +0x40. Read the handler and stack
 pointers from RAM +0/+4, validate them, then exchange context through the register
 owners and refill both instruction-fetch stages. The monitor saves the remaining
-state without changing the application stack or VBR. The non-delayed ASE-only
+state on the ASE stack and temporarily installs private vectors for monitor faults.
+The selected SH-2A PC transfers (`0x0n9B` and `0x0n8B`) access the saved PC.
+The monitor saves and restores the application SR with ordinary SH-2 instructions.
+The non-delayed ASE-only
 instruction `0x004B` uses the reverse hold/drain/context-swap sequence and is illegal
 in a branch delay slot. `aseMode` tracks monitor execution. See the
 [implemented hold and entry contract](udi.md).

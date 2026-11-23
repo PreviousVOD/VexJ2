@@ -109,6 +109,7 @@ final class J2Pipeline extends Component {
   private val metadata = new J2InstructionMetadata
   metadata.pc       := 0
   metadata.resumePc := 0
+  metadata.loadSr := False
   private val graph = new J2PipelineLogic(
     io.slot,
     io.nextIdStall,
@@ -195,6 +196,7 @@ final class J2PipelineLogic(
       for (stage <- stages.tail) {
         stage.up(WB)                := J2ControlDefaults.wb()
         stage.up(WB_ACTION)         := J2ControlDefaults.wbStall()
+        stage.up(METADATA).loadSr := False
         stage.up(METADATA).pc       := 0
         stage.up(METADATA).resumePc := 0
       }

@@ -76,6 +76,7 @@ class J2CorePluginsSpec extends munit.FunSuite {
         val state                   = out(new J2PipelineState)
       }
       val metadata = new J2InstructionMetadata
+      metadata.loadSr := False
       metadata.pc       := io.pc
       metadata.resumePc := io.pc + 2
       val exActions = J2ControlDefaults.exStall()

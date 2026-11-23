@@ -26,14 +26,11 @@ ase_entry:
  sts.l macl,@-r15
  sts.l mach,@-r15
  sts.l pr,@-r15
- mov.l udi_base,r0
- mov.l @(16,r0),r0
- mov.l r0,@-r15
+ .word 0x0e9b /* saved PC -> R14 */
+ mov.l r14,@-r15
  stc.l vbr,@-r15
  stc.l gbr,@-r15
- mov.l udi_base,r0
- mov.l @(20,r0),r0
- mov.l r0,@-r15
+ stc.l sr,@-r15
  mov.l r7,@-r15
  mov.l r6,@-r15
  mov.l r5,@-r15
@@ -50,13 +47,9 @@ ase_entry:
  jsr @r0
  mov r15,r4
 
- /* Apply the edited frame to the J2 return latches while using the ASE stack.
+ /* The private PPB register supplies the J2 application stack on return.
   * Index 22 (88 bytes) is beyond MOV.L's four-bit scaled displacement. */
  mov.l udi_base,r1
- mov.l @(32,r15),r0
- mov.l r0,@(20,r1)
- mov.l @(44,r15),r0
- mov.l r0,@(16,r1)
  mov r15,r2
  add #88,r2
  mov.l @r2,r0
@@ -69,10 +62,11 @@ ase_entry:
  mov.l @r15+,r5
  mov.l @r15+,r6
  mov.l @r15+,r7
- add #4,r15
+ ldc.l @r15+,sr
  ldc.l @r15+,gbr
  ldc.l @r15+,vbr
- add #4,r15
+ mov.l @r15+,r14
+ .word 0x0e8b /* R14 -> saved PC */
  lds.l @r15+,pr
  lds.l @r15+,mach
  lds.l @r15+,macl

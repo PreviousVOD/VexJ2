@@ -257,6 +257,7 @@ class J2UdiSpec extends munit.FunSuite {
       for ((index, expected) <- Seq(9 -> special(0)._3, 10 -> special(1)._3,
              12 -> special(2)._3, 13 -> special(3)._3, 14 -> special(4)._3))
         assertEquals(readReg(index), expected)
+      assertEquals(readReg(8), 0x301L, "ordinary STC.L captures the live application SR on entry")
       assertEquals(readReg(11), dut.io.savedPc.toLong)
       assertEquals(readReg(22), dut.io.savedSp.toLong)
       exchange((21L << 24) | (5L << 16)) // R14
@@ -297,6 +298,19 @@ class J2UdiSpec extends munit.FunSuite {
       assertEquals(dut.io.savedSp.toLong, 0x900L)
       assertEquals(exchange(9L << 16), 0x54471020L)
       cycles(5000); checkContext()
+      // Both saved-PC opcodes take application illegal-instruction vector 4 outside ASE.
+      for (opcode <- Seq(0x039b, 0x038b)) {
+        command(7); cycles(100)
+        code(0x100L) = opcode
+        code(0x102L) = 0xaffe; code(0x104L) = 9
+        memory(0x10L) = 0x700L; memory(0x500L) = 0L
+        code(0x700L) = 0xd10f; code(0x702L) = 0xe055 // destination, marker
+        code(0x704L) = 0x2102; code(0x706L) = 0x001b
+        command(8); command(6)
+        assertEquals(exchange(9L << 16), 0x42524b0cL)
+        cycles(5000)
+        assertEquals(memory(0x500L), 0x55L)
+      }
     }
   }
 }

@@ -109,6 +109,7 @@ final class J2DecodePort extends Bundle {
 }
 final class J2InstructionMetadata extends Bundle {
   val pc, resumePc = UInt(32 bits)
+  val loadSr = Bool()
 }
 final class J2SchedulePort extends Bundle {
   val advance = Bool()

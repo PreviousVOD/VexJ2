@@ -7,7 +7,7 @@ import j2.bus.ahb5._
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
 
-final class J2FetchPlugin(masterId: Int = 0) extends FiberPlugin with J2FetchService {
+final class J2FetchPlugin(masterId: Int = 0, udiEnabled: Boolean = false) extends FiberPlugin with J2FetchService {
   val allocation = during build new Area {
     val port          = new J2FetchPort
     val instruction   = RegInit(U(0, 16 bits))
@@ -105,6 +105,16 @@ final class J2FetchPlugin(masterId: Int = 0) extends FiberPlugin with J2FetchSer
         a.predecodeAddress := a.predecoder.io.address
         a.legal            := a.predecoder.io.legal
         a.delaySlotIllegal := a.predecoder.io.delaySlotIllegal
+        if (udiEnabled) {
+          // Both ASE PC transfers reuse the single-slot MOV Rm,Rn operation.
+          val mov = j2.core.isa.J2PredecodeEntry.find(0x6003).get.address
+          when(debug.mode && j2.core.udi.J2AsePc.matches(a.next)) {
+            a.firstLine := U(j2.core.microcode.J2MicrocodeData.entries(mov), 72 bits)
+            a.predecodeAddress := mov
+            a.legal := True
+            a.delaySlotIllegal := False
+          }
+        }
         a.instructionPc    := a.address
         when(a.nextFault) {
           a.fault   := True

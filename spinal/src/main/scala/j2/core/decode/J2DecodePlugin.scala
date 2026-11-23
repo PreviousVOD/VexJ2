@@ -5,7 +5,7 @@ import j2.core._
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
 
-final class J2DecodePlugin extends FiberPlugin with J2DecodeService {
+final class J2DecodePlugin(udiEnabled: Boolean = false) extends FiberPlugin with J2DecodeService {
   val allocation = during build new Area {
     val port       = new J2DecodePort
     val sequencer  = new J2Microsequencer
@@ -40,7 +40,7 @@ final class J2DecodePlugin extends FiberPlugin with J2DecodeService {
     val mul     = host[J2MultiplyService].multiply
     val event   = host[J2InterruptService].interrupt
     val hazards = new J2Hazards
-    hazards.io.ex            := a.table.io.control.ex
+    hazards.io.ex            := a.port.control.ex
     hazards.io.exStall       := a.table.io.control.exStall
     hazards.io.state         := s.state
     hazards.io.macStallSense := a.table.io.control.macStallSense
@@ -85,5 +85,14 @@ final class J2DecodePlugin extends FiberPlugin with J2DecodeService {
     q.eventLevel      := Mux(t.internalFault, pc.status.interruptMask, event.payload.level)
     q.eventBypassMask := event.payload.bypassMask
     q.id              := c.id
+    if (udiEnabled) {
+      val op = q.operation
+      when(debug.mode && !op.system && j2.core.udi.J2AsePc.matches(op.code)) {
+        val gpr = op.code(11 downto 8).resize(5)
+        val saved = U(j2.core.udi.J2AsePc.register, 5 bits)
+        a.port.control.ex.regY := Mux(op.code(4), saved, gpr)
+        a.port.control.ex.regZ := Mux(op.code(4), gpr, saved)
+      }
+    }
   }
 }

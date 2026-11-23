@@ -71,6 +71,7 @@ object J2ControlDrive {
   def state(value: J2PipelineState): Unit = {
     memoryRequest(value.maRequest)
     for (metadata <- Seq(value.exMetadata, value.maMetadata, value.wbMetadata)) {
+      metadata.loadSr #= false
       metadata.pc       #= 0
       metadata.resumePc #= 0
     }

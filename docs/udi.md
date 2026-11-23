@@ -133,7 +133,8 @@ exception fabric can service it, leaving the break pending.
 After drain, the controller saves the unissued instruction's PC, committed SR
 and R15 in private registers. Its ASE RAM bus client reads the handler and stack
 pointers and writes R0 at +0x40. A context-swap pulse to the architectural and
-register-file owners selects the handler, ASE stack and SR=0xF0. The controller
+register-file owners selects the handler and ASE stack while preserving the
+committed application SR. Interrupt acceptance stays gated by `aseMode`. The controller
 refills the current instruction and prefetch buffers before releasing hold and
 restarting instruction selection. The application stack and VBR are unchanged.
 A branch and its delay slot finish together. BREAK wakes SLEEP.
@@ -212,16 +213,26 @@ allocated buffer. An empty sequence returns its input.
 The 23-longword frame begins at `0xE0010FA4` with the supplied initial SP.
 Indices 0–7 are R0–R7, 8 is SR, 9 is GBR, 10 is VBR, 11 is PC, 12 is PR,
 13 is MACH, 14 is MACL, and 15–22 are R8–R15. Commands 5 and 6 edit and read
-these RAM words. On GO the firmware writes frame PC, SR and R15 into the J2
-PPB return registers and restores the rest of the frame before `0x004B`.
-The PPB registers retain their entry values while the debugger edits the frame.
+these RAM words. On GO the firmware restores the saved PC
+with `0x0E8B`, restores SR with `LDC.L @R15+,SR`, and writes application
+R15 to its PPB return register before `0x004B`. Frame edits remain staged
+until the return sequence.
 
-The updated XsSight audit distinguishes these frame indices from the CPU-specific
-save mechanism. SH-2A copies the live SP before switching stacks, uses
-`0x0E9B` and `0x0E8B` to access the debug PC through R14, and pushes the
-live SR with `STC.L SR,@-R15`. J2 captures PC, SR and SP in hardware before
-switching to the ASE stack and SR `0xF0`. The J2 firmware reads these PPB
-registers to populate the same host-visible frame. [Family comparison and SH-2A entry disassembly](../../J2_Ref/SuperH_DebugSpec/OUT/MONITOR_PROTOCOL.md#34-ase-entry-encodings-across-architectures).
+| Encoding | J2 behavior in ASE mode |
+|---|---|
+| `0x0n9B` | Copy the saved application PC into Rn |
+| `0x0n8B` | Copy Rn into the saved application PC |
+| `0x4F03` | Ordinary SH-2 `STC.L SR,@-R15` pushes the live SR |
+| `0x4F07` | Ordinary SH-2 `LDC.L @R15+,SR` restores the edited SR |
+
+Both PC instructions use bits 11–8 for Rn and access the same latch as
+PPB offset `0x10`. They raise an illegal-instruction exception in application
+mode. On entry, the live SR contains the pre-break application status.
+Explicit `LDC` and `LDC.L` writes to SR in ASE mode update the return SR.
+Arithmetic flag changes and private fault recovery leave the return SR intact.
+J2 continues to switch to the private stack in hardware and to expose the
+application SP at PPB offset `0x18`. XsSight's SH-2A prologue copies the live
+application SP before switching stacks in firmware. [Family comparison](../../J2_Ref/SuperH_DebugSpec/OUT/MONITOR_PROTOCOL.md#34-ase-entry-encodings-across-architectures).
 
 ### Command faults
 
@@ -265,8 +276,8 @@ The packaged Tang bitstream is `build/udi/tang-primer/j2_tang_primer.bit`;
 the matching monitor, timing and area reports are alongside it.
 
 The Tang build with the FT232H side-header connections meets 32 MHz timing
-with +3.606 ns setup and +0.083 ns hold slack. It uses 15,625/19,600 LUTs,
-6,630 registers, 53/64 9K BRAMs and 10/16 32K BRAMs. Tang top-level simulation
+with +0.206 ns setup and +0.104 ns hold slack. It uses 15,855/19,600 LUTs,
+6,632 registers, 53/64 9K BRAMs and 10/16 32K BRAMs. Tang top-level simulation
 verified nTRST, Capture-IR (0xEFFD) and one-bit BYPASS on the dedicated ports.
 The preceding private BIU revision passed all 191 SpinalHDL tests, including APB port contention, per-core RAM isolation, UDI entry and
 return, and multicore CoreMark. Both SuperH OpenOCD builds examined the
@@ -280,21 +291,23 @@ the same image returned all ones. The successful run followed a volatile
 reload with Tang Dynasty `download -mode jtag -spd 1` on the configuration
 cable. The cause of the earlier failures remains undetermined.
 
-OpenOCD loaded the 1,112-byte monitor with control word `0x00000454`.
+OpenOCD loaded the 1,100-byte monitor with control word `0x00000448`.
 At 1 MHz both the installed and reference SuperH drivers exercised commands
 0–9 against the packaged Tang image. Coverage included all 23 register
 indices, byte lanes, inclusive blocks, the 255-opcode sequence, and recovery
-from a bus fault during an injected instruction. The reference driver also
+from a bus fault during an injected instruction. Direct instruction tests
+checked saved-PC moves between different Rn operands, PPB alias coherence,
+SR stack saves, both explicit SR load forms and SR preservation across RTE. The reference driver also
 used its native memory and register commands. GO, a live BREAK with marker
 `0x42524B0C`, and a second GO left J2 running with status `0x01`.
 The same command tests passed over remote-bitbang RTL simulation. The CPU
 simulation separately observed application execution at an edited PC with
-edited SR and SP.
+edited SR and SP, and verified application vector 4 for both saved-PC opcodes.
 
 To repeat the command test, configure the SH OpenOCD target as `j2.cpu`,
 select `build/ase/monitor.shbin` as its monitor, and run `init` followed by
 `source sw/ase/test-openocd.cfg` from the repository root. The script uses
 the final 16 bytes below the ASE stack reservation as scratch and returns the
-CPU to the application. Physical traces are in
-`build/udi/tang-primer/probe/ase-all-commands.log` and
-`build/udi/tang-primer/probe/ase-reference-commands.log`.
+CPU to the application. Physical traces for this instruction revision are in
+`build/udi/tang-primer/probe/native-pc-commands.log` and
+`build/udi/tang-primer/probe/native-pc-reference.log`.

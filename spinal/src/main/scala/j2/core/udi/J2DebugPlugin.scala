@@ -6,8 +6,15 @@ import spinal.core._
 import spinal.lib._
 import spinal.lib.misc.plugin.FiberPlugin
 
+/** Internal register number used by the normal register-transfer pipeline in ASE mode. */
+object J2AsePc {
+  val register = 21
+  def matches(opcode: UInt): Bool = opcode === M"0000----100-1011"
+}
+
 final class J2DebugPort extends Bundle {
   val hold, mode, resetHold, wake, restart, reload = Bool()
+  val savedPc = UInt(32 bits)
   val redirect                                     = Flow(UInt(32 bits))
   // PC, SR, SP, from least to most significant word. Owners apply this after drain.
   val swap = Flow(Bits(96 bits))
@@ -32,6 +39,7 @@ final class J2DebugPlugin(enabled: Boolean) extends FiberPlugin with J2DebugServ
   val logic = during build new Area {
     val p = debug
     if (!enabled) {
+      p.savedPc := 0
       p.hold := False; p.mode := False; p.resetHold := False; p.wake := False; p.reload := False
     }
     p.restart        := False
@@ -70,10 +78,23 @@ final class J2DebugPlugin(enabled: Boolean) extends FiberPlugin with J2DebugServ
       u.savedPc      := savedPc; u.savedSr := savedSr; u.savedSp := savedSp
       u.access.valid := False
       u.access.payload.offset := 0; u.access.payload.write := False; u.access.payload.data := 0
+      p.savedPc := savedPc
       when(u.contextWrite.valid) {
-        savedPc := u.contextWrite.payload(31 downto 0).asUInt
-        savedSr := u.contextWrite.payload(63 downto 32).asUInt
-        savedSp := u.contextWrite.payload(95 downto 64).asUInt
+        switch(u.contextWrite.payload.offset) {
+          is(16)(savedPc := u.contextWrite.payload.data.asUInt)
+          is(20)(savedSr := u.contextWrite.payload.data.asUInt)
+          is(24)(savedSp := u.contextWrite.payload.data.asUInt)
+        }
+      }
+      // The PC move completes in the same EX slot as a register-to-register move.
+      // Ordinary flag changes in the monitor leave the application SR snapshot intact.
+      when(mode && s.advance) {
+        when(s.state.exAction.regWriteZ && !m.fault && s.state.ex.regZ === J2AsePc.register) {
+          savedPc := host[J2ExecuteService].execute.zbus
+        }
+        val srFromRegister = s.state.exMetadata.loadSr && s.state.exAction.srWriteZ && !m.fault
+        val srFromMemory = s.state.wbMetadata.loadSr && s.state.wbAction.srWriteW && m.readValid
+        when(srFromRegister || srFromMemory)(savedSr := pc.nextStatus.asUInt)
       }
       when(start) { state := 1; slots := 0; returning := isReturn; resumePc := f.pc }
       when(state === 1) {
@@ -126,7 +147,7 @@ final class J2DebugPlugin(enabled: Boolean) extends FiberPlugin with J2DebugServ
         p.swap.payload := Mux(
           returning,
           savedSp.asBits ## savedSr.asBits ## (savedPc + 2).asBits,
-          entrySp.asBits ## B(0xf0, 32 bits) ## (entryPc + 2).asBits
+          entrySp.asBits ## savedSr.asBits ## (entryPc + 2).asBits
         )
         p.redirect.valid := True; p.redirect.payload := target
         mode             := !returning; state        := 9
