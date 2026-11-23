@@ -13,6 +13,7 @@ final class J2DecodePlugin extends FiberPlugin with J2DecodeService {
     val table      = new J2MicrocodeTable
     val romValid   = RegInit(False)
     val romAddress = RegInit(U(0, 8 bits))
+    port.boundary           := sequencer.io.boundary
     port.control            := table.io.control
     port.operation          := sequencer.io.operation
     port.nextIdStall        := sequencer.io.nextIdStall
@@ -30,6 +31,7 @@ final class J2DecodePlugin extends FiberPlugin with J2DecodeService {
   override def decode: J2DecodePort = allocation.get.port
 
   val logic = during build new Area {
+    val debug   = host[j2.core.udi.J2DebugService].debug
     val a       = allocation.get
     val f       = host[J2FetchService].fetch
     val s       = host[J2ScheduleService].schedule
@@ -60,27 +62,28 @@ final class J2DecodePlugin extends FiberPlugin with J2DecodeService {
     a.port.legal            := f.legal
     a.port.delaySlotIllegal := f.delaySlotIllegal
     q.instructionLine       := f.firstLine
-    q.slot                  := s.advance
+    q.slot                  := s.advance && !debug.hold
+    q.restart               := debug.restart
     q.dispatch              := c.dispatch
     q.delayJump             := c.delayJump
     q.eventAcknowledge      := c.eventAcknowledge
     q.instruction           := f.opcode
     q.predecodeAddress      := f.predecodeAddress
-    q.illegalInstruction    := !f.active && !f.legal
-    q.illegalDelaySlot      := !f.active && f.delaySlotIllegal
-    q.instructionStall      := False
-    q.registerConflict      := hazards.io.registerConflict
-    q.macStall              := hazards.io.macStall
-    q.interruptBits         := pc.status.interruptMask
+    q.illegalInstruction    := !f.active && !f.legal && !(debug.mode && f.opcode === 0x004b)
+    q.illegalDelaySlot := !f.active && (f.delaySlotIllegal || (debug.mode && f.opcode === 0x004b))
+    q.instructionStall := False
+    q.registerConflict := hazards.io.registerConflict
+    q.macStall         := hazards.io.macStall
+    q.interruptBits    := pc.status.interruptMask
     q.interruptLevelCapture := c.interruptLevelCapture
     q.maskInterruptNext     := c.maskInterruptNext
     q.enterDebug            := False
     q.debug                 := c.debug
-    q.eventValid            := !t.inService && (event.valid || t.internalFault)
-    q.eventCommand          := Mux(t.internalFault, U(1, 2 bits), event.payload.command)
-    q.eventVector           := Mux(t.internalFault, U(9, 8 bits), event.payload.vector)
-    q.eventLevel            := Mux(t.internalFault, pc.status.interruptMask, event.payload.level)
-    q.eventBypassMask       := event.payload.bypassMask
-    q.id                    := c.id
+    q.eventValid := !t.inService && ((event.valid && !debug.mode && !debug.hold) || t.internalFault)
+    q.eventCommand    := Mux(t.internalFault, U(1, 2 bits), event.payload.command)
+    q.eventVector     := Mux(t.internalFault, U(9, 8 bits), event.payload.vector)
+    q.eventLevel      := Mux(t.internalFault, pc.status.interruptMask, event.payload.level)
+    q.eventBypassMask := event.payload.bypassMask
+    q.id              := c.id
   }
 }

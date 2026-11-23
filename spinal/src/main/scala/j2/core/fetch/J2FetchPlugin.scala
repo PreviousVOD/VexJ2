@@ -33,12 +33,14 @@ final class J2FetchPlugin(masterId: Int = 0) extends FiberPlugin with J2FetchSer
     port.delaySlotIllegal := delaySlotIllegal
     port.pc               := instructionPc
     port.active           := active
+    port.pending          := pending
     port.fault            := fault
     port.faultPc          := faultPc
   }
   override def fetch: J2FetchPort = allocation.get.port
 
   val logic = during build new Area {
+    val debug   = host[j2.core.udi.J2DebugService].debug
     val a       = allocation.get
     val io      = host[J2CoreBusService].instructionBus
     val d       = host[J2DecodeService].decode
@@ -47,13 +49,14 @@ final class J2FetchPlugin(masterId: Int = 0) extends FiberPlugin with J2FetchSer
     val pc      = host[J2ArchitecturalService].architectural
     val t       = host[J2TrapService].trap
     val memory  = host[J2MemoryService].memory
-    val issue   = s.advance && d.instructionIssue && !a.active
+    val issue   = s.advance && d.instructionIssue && !a.active && !debug.hold
     val address = Mux(d.instructionAddress, e.zbus, pc.sequentialPc)
     // Retain only the unused lower half of a successful sequential word fetch.
     // A redirect always refetches, including a target in the same word; this is
     // a prefetch buffer, not an instruction cache with persistent stale lines.
     val hit = a.wordValid && address(31 downto 2) === a.wordAddress &&
       address(1) && !address(0) && !d.instructionAddress
+    a.port.loaded := s.advance && a.pending && (!debug.hold || debug.reload)
     a.port.issued := issue && !hit
     a.port.entryFault := t.inService &&
       ((a.active && a.addressSent && io.HREADY && io.HRESP) || (issue && address(0)))
@@ -94,7 +97,7 @@ final class J2FetchPlugin(masterId: Int = 0) extends FiberPlugin with J2FetchSer
         a.faultPc := pc.metadata.resumePc
       }
       // A response is consumed only when ID advances, including fault metadata.
-      when(a.pending) {
+      when(a.pending && (!debug.hold || debug.reload)) {
         a.instruction := a.next
         // The response buffer is stable before ID consumes it. Classify there
         // and latch the first operation with its opcode for direct ID issue.
@@ -131,6 +134,11 @@ final class J2FetchPlugin(masterId: Int = 0) extends FiberPlugin with J2FetchSer
         }
       }
       when(t.acceptInternal)(a.fault := False)
+    }
+    when(debug.redirect.valid) {
+      a.address   := debug.redirect.payload
+      a.active    := True; a.addressSent := False; a.pending   := False
+      a.wordValid := False; a.fault      := False; a.nextFault := False
     }
     when(t.halted)(a.active := False)
   }

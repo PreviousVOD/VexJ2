@@ -12,17 +12,26 @@ final case class J2CoreConfig(
     instructionMasterId: Int = 0,
     dataMasterId: Int = 1,
     coreId: Int = 0,
-    coreCount: Int = 1
+    coreCount: Int = 1,
+    udiEnabled: Boolean = false
 ) {
   require(coreCount >= 1 && coreCount <= 65535 && coreId >= 0 && coreId < coreCount)
   private val limit = 1 << J2Ahb.config.masterWidth
   require(instructionMasterId >= 0 && instructionMasterId < limit)
   require(dataMasterId >= 0 && dataMasterId < limit)
   require(instructionMasterId != dataMasterId, "I/D managers need distinct identities")
+  require(
+    !udiEnabled || (instructionMasterId != 15 && dataMasterId != 15),
+    "UDI reserves private manager ID 15"
+  )
 }
 
 final class J2CoreIo(config: J2CoreConfig) extends Bundle {
   // Identical on every CPU. Board wiring chooses reset holds and vector-table addresses.
+  val aseMode           = if (config.udiEnabled && config.exposeDebug) out Bool () else null
+  val aseHold           = if (config.udiEnabled && config.exposeDebug) out Bool () else null
+  val asePc, aseSp      = if (config.udiEnabled && config.exposeDebug) out UInt (32 bits) else null
+  val udi               = if (config.udiEnabled) slave(j2.core.udi.J2UdiPins()) else null
   val resetRequest      = in Bool ()
   val resetVector       = in UInt (32 bits)
   val ibus              = master(J2Ahb.manager())
@@ -73,13 +82,13 @@ trait J2ArchitecturalService { def architectural: J2ArchitecturalPort }
 trait J2TrapService { def trap: J2TrapPort }
 
 final class J2FetchPort extends Bundle {
-  val opcode                            = UInt(16 bits)
-  val predecodeAddress                  = UInt(8 bits)
-  val firstLine                         = UInt(72 bits)
-  val legal, delaySlotIllegal           = Bool()
-  val pc                                = UInt(32 bits)
-  val active, fault, entryFault, issued = Bool()
-  val faultPc                           = UInt(32 bits)
+  val opcode                                             = UInt(16 bits)
+  val predecodeAddress                                   = UInt(8 bits)
+  val firstLine                                          = UInt(72 bits)
+  val legal, delaySlotIllegal                            = Bool()
+  val pc                                                 = UInt(32 bits)
+  val active, pending, loaded, fault, entryFault, issued = Bool()
+  val faultPc                                            = UInt(32 bits)
 }
 final class J2MemoryPort extends Bundle {
   val completed                                    = Flow(j2.periph.J2UbcDataAccess())
@@ -89,6 +98,7 @@ final class J2MemoryPort extends Bundle {
   val faultPc                                      = UInt(32 bits)
 }
 final class J2DecodePort extends Bundle {
+  val boundary                                                       = Bool()
   val ready                                                          = Bool()
   val control                                                        = new J2MicrocodeControl
   val operation                                                      = new J2Operation
@@ -105,7 +115,7 @@ final class J2SchedulePort extends Bundle {
   val state   = new J2PipelineState
 }
 final class J2RegisterPort extends Bundle {
-  val x, y, r0 = UInt(32 bits)
+  val x, y, r0, sp = UInt(32 bits)
 }
 final class J2ExecutePort extends Bundle {
   val xbus, ybus, zbus, memoryAddress, memoryWriteData = UInt(32 bits)

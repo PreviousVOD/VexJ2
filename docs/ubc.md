@@ -109,17 +109,17 @@ Park unused ASE PC channels on odd BAR values and clear old flags before running
 
 ## RAM and reset
 
-ASE RAM is a separate native AHB leaf behind the private BIU. It supports
+ASE RAM is a slave on the core-private APB4 matrix. It supports
 naturally aligned byte, halfword and word data transfers with BE32 lanes, and
 word instruction fetches. The address decoder checks the full 4 KiB window before
 truncation. Misaligned or unsupported-width transfers return AHB ERROR.
 
-The RAM uses the existing synchronous block-memory implementation with a
-configurable base. Each core has independent storage. FPGA configuration
+The APB slave reads synchronous block RAM during SETUP and applies byte write
+strobes on ACCESS completion. Each core has independent storage. FPGA configuration
 initializes it to zero; core/system reset clears transaction state but does not
 clear RAM contents. Each local core reset clears both UBC banks and their flags.
-Future UDI image-valid metadata must be invalidated on system reset independently
-of the retained RAM contents.
+System reset invalidates the UDI image-valid flag independently of the retained
+RAM contents.
 
 ## Implemented observation and remaining execution control
 
@@ -132,10 +132,13 @@ lanes, while writes use replicated source data.
 The peripheral exports channel-mask notifications classified by PCB as before or
 after, with operand matches classified after. These are raw comparator events,
 not precise retirement or halt requests. Sticky status is usable from software
-now. UDI upload, monitor mode, halt/resume, step completion, pipeline draining,
-delay-slot grouping and application user-break exception delivery are not yet
-connected. In particular, arming a channel currently records matches and produces
+now. UDI upload and forced-break entry/return are implemented in the optional UDI
+configuration. UBC-driven precise stops, step completion and application
+user-break exception delivery are not yet connected. In particular, arming a channel currently records matches and produces
 the internal notification; it does not stop the CPU.
 
 [The controller plan](ase-ubc-plan.md) describes the required precise execution
 integration. [The UDI plan](udi-debug-plan.md) covers transport and monitor work.
+
+See [UDI TAP and ASE entry](udi.md) for the optional debug transport, ASE vector header,
+saved-context registers and single-core Tang build.

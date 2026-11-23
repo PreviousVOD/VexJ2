@@ -1,0 +1,8 @@
+## FT232H D0..D4 on the Tang Primer side headers (LicheeTang+RV schematic, sheet 2).
+# D0 = T3_P (J3 pin 6), D1 = T3_N (J3 pin 8), D2 = T11_N (J3 pin 10).
+# D3 = T11_P (J3 pin 12), D4 = B13_N (J2 pin 26).
+set_pin_assignment {udi_tck}    { LOCATION = N5;  IOSTANDARD = LVCMOS33; PULLTYPE = PULLDOWN; }
+set_pin_assignment {udi_tdi}    { LOCATION = P5;  IOSTANDARD = LVCMOS33; PULLTYPE = PULLUP; }
+set_pin_assignment {udi_tdo}    { LOCATION = T7;  IOSTANDARD = LVCMOS33; }
+set_pin_assignment {udi_tms}    { LOCATION = R7;  IOSTANDARD = LVCMOS33; PULLTYPE = PULLUP; }
+set_pin_assignment {udi_trst_n} { LOCATION = C15; IOSTANDARD = LVCMOS33; PULLTYPE = PULLDOWN; }

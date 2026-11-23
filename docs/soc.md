@@ -23,10 +23,14 @@ to the repository root.
 flowchart TB
   subgraph BOARD[Complete board-specific SoC]
     CPU[CPU] -->|External I/D| AHB[Board AHB routing matrix]
-    CPU -->|Private I/D| PB[Private BIU and PPB fabric]
+    CPU -->|Private I/D| PBIU[Two-input private BIU]
+    PBIU --> BR[AHB5 to APB4 bridge] --> PB[Core-private APB4 matrix]
     PB --> INTC[Private INTC]
     PB --> INFO[Private System Info]
-    PB --> ARAM[Private ASE RAM]
+    PB --> RAMSEL[ASE RAM port select] --> ARAM[4 KiB APB4 ASE RAM]
+    PB --> UREG[Optional UDI mailbox and control]
+    TAP[Optional UDI TAP and entry sequencer] -->|12-bit RAM offset| RAMSEL
+    TAP -. mailbox .-> UREG
     PB --> UBC[Separate ASE and application UBC banks]
     INTC -. Interrupt request .-> CPU
     AHB --> RB[ROM BIU] --> ROM[Board ROM]
@@ -98,7 +102,9 @@ accesses return the standard two-cycle AHB ERROR response.
 
 Before reaching this shared matrix, both CPU ports route `0xe0000000–0xefffffff`
 to the core-private PPB. That entire range is executable and non-cacheable;
-instruction and data accesses share a private BIU and the same mapped leaves.
+a two-input private BIU sequences the owning CPU’s fetch and data requests
+through one BE32 AHB5-to-APB4 bridge into the PPB matrix. In UDI builds the
+debug port joins at the ASE RAM leaf.
 
 ROM, SRAM, XIP and external memory remain on AHB5, each behind an independent
 `J2Biu`. The routing matrix exposes decoded ports; these standalone BIUs
@@ -125,14 +131,14 @@ from data. Memory accesses are cacheable; the external IP aperture
 are non-cacheable for instruction and data accesses. The matrix transports attributes without applying a security
 policy. See the [generic AHB5 library](ahb5.md) for protocol and identity rules.
 
-CPU and memory ports use native AHB5. ROM, SRAM and the XIP cache accept AHB
+CPU and board memory ports use native AHB5. ROM, SRAM and the XIP cache accept AHB
 through `J2AhbMemoryEndpoint`; Tang SDRAM feeds the SDRAM controller's BMB port
 directly, and Wukong DDR feeds the MIG request/response mailboxes directly.
 GPIO, SCIF, CMT, SPI control and cache control expose native APB4 interfaces.
 There is no Wishbone interface or conversion anywhere in the production SoC.
 See [native AHB memory paths](ahb-memory.md) for phase timing and backend contracts.
 
-Peripheral registers support naturally aligned byte, halfword and word AHB
+Board peripheral registers support naturally aligned byte, halfword and word AHB
 accesses. The bridge aligns the APB address and generates `PSTRB` for writes;
 the CPU selects read lanes from the returned word. The SoC uses word-invariant
 big-endian lanes: within a 32-bit register, its low byte is at base + 3 and low
@@ -165,6 +171,7 @@ The two external-memory entries below are alternatives selected by the board.
 | Quad IPC mailbox | `0x40008000` |
 | Quad core reset/vector control | `0x40009000` |
 | Private System Info | `0xe0000000` (256-byte block) |
+| Optional UDI control/mailbox | `0xe0000100` (256-byte block) |
 | Private INTC | `0xe0000900` (512-byte block) |
 | ASE break controller | `0xe0000200` (256-byte block) |
 | Application UBC | `0xe0000300` (256-byte block) |
@@ -175,10 +182,11 @@ rejects control windows outside that region or overlapping GPIO/another control.
 The private PPB aperture is `0xe0000000–0xefffffff`, decoded independently by
 each core for instruction and data accesses. The entire range is executable and
 non-cacheable; both CPU ports share the private fabric, while unmapped addresses
-still fault locally. ASE RAM is a native AHB leaf within this range. There are no compatibility aliases at the former `0xff00xxxx` or
+still fault locally. ASE RAM is an APB4 slave within this range. There are no compatibility aliases at the former `0xff00xxxx` or
 `0xffffexxx` addresses. Firmware and FPGA images must be rebuilt together.
 
-PPB offset `0x100` remains reserved for future UDI control and faults as unmapped.
+PPB offset `0x100` contains [UDI control/mailbox registers](udi.md) when
+`udiEnabled` is set; it faults as unmapped otherwise.
 The [ASE and application UBC banks](ubc.md) at offsets `0x200` and `0x300` have
 independent registers and match flags. Their comparator notifications are not yet
 connected to precise monitor entry or user-break exception delivery.

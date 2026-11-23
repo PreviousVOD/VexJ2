@@ -1,0 +1,147 @@
+package j2.core.udi
+
+import j2.core._
+import j2.core.ppb.J2Ppb
+import spinal.core._
+import spinal.lib._
+import spinal.lib.misc.plugin.FiberPlugin
+
+final class J2DebugPort extends Bundle {
+  val hold, mode, resetHold, wake, restart, reload = Bool()
+  val redirect                                     = Flow(UInt(32 bits))
+  // PC, SR, SP, from least to most significant word. Owners apply this after drain.
+  val swap = Flow(Bits(96 bits))
+}
+trait J2DebugService {
+  def debug: J2DebugPort
+  def aseMemory: j2.bus.apb.Apb4
+  def registers: j2.bus.apb.Apb4
+}
+
+/** Hold instruction admission, drain older effects, exchange context and refill fetch. */
+final class J2DebugPlugin(enabled: Boolean) extends FiberPlugin with J2DebugService {
+  val allocation = during build new Area {
+    val port     = new J2DebugPort
+    val external = host[J2ExternalService]
+    val udi      = if (enabled) external.systemClock(new J2Udi) else null
+  }
+  override def debug     = allocation.get.port
+  private def transport  = allocation.get.udi
+  override def aseMemory = if (enabled) transport.io.aseMemory else null
+  override def registers = if (enabled) transport.io.registers else null
+  val logic = during build new Area {
+    val p = debug
+    if (!enabled) {
+      p.hold := False; p.mode := False; p.resetHold := False; p.wake := False; p.reload := False
+    }
+    p.restart        := False
+    p.redirect.valid := False; p.redirect.payload := 0
+    p.swap.valid     := False; p.swap.payload     := 0
+    if (enabled) {
+      val u                      = transport.io
+      val ext                    = host[J2ExternalService]
+      val d                      = host[J2DecodeService].decode
+      val s                      = host[J2ScheduleService].schedule
+      val t                      = host[J2TrapService].trap
+      val f                      = host[J2FetchService].fetch
+      val m                      = host[J2MemoryService].memory
+      val mul                    = host[J2MultiplyService].multiply
+      val pc                     = host[J2ArchitecturalService].architectural
+      val r                      = host[J2RegisterService].registers
+      val state                  = Reg(UInt(4 bits)) init 0
+      val slots                  = Reg(UInt(3 bits)) init 0
+      val mode, returning, error = RegInit(False)
+      val savedPc, savedSr, savedSp, resumePc, entryPc, entrySp = Reg(UInt(32 bits)) init 0
+      // States: idle, drain, read PC/wait, read SP/wait, save R0/wait,
+      // swap/redirect, load first opcode, redirect prefetch, wait prefetch, fatal (15).
+      val isReturn = mode && f.opcode === 0x004b
+      val boundary = d.boundary && !d.delaySlot && !t.inService && !t.internalFault &&
+        !t.halted && !f.active
+      val start  = state === 0 && boundary && ((u.pending && !mode) || isReturn)
+      val target = Mux(returning, savedPc, entryPc)
+      p.hold   := state =/= 0 || start
+      p.mode   := mode; p.resetHold := u.resetHold
+      p.wake   := p.hold || u.pending
+      p.reload := state === 9
+      u.pins <> ext.external.udi
+      u.coreReset    := ext.coreReset
+      u.mode         := mode; u.entering   := p.hold; u.error    := error || t.halted
+      u.accepted     := False
+      u.savedPc      := savedPc; u.savedSr := savedSr; u.savedSp := savedSp
+      u.access.valid := False
+      u.access.payload.offset := 0; u.access.payload.write := False; u.access.payload.data := 0
+      when(u.contextWrite.valid) {
+        savedPc := u.contextWrite.payload(31 downto 0).asUInt
+        savedSr := u.contextWrite.payload(63 downto 32).asUInt
+        savedSp := u.contextWrite.payload(95 downto 64).asUInt
+      }
+      when(start) { state := 1; slots := 0; returning := isReturn; resumePc := f.pc }
+      when(state === 1) {
+        when(s.advance && slots =/= 5)(slots := slots + 1)
+        when(slots === 5 && !m.active && !f.active && !m.locked && !mul.busy) {
+          when(t.internalFault)(state := 0)
+            .elsewhen(returning) {
+              when(savedPc(0)) { error := True; state := 15 }
+                .otherwise(state := 8)
+            } otherwise {
+            savedPc    := resumePc; savedSr := pc.status.asUInt; savedSp := r.sp
+            u.accepted := True; state       := 2
+          }
+        }
+      }
+      when(state === 2) {
+        u.access.valid := True
+        when(u.access.fire)(state := 3)
+      }
+      when(state === 3 && u.response.valid) {
+        val value = u.response.payload.data.asUInt
+        when(u.response.payload.error || value(0) || !J2Ppb.aseMemory.hit(value)) {
+          error := True; state := 15
+        } otherwise { entryPc := value; state := 4 }
+      }
+      when(state === 4) {
+        u.access.valid := True; u.access.payload.offset := 4
+        when(u.access.fire)(state := 5)
+      }
+      when(state === 5 && u.response.valid) {
+        val value = u.response.payload.data.asUInt
+        when(
+          u.response.payload.error || value(1 downto 0) =/= 0 ||
+            value <= J2Ppb.aseMemory.base || value > J2Ppb.aseMemory.base + J2Ppb.aseMemory.size
+        ) {
+          error := True; state := 15
+        } otherwise { entrySp := value; state := 6 }
+      }
+      when(state === 6) {
+        u.access.valid         := True; u.access.payload.offset := 0x40
+        u.access.payload.write := True; u.access.payload.data   := r.r0.asBits
+        when(u.access.fire)(state := 7)
+      }
+      when(state === 7 && u.response.valid) {
+        when(u.response.payload.error) { error := True; state := 15 }
+          .otherwise(state := 8)
+      }
+      when(state === 8) {
+        p.swap.valid := True
+        p.swap.payload := Mux(
+          returning,
+          savedSp.asBits ## savedSr.asBits ## (savedPc + 2).asBits,
+          entrySp.asBits ## B(0xf0, 32 bits) ## (entryPc + 2).asBits
+        )
+        p.redirect.valid := True; p.redirect.payload := target
+        mode             := !returning; state        := 9
+      }
+      when(state === 9 && f.loaded)(state := 10)
+      when(state === 10) {
+        p.redirect.valid := True; p.redirect.payload := target + 2; state := 11
+      }
+      when(state === 11 && !f.active && f.pending) {
+        p.restart := True; state := 0
+      }
+      if (ext.external.aseMode != null) {
+        ext.external.aseMode := mode; ext.external.aseHold  := p.hold
+        ext.external.asePc   := savedPc; ext.external.aseSp := savedSp
+      }
+    }
+  }
+}

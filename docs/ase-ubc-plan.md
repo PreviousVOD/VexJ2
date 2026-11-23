@@ -1,7 +1,8 @@
 # SH-2A ASE and application UBC implementation plan
 
 Status: PPB RAM, both register banks, comparators and diagnostic CPU observation
-are implemented. Precise execution control and UDI remain planned. See the
+are implemented. Optional UDI forced-break entry/return is implemented; precise
+UBC request integration remains planned. See [UDI](udi.md). See the
 [current register and RAM contract](ubc.md) and [UDI plan](udi-debug-plan.md).
 
 ## Register banks and ownership
@@ -23,9 +24,10 @@ software constants come from `J2UbcRegisters` and `J2Ppb`.
 ## PPB integration
 
 The whole `0xE0000000–0xEFFFFFFF` PPB is executable and non-cacheable. Both CPU
-ports share a private BIU. A native AHB decoder separates RAM from the register
-bridge. Registers support aligned words plus native application BBR halfwords;
-RAM supports BE32 byte, halfword and word transfers. Unassigned addresses fault
+ports reach the private APB4 matrix through one private BIU and a shared bridge.
+ASE RAM and the two UBC banks are APB4 slaves. Registers support aligned words
+and native application BBR halfwords. RAM supports BE32 byte, halfword and word
+transfers. Unassigned addresses fault
 locally without leaking requests or lock reservations onto the board fabric.
 
 `J2UbcPlugin` supplies the two register ports and typed raw match notifications.
@@ -33,11 +35,13 @@ It observes instruction admission and successful operand transfers. The followin
 boundary rules describe remaining work before those notifications may stop the
 core. They must not be replaced with a generic peripheral IRQ.
 
-ASE events require dedicated monitor entry independent of SR.I. Application
+ASE events require monitor entry independent of SR.I, using the boundary hold/drain
+controller already implemented for forced UDI entry. Precise UBC request
+qualification remains to be connected. Application
 channel events require the user-break exception path. Preserve interrupt pending
 state while implementing these distinct consumers. Local core reset clears both
-banks; RAM contents survive reset. UDI must later own image validity and upload
-access while the CPU is held in reset.
+banks; RAM contents survive reset. UDI owns image validity and upload access while
+the CPU is held in reset.
 
 ## Match engine behavior
 

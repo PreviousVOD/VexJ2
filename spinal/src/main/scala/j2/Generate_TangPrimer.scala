@@ -18,5 +18,12 @@ object Generate_TangPrimer extends App {
   private val backend = if (forFpga) Eg4MemoryBackend else MemoryBackend.Inferred
   private val config  = backend.configure(Generate.config(output))
   Generate.core(config, exposeDebug = !forFpga)
-  config.generateVerilog(new J2TangPrimer(socConfig, forFpga = forFpga, usePll = profile.usePll))
+  config.generateVerilog(
+    new J2TangPrimer(
+      socConfig,
+      forFpga    = forFpga,
+      usePll     = profile.usePll,
+      udiEnabled = sys.env.getOrElse("J2_UDI", "0") == "1"
+    )
+  )
 }

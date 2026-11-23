@@ -13,7 +13,9 @@ class J2AseMemorySpec extends munit.FunSuite {
       val io = new Bundle { val buses = Vec(slave(J2Ahb.manager()), 2) }
       for (n <- 0 until 2) {
         val fabric = new J2PpbFabric(n, 2)
-        J2Ahb.connect(io.buses(n), fabric.io.bus)
+        val bridge = new J2PpbBridge
+        J2Ahb.connect(io.buses(n), bridge.io.bus)
+        fabric.io.bus <> bridge.io.apb
         fabric.io.intc.PREADY  := True
         fabric.io.intc.PSLVERR := False
         fabric.io.intc.PRDATA  := 0

@@ -36,8 +36,8 @@ flowchart LR
 - `Ahb5ToApb4Bridge` performs protocol conversion, without arbitration or a lock
   policy. It belongs to the generic bus library and can be reused independently.
 - `Apb4Matrix` decodes one APB manager into non-overlapping peripheral ranges.
-  One input is sufficient because the upstream BIU serializes all managers.
-  There is no second APB arbitration stage.
+  The board matrix takes its input from the peripheral BIU and bridge. Each
+  core has a separate private matrix fed by its two-input private BIU and bridge.
 
 A locked sequence reserves the complete peripheral domain, including IDLE gaps.
 The owner may address different APB peripherals behind that same AHB subordinate

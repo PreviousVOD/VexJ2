@@ -31,7 +31,7 @@ validation coverage.
 ## Ownership and interfaces
 
 All CPU components live under `j2.core`. Pipeline plugins are grouped in
-`j2.core.{fetch,decode,execute,regfile,schedule,misc,ppb,intc}`; ISA definitions/predecode
+`j2.core.{fetch,decode,execute,regfile,schedule,misc,ppb,intc,ubc,udi}`; ISA definitions/predecode
 and microcode live in `j2.core.isa` and `j2.core.microcode`. Matching unit tests
 use the same package layout. Board, SoC, bus and peripheral packages remain
 siblings of `j2.core`. CPU microcode and SoC ROM/SRAM describe native Spinal
@@ -48,6 +48,7 @@ the implementation outside these components; see [memory backends](memory-infere
 | `execute` | Datapath, multiplier/MACH/MACL, data bus transactions and faults |
 | `ppb` | Private instruction/data routing, arbitration, ASE RAM and APB register matrix |
 | `ubc` | Independent ASE/application registers, comparator events and match flags |
+| `udi` | Optional system-domain TAP/loader, boundary hold/drain, ASE mode and saved context |
 | `intc` | Private interrupt registers, NMI detection, registered selection and acceptance handshake |
 | `misc` | PC/SR, instruction metadata, traps/events, sleep, debug observation |
 
@@ -76,14 +77,12 @@ external AHB5 ports. The route retains data-phase response ownership separately
 from address decoding, including waits, faults and private/external transitions.
 
 The private aperture is `0xe0000000`–`0xefffffff`; the entire range is executable
-and non-cacheable. Both CPU ports route PPB accesses through a core-private BIU
-to the same fabric, preserving instruction/data attributes and response ownership.
-There is no PPB execute-permission filter. Mapped register words can supply
-instructions; unassigned addresses still fault locally on either port.
-A native AHB decoder separates ASE RAM at `0xe0010000–0xe0010fff` from
-registers. RAM supports naturally aligned BE32 byte/halfword/word accesses and
-retains its contents across reset. Register accesses pass through word/alignment
-checks, the BE32 bridge and a private APB4 matrix. Subword register accesses
+and non-cacheable. A two-input private BIU arbitrates fetch and data requests and
+returns each response to its issuing port. One BE32 AHB5-to-APB4 bridge feeds
+the private APB4 matrix. Mapped register words can supply instructions. Unassigned
+addresses fault locally on either port. The ASE RAM slave at
+`0xe0010000–0xe0010fff` supports naturally aligned BE32 byte, halfword and word
+accesses and retains its contents across reset. Subword register accesses
 fault except for the application UBC BBR0/BBR1 native halfwords.
 Independent ASE and application UBC banks occupy `0xe0000200` and `0xe0000300`.
 `J2UbcPlugin` observes instruction admission and successful operand completion;
@@ -96,8 +95,7 @@ of its 256-byte block reading zero. The INTC window at
 fields return zero and ignore valid word writes.
 
 Private traffic suppresses external transfers and lock reservations, including
-IDLE HMASTLOCK signaling. A private BIU arbitrates the instruction and data ports,
-including atomic reservation ownership. External accesses
+IDLE HMASTLOCK signaling. The private BIU preserves data-port TAS reservations. External accesses
 retain the existing bus attributes and introduce no additional registered
 pipeline stage. The controller exposes counted request lines plus NMI. External event injection
 is an explicit test/debug configuration, disabled in production. See the
@@ -206,6 +204,15 @@ buffer does not serve as a persistent instruction cache.
 - Legacy debug outputs retain their meaning. In particular, `retired` remains
   the slot-and-dispatch observation, rather than a new commit interface.
 
+Optional UDI forced entry uses `debug.hold` at an instruction-selection boundary.
+The microsequencer freezes while the pipeline drains older operations with
+bubbles. Once memory, TAS and multiplier activity has completed, the debug
+controller saves private context, reads ASE handler/stack pointers and pulses
+the PC/SR and register-file owners to exchange context. It refills both fetch
+stages before restarting decode. ASE return uses the reverse sequence;
+application interrupts remain pending while `aseMode` is set. See
+[UDI entry and return](udi.md) for the firmware contract.
+
 ## Bus contracts
 
 Both CPU buses use 32-bit AHB5 with byte addresses and separate address/data
@@ -230,8 +237,8 @@ EX microstep cannot reassert a completed reservation.
 The SoC routes AHB through `Ahb5RoutingMatrix` to a dedicated `J2Biu` for each of
 ROM, SRAM, XIP and external memory. A standalone system `J2Biu` precedes the AHB-to-APB
 bridge and peripheral matrix. BIUs are outside the AMBA library. The generic
-fabric has no CPU pairing or instruction-port borrowing. Memory leaf adapters
-use native AHB5 interfaces; peripheral registers use APB4 with naturally aligned
+fabric has no CPU pairing or instruction-port borrowing. Board memory leaf adapters
+use native AHB5 interfaces; board peripheral registers use APB4 with naturally aligned
 byte, halfword and word AHB accesses. APB reads and their side effects remain word-wide. See [SoC bus domains](soc.md#bus-matrix),
 [APB subsystem](apb.md) and [AHB5 protocol contracts](ahb5.md).
 
@@ -263,3 +270,6 @@ and single store issue under waits. Existing fault and sleep scenarios remain
 part of the acceptance suite.
 
 See [CoreMark](coremark.md) for reproducible benchmark builds and comparisons.
+
+See [UDI TAP and ASE entry](udi.md) for the optional debug transport, ASE vector header,
+saved-context registers and single-core Tang build.

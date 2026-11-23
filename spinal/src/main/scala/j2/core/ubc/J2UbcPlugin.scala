@@ -36,8 +36,10 @@ final class J2UbcPlugin extends FiberPlugin with J2UbcService {
     ase.io.bus <> aseRegisters
     user.io.bus <> userRegisters
     for (bank <- Seq(ase, user)) {
-      bank.io.observe := True
-      bank.io.instruction.valid := s.advance && d.startInstruction && !f.fault && f.legal &&
+      bank.io.observe := !host[j2.core.udi.J2DebugService].debug.mode
+      bank.io.instruction.valid := s.advance && !host[
+        j2.core.udi.J2DebugService
+      ].debug.hold && d.startInstruction && !f.fault && f.legal &&
         !(d.delaySlot && f.delaySlotIllegal) && !t.inService
       bank.io.instruction.payload := f.pc
       bank.io.data <> m.completed

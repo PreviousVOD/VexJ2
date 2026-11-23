@@ -23,7 +23,9 @@ final class J2MultiplyPlugin extends FiberPlugin with J2MultiplyService {
     val e    = host[J2ExecuteService].execute
     val d    = host[J2DecodeService].decode
     val pc   = host[J2ArchitecturalService].architectural
-    when(s.advance && d.control.macSLatch)(macS := pc.nextStatus.s)
+    when(s.advance && d.control.macSLatch && !host[j2.core.udi.J2DebugService].debug.hold)(
+      macS := pc.nextStatus.s
+    )
     val multiplyUseEx1 =
       !m.fault && (s.state.exAction.multiplyStart || s.state.exAction.machWrite)
     val multiplyUseEx2 =

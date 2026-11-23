@@ -20,6 +20,7 @@ class J2MicrosequencerSpec extends munit.FunSuite {
     dut.io.interruptBits         #= 0
     dut.io.interruptLevelCapture #= false
     dut.io.maskInterruptNext     #= false
+    dut.io.restart               #= false
     dut.io.enterDebug            #= false
     dut.io.debug                 #= false
     dut.io.eventValid            #= false
@@ -230,4 +231,26 @@ class J2MicrosequencerSpec extends munit.FunSuite {
     }
   }
 
+  test("debug restart selects a fresh instruction after a held boundary") {
+    SimConfig.withVerilator.compile(new J2Microsequencer).doSim { dut =>
+      driveDefaults(dut)
+      dut.clockDomain.forkStimulus(10)
+      dut.clockDomain.assertReset(); dut.clockDomain.waitSampling(2)
+      dut.clockDomain.deassertReset(); dut.clockDomain.waitSampling(); sleep(1)
+      dut.io.slot #= true; dut.io.dispatch #= true; dut.io.delayJump #= true
+      dut.clockDomain.waitSampling(); sleep(1)
+      dut.io.slot #= false; dut.io.dispatch #= false
+      assert(dut.io.delaySlot.toBoolean)
+      dut.io.restart #= true
+      dut.clockDomain.waitSampling(); sleep(1)
+      dut.io.restart     #= false
+      dut.io.instruction #= 0x0009; dut.io.predecodeAddress #= 0
+      sleep(1)
+      assert(dut.io.boundary.toBoolean)
+      assert(!dut.io.delaySlot.toBoolean)
+      assert(!dut.io.maskInterrupt.toBoolean)
+      assert(!dut.io.operation.system.toBoolean)
+      assertEquals(dut.io.operation.code.toInt, 9)
+    }
+  }
 }

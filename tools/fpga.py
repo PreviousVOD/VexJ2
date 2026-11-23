@@ -66,9 +66,11 @@ class Flow:
         for key in ("work", "reports", "rtl"):
             self.p[key].mkdir(parents=True, exist_ok=True)
         sources = self.profile.get("rtlSources", self.top + ".v").split(",")
+        # Anlogic packages the ADC with any enabled board pin overrides.
+        pin_dir = self.p["work"] if self.vendor == "anlogic" else self.p["board_dir"]
         values = dict(self.p, top=self.top,
                       source_files=" ".join(tcl_quote(source) for source in sources),
-                      pins_file=self.p["board_dir"] / self.profile["pinConstraints"],
+                      pins_file=pin_dir / self.profile["pinConstraints"],
                       project_file=self.p["work"] / self.profile.get("projectFile", "unused.al"),
                       timing_file=self.p["work"] / Path(self.profile.get("timingTemplate", "unused.sdc.in")).stem,
                       jtag_part=self.profile.get("jtagPart", "*"),
@@ -100,7 +102,14 @@ class Flow:
             source = self.p["board_dir"] / self.profile[key]
             shutil.copy2(source, self.p["work"] / source.name)
         template = self.p["board_dir"] / self.profile["timingTemplate"]
-        write_if_changed(self.p["work"] / template.stem, render_timing(template.read_text(), self.profile))
+        timing = render_timing(template.read_text(), self.profile)
+        if self.args.board == "tang-primer" and self.env.get("J2_UDI") == "1":
+            pins = self.p["work"] / self.profile["pinConstraints"]
+            udi_pins = self.p["board_dir"] / "udi.adc"
+            write_if_changed(pins, pins.read_text() + "\n" + udi_pins.read_text())
+            # These inputs feed the system-clock UDI synchronizers.
+            timing += "set_false_path -from [get_ports {udi_tck udi_tdi udi_tms udi_trst_n}]\n"
+        write_if_changed(self.p["work"] / template.stem, timing)
 
     def vendor_run(self, stage):
         self.configure()

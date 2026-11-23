@@ -66,9 +66,13 @@ final class J2SchedulePlugin extends FiberPlugin with J2ScheduleService with J2P
     a.advance := a.ready && d.ready && !mul.blocked && !(f.active && d.startInstruction) && mayAdvance
     a.control           := d.control
     a.metadata          := pc.metadata
-    a.nextIdStall       := d.nextIdStall
+    a.nextIdStall       := d.nextIdStall || host[j2.core.udi.J2DebugService].debug.hold
     a.cancelExWriteback := m.fault
-    when(!m.active && (!f.active || m.locked) && !t.sleeping && !t.halted) {
+    when(
+      !m.active && (!f.active || m.locked) && (!t.sleeping || host[
+        j2.core.udi.J2DebugService
+      ].debug.wake) && !t.halted
+    ) {
       a.ready := True
     } otherwise { a.ready := False }
     // Stop on the issue edge; waiting for registered busy would move one extra slot.

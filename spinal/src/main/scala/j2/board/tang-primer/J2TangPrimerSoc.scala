@@ -12,8 +12,9 @@ import spinal.lib.bus.misc.SizeMapping
 import spinal.lib.io.TriStateArray
 
 /** Complete tang-primer SoC. Memory and peripheral composition are owned by this board. */
-final class J2TangPrimerSoc(config: J2SocConfig) extends Component {
+final class J2TangPrimerSoc(config: J2SocConfig, udiEnabled: Boolean = false) extends Component {
   val io = new Bundle {
+    val udi           = if (udiEnabled) slave(j2.core.udi.J2UdiPins()) else null
     val memory        = master(J2Ahb.subordinate())
     val uartRx        = in Bool ()
     val uartTx        = out Bool ()
@@ -39,8 +40,13 @@ final class J2TangPrimerSoc(config: J2SocConfig) extends Component {
   private val peripheralMapping = SizeMapping(peripheralStart, peripheralEnd - peripheralStart)
 
   private val cpu = new J2Core(
-    J2CoreConfig(exposeDebug = false, interruptCount = config.interruptSources.size)
+    J2CoreConfig(
+      exposeDebug    = false,
+      interruptCount = config.interruptSources.size,
+      udiEnabled     = udiEnabled
+    )
   )
+  if (udiEnabled) cpu.io.udi <> io.udi
   cpu.io.resetRequest := False
   cpu.io.resetVector  := 0
   private val rom  = new J2Rom(config.romHex)

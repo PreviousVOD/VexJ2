@@ -17,6 +17,7 @@ final class J2ArchitecturalPlugin extends FiberPlugin with J2ArchitecturalServic
   override def architectural: J2ArchitecturalPort = allocation.get.port
 
   val logic = during build new Area {
+    val debug      = host[j2.core.udi.J2DebugService].debug
     val a          = allocation.get
     val nextStatus = a.port.nextStatus
     val s          = host[J2ScheduleService].schedule
@@ -69,13 +70,13 @@ final class J2ArchitecturalPlugin extends FiberPlugin with J2ArchitecturalServic
     a.port.metadata.resumePc := Mux(d.startInstruction, resumePc, a.operationResumePc)
     a.port.metadata.pc       := Mux(d.startInstruction, f.pc, a.operationPc)
     when(s.advance) {
-      when(d.startInstruction) {
+      when(d.startInstruction && !debug.hold) {
         a.operationResumePc := resumePc
         a.operationPc       := f.pc
       }
       when(s.state.exAction.pcWriteZ && !m.fault) {
         a.pc := e.zbus
-      } elsewhen (d.incrementPc) {
+      } elsewhen (d.incrementPc && !debug.hold) {
         a.pc := a.port.sequentialPc
       }
       a.status := nextStatus
@@ -83,6 +84,10 @@ final class J2ArchitecturalPlugin extends FiberPlugin with J2ArchitecturalServic
         // ERROR microcode subtracts two in its first EX slot.
         a.pc := Mux(m.fault, m.faultPc, f.faultPc) + 2
       }
+    }
+    when(debug.swap.valid) {
+      a.pc     := debug.swap.payload(31 downto 0).asUInt
+      a.status := J2Status.fromUInt(debug.swap.payload(63 downto 32).asUInt)
     }
     when(ClockDomain.current.isResetActive) {
       a.status.t             := False

@@ -3,16 +3,16 @@ package j2.core.ppb
 import j2.bus.{J2AddressMap, J2Ahb}
 import j2.bus.ahb5._
 import j2.bus.apb._
-import j2.periph.J2Sram
+import j2.bus.J2Apb
 import spinal.core._
 import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
 
 object J2Ppb {
   val aperture   = J2AddressMap.ppb
-  val registers  = SizeMapping(aperture.base, 0x1000)
   val systemInfo = SizeMapping(aperture.base, 0x100)
   val intc       = SizeMapping(aperture.base + 0x900, 0x200)
+  val udi        = SizeMapping(aperture.base + 0x100, 0x100)
   val aseUbc     = SizeMapping(aperture.base + 0x200, 0x100)
   val userUbc    = SizeMapping(aperture.base + 0x300, 0x100)
   val aseMemory  = SizeMapping(aperture.base + 0x10000, 0x1000)
@@ -58,46 +58,123 @@ final class J2PpbRouter extends Component {
   io.external.HWDATA := io.input.HWDATA
 }
 
-/** Private executable SRAM plus register width/alignment checks and an AHB/APB bridge. The INTC
-  * port uses absolute addresses; system information is a private read-only leaf.
-  */
-final class J2PpbFabric(coreId: Int = 0, coreCount: Int = 1) extends Component {
+/** Check the original access width before the BE32 bridge aligns the APB word address. */
+final class J2PpbBridge extends Component {
   val io = new Bundle {
-    val bus             = slave(J2Ahb.subordinate())
-    val intc            = master(Apb4(Apb4Config(32, 32)))
-    val aseUbc, userUbc = master(Apb4(Apb4Config(32, 32)))
+    val bus = slave(J2Ahb.subordinate())
+    val apb = master(Apb4(Apb4Config(32, 32)))
   }
-  private val decoder =
-    new Ahb5SubordinateDecoder(J2Ahb.config, Seq(J2Ppb.registers, J2Ppb.aseMemory))
-  decoder.io.input <> io.bus
-  private val ram = new J2Sram(J2Ppb.aseMemory.size.toInt, J2Ppb.aseMemory.base)
-  ram.io.bus <> decoder.io.outputs(1)
-  private val registers = decoder.io.outputs(0)
-  private val bridge    = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
-  private val error     = new Ahb5DefaultSubordinate(J2Ahb.config)
-  private val userBbrHalfword = registers.address.HSIZE === 1 &&
-    (registers.address.HADDR === J2Ppb.userUbc.base + 0xa0 ||
-      registers.address.HADDR === J2Ppb.userUbc.base + 0xb0)
-  private val legal = (registers.address.HSIZE === 2 &&
-    registers.address.HADDR(1 downto 0) === 0) || userBbrHalfword
+  private val bridge = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
+  private val error  = new Ahb5DefaultSubordinate(J2Ahb.config)
+  private val bus    = io.bus
+  private val addr   = bus.address.HADDR
+  private val userBbrHalfword = bus.address.HSIZE === 1 &&
+    (addr === J2Ppb.userUbc.base + 0xa0 || addr === J2Ppb.userUbc.base + 0xb0)
+  // The bridge checks natural alignment and the maximum transfer size for RAM.
+  private val legal = J2Ppb.aseMemory.hit(addr) || userBbrHalfword ||
+    (bus.address.HSIZE === 2 && addr(1 downto 0) === 0)
   private val dataLegal = RegInit(False)
-  when(registers.HREADY)(dataLegal := registers.HSEL && legal)
+  when(bus.HREADY)(dataLegal := bus.HSEL && legal)
   for ((target, selected) <- Seq(bridge.io.ahb -> legal, error.io.bus -> !legal)) {
-    target.address := registers.address
-    target.HWDATA  := registers.HWDATA
-    target.HREADY  := registers.HREADY
-    target.HSEL    := registers.HSEL && selected
+    target.address := bus.address
+    target.HWDATA  := bus.HWDATA
+    target.HREADY  := bus.HREADY
+    target.HSEL    := bus.HSEL && selected
   }
-  registers.HREADYOUT := Mux(dataLegal, bridge.io.ahb.HREADYOUT, error.io.bus.HREADYOUT)
-  registers.HRESP     := Mux(dataLegal, bridge.io.ahb.HRESP, error.io.bus.HRESP)
-  registers.HRDATA    := Mux(dataLegal, bridge.io.ahb.HRDATA, error.io.bus.HRDATA)
+  bus.HREADYOUT := Mux(dataLegal, bridge.io.ahb.HREADYOUT, error.io.bus.HREADYOUT)
+  bus.HRESP     := Mux(dataLegal, bridge.io.ahb.HRESP, error.io.bus.HRESP)
+  bus.HRDATA    := Mux(dataLegal, bridge.io.ahb.HRDATA, error.io.bus.HRDATA)
+  io.apb <> bridge.io.apb
+}
 
-  private val matrix =
-    new Apb4Matrix(bridge.apbConfig, Seq(J2Ppb.intc, J2Ppb.systemInfo, J2Ppb.aseUbc, J2Ppb.userUbc))
-  matrix.io.input <> bridge.io.apb
+/** Serialize two local APB ports. A waiting initiator can already be in ACCESS when selected, so
+  * generate a fresh SETUP and hold its grant through every wait state.
+  */
+final class J2PpbAccessMux(config: Apb4Config) extends Component {
+  val io = new Bundle {
+    val primary, secondary = slave(Apb4(config))
+    val reservePrimary     = in Bool ()
+    val output             = master(Apb4(config))
+  }
+  private val access       = RegInit(False)
+  private val primaryOwner = RegInit(False)
+  private val primary      = Mux(access, primaryOwner, io.primary.PSEL(0))
+  private val selected     = Mux(primary, io.primary, io.secondary)
+  private val enable       = selected.PSEL(0) && (access || primary || !io.reservePrimary)
+  io.output.PSEL(0) := enable
+  io.output.PENABLE := access
+  io.output.PADDR   := selected.PADDR
+  io.output.PWRITE  := selected.PWRITE
+  io.output.PWDATA  := selected.PWDATA
+  io.output.PSTRB   := selected.PSTRB
+  io.output.PPROT   := selected.PPROT
+  for ((port, granted) <- Seq(io.primary -> primary, io.secondary -> !primary)) {
+    port.PREADY  := granted && access && io.output.PREADY
+    port.PRDATA  := io.output.PRDATA
+    port.PSLVERR := port.PREADY && io.output.PSLVERR
+  }
+  when(!access && enable) {
+    primaryOwner := primary
+    access       := True
+  }
+  when(io.output.fire)(access := False)
+}
+
+/** All CPU-visible private leaves share one APB4 address decoder. */
+final class J2PpbFabric(coreId: Int = 0, coreCount: Int = 1, udiEnabled: Boolean = false)
+    extends Component {
+  private val config = Apb4Config(32, 32)
+  val io = new Bundle {
+    val bus             = slave(Apb4(config))
+    val udi             = if (udiEnabled) master(Apb4(config)) else null
+    val aseDebug        = if (udiEnabled) slave(J2Apb()) else null
+    val aseLocked       = if (udiEnabled) in Bool () else null
+    val intc            = master(Apb4(config))
+    val aseUbc, userUbc = master(Apb4(config))
+  }
+  private val mappings = Seq(
+    J2Ppb.intc,
+    J2Ppb.systemInfo,
+    J2Ppb.aseUbc,
+    J2Ppb.userUbc,
+    J2Ppb.aseMemory
+  ) ++ (if (udiEnabled) Seq(J2Ppb.udi) else Nil)
+  private val matrix = new Apb4Matrix(config, mappings)
+  matrix.io.input <> io.bus
   io.intc <> matrix.io.outputs(0)
+  private val info = new J2SystemInfo(coreId, coreCount)
+  J2Apb.connect(matrix.io.outputs(1), info.io.bus)
   io.aseUbc <> matrix.io.outputs(2)
   io.userUbc <> matrix.io.outputs(3)
-  private val info = new J2SystemInfo(coreId, coreCount)
-  j2.bus.J2Apb.connect(matrix.io.outputs(1), info.io.bus)
+  private val ram = new J2AseRam
+  if (udiEnabled) {
+    io.udi <> matrix.io.outputs(5)
+    val ramPorts = new J2PpbAccessMux(J2Apb.config)
+    J2Apb.connect(matrix.io.outputs(4), ramPorts.io.primary)
+    ramPorts.io.secondary <> io.aseDebug
+    ramPorts.io.reservePrimary := io.aseLocked
+    ram.io.bus <> ramPorts.io.output
+  } else {
+    J2Apb.connect(matrix.io.outputs(4), ram.io.bus)
+  }
+}
+
+/** One synchronous read in SETUP, one byte-masked write on ACCESS completion. */
+final class J2AseRam extends Component {
+  val io              = new Bundle { val bus = slave(J2Apb()) }
+  private val words   = J2Ppb.aseMemory.size.toInt / 4
+  private val bus     = io.bus
+  private val address = bus.PADDR(bus.config.addressWidth - 1 downto 2)
+  private val banks   = Seq.fill(4)(Mem(Bits(8 bits), words))
+  for ((bank, lane) <- banks.zipWithIndex) {
+    bank.setTechnology(ramBlock)
+    bank.initBigInt(Seq.fill(words)(BigInt(0)))
+    bus.PRDATA(lane * 8, 8 bits) := bank.readSync(
+      address,
+      bus.PSEL(0) && !bus.PENABLE && !bus.PWRITE
+    )
+    bank.write(address, bus.PWDATA(lane * 8, 8 bits), bus.fire && bus.PWRITE && bus.PSTRB(lane))
+  }
+  bus.PREADY  := True
+  bus.PSLVERR := False
 }

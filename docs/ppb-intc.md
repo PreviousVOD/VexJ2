@@ -9,17 +9,22 @@ ASE break control occupies `0xe0000200–0xe00002ff`; application UBC occupies
 `0xe0000300–0xe00003ff`. These are independent SH-2A banks with separate BRCRs.
 ASE RAM occupies `0xe0010000–0xe0010fff`. See [the UBC/RAM contract](ubc.md) for
 channel capabilities, register masks, matching and reset behavior. Offset `0x100`
-remains reserved for future UDI control and currently faults as unmapped.
+contains [UDI control and mailbox registers](udi.md) in UDI-enabled cores and
+faults as unmapped otherwise.
 
-`J2PpbPlugin` routes instruction and data accesses locally; they never reach the
-SoC matrix. Both ports share a private BIU and the same mapped targets. The entire
-PPB range is executable: instruction fetches read mapped register words through
-the APB bridge, retaining the instruction attribute in PPROT. Unassigned PPB
-addresses still fault on both ports. Ordinary external fetches bypass the private
-arbiter. A native AHB decoder separates the RAM leaf from the APB register
-bridge. RAM supports naturally aligned byte, halfword and word transfers;
-register leaves use aligned-word accesses, with native halfword access also
-supported at application UBC BBR0/BBR1.
+`J2PpbPlugin` routes each CPU's private instruction and data accesses to a two-input
+`J2Biu`. It arbitrates competing requests round-robin, tracks response ownership
+and holds a private TAS reservation across the read and write. A single BE32
+AHB5-to-APB4 bridge generates SETUP and ACCESS for each granted transfer.
+External accesses bypass the private BIU and bridge. The private APB4 matrix decodes all PPB leaves,
+including ASE RAM. Instruction fetches retain the instruction attribute in
+PPROT. Unassigned addresses fault locally on either port.
+
+ASE RAM supports naturally aligned bytes, halfwords and words. Register leaves
+accept aligned words, with native halfwords also supported at application UBC
+BBR0/BBR1. In UDI builds a selector at the RAM slave accepts 12-bit
+offsets from the loader and context sequencer. Only the owning CPU drives the
+PPB matrix.
 
 The controller uses NVIC-style enable/pending aliases with SH-2 priority and
 exception entry. It does not emulate a particular Renesas register layout.

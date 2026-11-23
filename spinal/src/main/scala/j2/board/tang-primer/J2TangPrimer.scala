@@ -1,13 +1,16 @@
 package j2.board.tang_primer
 
+import j2.core.udi.J2UdiPins
 import j2.soc.{J2ResetController, J2SocConfig}
 import spinal.core._
+import spinal.lib.slave
 import j2.vendor.anlogic.{Eg4IoBuf, Eg4SdramPhy}
 
 final class J2TangPrimer(
     socConfig: J2SocConfig,
     forFpga: Boolean = false,
-    usePll: Boolean = true
+    usePll: Boolean = true,
+    udiEnabled: Boolean = false
 ) extends Component {
   require(
     socConfig.memoryBytes == 0x800000 && socConfig.memoryBase % 0x800000 == 0,
@@ -21,6 +24,7 @@ final class J2TangPrimer(
   )
   setDefinitionName("j2_tang_primer")
   val io = new Bundle {
+    val udi           = if (udiEnabled) slave(J2UdiPins()) else null
     val clk24         = in Bool ()
     val rstN          = in Bool ()
     val uartRx        = in Bool ()
@@ -30,6 +34,10 @@ final class J2TangPrimer(
     val spiCs         = out Bool ()
     val spiData       = inout(Analog(Bits(4 bits)))
     val spiDataEnable = if (!forFpga) out Bits (4 bits) else null
+  }
+  if (udiEnabled) {
+    io.udi.setName("udi")
+    io.udi.trstN.setName("udi_trst_n")
   }
   io.clk24.setName("clk24")
   io.rstN.setName("rst_n")
@@ -80,15 +88,15 @@ final class J2TangPrimer(
     reset     = resetController.io.reset,
     frequency = FixedFrequency(clockHz Hz)
   )
-  private val soc   = socDomain(new J2TangPrimerSoc(socConfig))
+  private val soc   = socDomain(new J2TangPrimerSoc(socConfig, udiEnabled))
   private val sdram = socDomain(new J2Sdram)
   sdram.io.bus <> soc.io.memory
   soc.io.uartRx := io.uartRx
   io.uartTx     := soc.io.uartTx
+  if (udiEnabled) soc.io.udi <> io.udi
   private val gpioPads = Seq.fill(32)(new Eg4IoBuf)
   for (bit <- 0 until 32) {
-    val pad = gpioPads(bit)
-    Eg4IoBuf.connect(pad, soc.io.gpio, bit, io.gpio(bit))
+    Eg4IoBuf.connect(gpioPads(bit), soc.io.gpio, bit, io.gpio(bit))
   }
   io.spiClk                      := soc.io.spiClk
   io.spiCs                       := soc.io.spiCs

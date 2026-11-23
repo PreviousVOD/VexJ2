@@ -36,6 +36,10 @@ external memory, clocks, reset and pins.
 ```mermaid
 flowchart LR
   CPU["SH-2 CPU<br/>FiberPlugins / hybrid decode"] --> BUS["AHB5 routing matrix"]
+  CPU --> PPB["Core-private BIU, AHB5 to APB4 bridge and PPB matrix"]
+  PPB --> ASE["ASE RAM"]
+  PPB --> REG["INTC / System Info / UBC banks / optional UDI registers"]
+  UDI["Optional UDI TAP"] -->|RAM-local port| ASE
   BUS --> ARB["Independent AHB memory arbiters"]
   ARB --> MEM["Boot ROM / SRAM"]
   ARB --> CACHE["XIP read cache"]
@@ -65,6 +69,7 @@ Wukong v1 / Xilinx XC7A100T with DDR3 and Pmod SF3 application flash.
 | SH7265-style SCIF and SH7124/SH7125-style CMT | [SCIF](docs/scif.md) · [CMT](docs/cmt.md) |
 | GPIO direction, data and edge interrupts | [PIO](docs/pio.md) |
 | Core-private PPB and NVIC-style INTC | [PPB / INTC reference](docs/ppb-intc.md) |
+| UDI TAP, ASE vectors and Tang debug wiring | [UDI / ASE](docs/udi.md) |
 | Toolchain, source layout and verification commands | [Development](docs/development.md) |
 | Tang Primer clocks, pins, build and programming | [Tang Primer](docs/tang-primer.md) |
 | Wukong clocks, SF3, DDR3, build and programming | [Wukong v1](docs/wukong-v1.md) |

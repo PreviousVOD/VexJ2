@@ -11,6 +11,8 @@ final class J2Operation extends Bundle {
 
 final class J2Microsequencer extends Component {
   val io = new Bundle {
+    val restart               = in Bool () default (False)
+    val boundary              = out Bool ()
     val slot                  = in Bool ()
     val dispatch              = in Bool ()
     val delayJump             = in Bool ()
@@ -65,8 +67,9 @@ final class J2Microsequencer extends Component {
   private val firstLineReg         = RegInit(U(0, 72 bits))
   private val firstAddressReg      = RegInit(U(0, 8 bits))
   private val selectingInstruction = !idStall && instructionSequenceZero
-  private val firstLine            = Mux(selectingInstruction, io.instructionLine, firstLineReg)
-  private val firstAddress         = Mux(selectingInstruction, io.predecodeAddress, firstAddressReg)
+  io.boundary := selectingInstruction
+  private val firstLine    = Mux(selectingInstruction, io.instructionLine, firstLineReg)
+  private val firstAddress = Mux(selectingInstruction, io.predecodeAddress, firstAddressReg)
 
   private val normalOperation = new J2Operation
   normalOperation.system  := False
@@ -176,6 +179,13 @@ final class J2Microsequencer extends Component {
     io.operation := operationReg
   } otherwise {
     io.operation := nextOperation
+  }
+
+  when(io.restart) {
+    idStall                 := False
+    instructionSequenceZero := True
+    delaySlotReg            := False
+    maskInterruptReg        := False
   }
 
   when(ClockDomain.current.isResetActive) {

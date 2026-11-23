@@ -1,6 +1,7 @@
 package j2.core
 
 import spinal.core._
+import spinal.lib._
 
 final class J2RegisterWrite extends Bundle {
   val enable  = Bool()
@@ -18,8 +19,10 @@ object J2RegisterWrite {
   }
 }
 
-final class J2PipelineRegFile extends Component {
+final class J2PipelineRegFile(udiEnabled: Boolean = false) extends Component {
   val io = new Bundle {
+    val debugSp   = if (udiEnabled) slave(Flow(UInt(32 bits))) else null
+    val sp        = out UInt (32 bits)
     val slot      = in Bool ()
     val readX     = in UInt (5 bits)
     val readY     = in UInt (5 bits)
@@ -49,6 +52,7 @@ final class J2PipelineRegFile extends Component {
   io.x         := read(io.readX)
   io.y         := read(io.readY)
   io.r0        := read(U(0, 5 bits))
+  io.sp        := read(U(15, 5 bits))
   io.writeData := Mux(z2.enable, z2.data, io.writeW.data)
 
   when(io.slot) {
@@ -63,6 +67,9 @@ final class J2PipelineRegFile extends Component {
     z1 := io.writeZ
   }
 
+  if (udiEnabled) {
+    when(io.debugSp.valid)(registers(15) := io.debugSp.payload)
+  }
   when(ClockDomain.current.isResetActive) {
     for (index <- 0 until 21) registers(index) := 0
     z1                                         := J2RegisterWrite.empty()

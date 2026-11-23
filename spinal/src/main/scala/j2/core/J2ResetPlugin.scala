@@ -18,8 +18,9 @@ final class J2ResetPlugin extends FiberPlugin with J2ResetService {
       // All cores start held; the SoC's request level decides which ones are released.
       val held     = RegInit(True)
       val draining = RegInit(False)
-      val request  = external.external.resetRequest
-      val port     = allocation.get.port
+      val request =
+        external.external.resetRequest || host[j2.core.udi.J2DebugService].debug.resetHold
+      val port = allocation.get.port
       port.request := request || draining
       port.vector  := external.external.resetVector
       external.coreReset := ResetCtrl.asyncAssertSyncDeassert(

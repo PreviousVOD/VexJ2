@@ -4,7 +4,7 @@ import spinal.core._
 import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
 
-/** One-manager APB matrix behind an arbitrating BIU/bridge. Address ranges are non-overlapping;
+/** One-manager APB4 address decoder. Address ranges are non-overlapping;
   * responses come only from the selected peripheral. An unmapped ACCESS completes with PSLVERR.
   * SETUP and waited ACCESS signals pass unchanged.
   */

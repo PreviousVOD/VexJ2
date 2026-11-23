@@ -16,14 +16,15 @@ import scala.reflect.ClassTag
 object J2CorePlugins {
   def apply(config: J2CoreConfig): Seq[FiberPlugin] = Seq(
     new J2ResetPlugin,
-    new J2PpbPlugin(config.coreId, config.coreCount),
+    new j2.core.udi.J2DebugPlugin(config.udiEnabled),
+    new J2PpbPlugin(config.coreId, config.coreCount, config.udiEnabled),
     new J2IntcPlugin(config),
     new J2UbcPlugin,
     new J2FetchPlugin(config.instructionMasterId),
     new J2MemoryPlugin(config.dataMasterId),
     new J2DecodePlugin,
     new J2SchedulePlugin,
-    new J2RegisterPlugin,
+    new J2RegisterPlugin(config.udiEnabled),
     new J2ExecutePlugin,
     new J2MultiplyPlugin,
     new J2ArchitecturalPlugin,
@@ -40,6 +41,7 @@ object J2CorePlugins {
     }
     exactlyOne[J2ExternalService]()
     exactlyOne[J2ResetService]()
+    exactlyOne[j2.core.udi.J2DebugService]()
     exactlyOne[J2CoreBusService]()
     exactlyOne[J2InterruptService]()
     exactlyOne[J2UbcService]()

@@ -1,0 +1,267 @@
+package j2.core.udi
+
+import j2.core._
+import j2.bus._
+import spinal.core._
+import spinal.core.sim._
+import spinal.lib._
+import scala.collection.mutable
+
+class J2UdiSpec extends munit.FunSuite {
+  class Probe extends Component {
+    val io = new Bundle {
+      val event                = slave(Stream(new J2Event))
+      val pins                 = slave(J2UdiPins())
+      val ibus, dbus           = master(J2Wishbone())
+      val mode, hold           = out Bool ()
+      val pc, savedPc, savedSp = out UInt (32 bits)
+    }
+    val cpu = new J2Core(J2CoreConfig(udiEnabled = true, eventInjection = true))
+    cpu.io.resetRequest := False; cpu.io.resetVector := 0
+    cpu.io.interrupts   := 0; cpu.io.nmi             := True
+    cpu.io.event <> io.event
+    cpu.io.udi <> io.pins
+    io.pc      := cpu.io.pc
+    io.mode    := cpu.io.aseMode; io.hold  := cpu.io.aseHold
+    io.savedPc := cpu.io.asePc; io.savedSp := cpu.io.aseSp
+    val ib, db = new J2AhbToWishbone
+    J2Ahb.connect(cpu.io.ibus, ib.io.ahb); J2Ahb.connect(cpu.io.dbus, db.io.ahb)
+    io.ibus <> ib.io.wb; io.dbus <> db.io.wb
+  }
+  test("JTAG uploads while reset-held, boots ASE, preserves live context and resumes repeatedly") {
+    val build = new ProcessBuilder("make", "-C", "../sw/ase").inheritIO().start()
+    assertEquals(build.waitFor(), 0)
+    val bytes =
+      java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("../build/ase/monitor.bin"))
+    val image = bytes.grouped(4).map(b => b.foldLeft(0L)((v, x) => (v << 8) | (x & 255))).toVector
+    SimConfig.withVerilator.compile(new Probe).doSim { dut =>
+      val memory = mutable.Map[Long, Long](0L -> 0x100L, 4L -> 0x900L, 0x140L -> 0x400L)
+      val code = mutable.Map[Long, Int](
+        0x100L -> 0xd10f,
+        0x102L -> 0xe02a, // pointer, r0=42
+        0x104L -> 0x7001,
+        0x106L -> 0x2102, // increment, store counter
+        0x108L -> 0x11f1, // store application SP
+        0x10aL -> 0xaffb,
+        0x10cL -> 9
+      ) // branch + delay slot
+      memory(0xc0L) = 0x600L; memory(0x640L) = 0x480L
+      code ++= Seq(
+        0x600L -> 0x2f06,
+        0x602L -> 0x2f16,
+        0x604L -> 0xd10e,
+        0x606L -> 0xe055,
+        0x608L -> 0x2102,
+        0x60aL -> 0x61f6,
+        0x60cL -> 0x60f6,
+        0x60eL -> 0x002b,
+        0x610L -> 9
+      )
+      dut.io.event.valid           #= false
+      dut.io.event.payload.command #= 0; dut.io.event.payload.vector      #= 0x30
+      dut.io.event.payload.level   #= 15; dut.io.event.payload.bypassMask #= true
+      var acceptedEvents = 0
+      val pins           = dut.io.pins
+      pins.tck #= false; pins.tms #= true; pins.tdi #= false; pins.trstN #= false
+      for (b <- Seq(dut.io.ibus, dut.io.dbus)) { b.ACK #= false; b.ERR #= false; b.DAT_MISO #= 0 }
+      dut.clockDomain.clockSim #= false
+      val waits = Array(0, 0)
+      def cycles(n: Int): Unit = for (_ <- 0 until n) {
+        for ((b, port) <- Seq(dut.io.ibus, dut.io.dbus).zipWithIndex) {
+          b.ACK #= false
+          if (b.CYC.toBoolean && b.STB.toBoolean) {
+            val address = b.ADR.toLong
+            assert((address & 0xf0000000L) != 0xe0000000L, "private transfer escaped")
+            if (waits(port) == 3) {
+              b.ACK                     #= true; waits(port) = 0
+              if (port == 0) b.DAT_MISO #= J2InstructionMemory.word(code.toMap, address)
+              else {
+                if (b.WE.toBoolean) memory(address) = b.DAT_MOSI.toLong
+                b.DAT_MISO #= memory.getOrElse(address, 0L)
+              }
+            } else waits(port) += 1
+          }
+        }
+        sleep(2)
+        val acceptEvent = dut.io.event.valid.toBoolean && dut.io.event.ready.toBoolean
+        dut.clockDomain.clockSim #= true; sleep(5)
+        if (acceptEvent) { acceptedEvents += 1; dut.io.event.valid #= false }
+        dut.clockDomain.clockSim #= false; sleep(3)
+      }
+      dut.clockDomain.assertReset(); cycles(4); dut.clockDomain.deassertReset(); cycles(30)
+      pins.trstN #= true; cycles(20)
+      val random = new scala.util.Random(724)
+      def tick(tms: Boolean, tdi: Boolean = false): Boolean = {
+        pins.tck #= false; pins.tms #= tms; pins.tdi #= tdi; cycles(8 + random.nextInt(6))
+        val out = pins.tdo.toBoolean
+        pins.tck #= true; cycles(8 + random.nextInt(6))
+        pins.tck #= false; cycles(8 + random.nextInt(6))
+        out
+      }
+      for (_ <- 0 until 6) tick(true)
+      tick(false)
+      def scan(ir: Boolean, value: Long, bits: Int): Long = {
+        tick(true)
+        if (ir) tick(true)
+        tick(false); tick(false)
+        var out = 0L
+        for (i <- 0 until bits) if (tick(i == bits - 1, ((value >>> i) & 1) != 0)) out |= 1L << i
+        tick(true); tick(false)
+        out
+      }
+      def command(n: Int): Unit = { scan(true, n, 4); () }
+      def status(): Long        = { command(2); scan(false, 0, 32) }
+      def exchange(value: Long): Long = {
+        var polls = 0
+        while ((scan(false, 0, 3) & 1) == 0 && polls < 200) polls += 1
+        if (polls == 200)
+          println(
+            s"UDI status=${status().toHexString} savedPc=${dut.io.savedPc.toLong.toHexString}"
+          )
+        assert(
+          polls < 200,
+          s"SDDR timeout pc=${dut.io.pc.toLong.toHexString} mode=${dut.io.mode.toBoolean} hold=${dut.io.hold.toBoolean}"
+        )
+        scan(false, value, 32)
+      }
+      assertEquals(scan(true, 0x7eff, 16), 0xeffdL)
+      cycles(100)
+      command(15)
+      assertEquals(scan(false, 11, 4), 6L, "one-bit BYPASS")
+      command(5); scan(false, 0x1000, 32) // Outside 4 KiB.
+      assert((status() & 0x10) != 0)
+      command(5); exchange((image.size - 1) * 4); exchange(image.head)
+      pins.trstN #= false; cycles(20); pins.trstN #= true; cycles(20)
+      for (_ <- 0 until 6) tick(true)
+      tick(false)
+      assertEquals(status() & 0x21, 0L, "TAP reset aborts a partial image")
+      command(5)
+      scan(false, (image.size - 1) * 4, 32)
+      // The descriptor exception ends here. Even a full-length ready poll must
+      // leave the first payload word for the following SDDR scan.
+      assertEquals(scan(false, 0xdeadbeefL, 32), 0x4a320001L)
+      scan(false, image.head, 32)
+      for (word <- image.tail) exchange(word)
+      assertEquals(status() & 0x33, 3L, "complete image valid while core held")
+      pins.trstN #= false; cycles(20); pins.trstN #= true; cycles(20)
+      for (_ <- 0 until 6) tick(true)
+      tick(false)
+      assertEquals(status() & 0x33, 3L, "TAP reset retains a completed image")
+      command(8); scan(true, 0x6e, 8) // Full TI form, eight shifted bits.
+      assertEquals(exchange(0), 0x42524b0cL)
+      assert(dut.io.mode.toBoolean)
+      assertEquals(dut.io.savedPc.toLong, 0x100L)
+      assertEquals(dut.io.savedSp.toLong, 0x900L)
+      assertEquals(exchange(9L << 16), 0x54471020L)
+      cycles(2000)
+      assert(!dut.io.mode.toBoolean)
+      assert(memory.getOrElse(0x400L, 0L) > 42)
+      assertEquals(memory.get(0x404L), Some(0x900L))
+      for (iteration <- 0 until 12) {
+        command(15); command(12)
+        assertEquals(exchange(0), 0x42524b0cL)
+        val stopped = memory(0x400L)
+        if (iteration == 0) dut.io.event.valid #= true
+        cycles(1000); assertEquals(memory(0x400L), stopped)
+        if (iteration == 0)
+          assertEquals(acceptedEvents, 0, "ASE must not acknowledge an application interrupt")
+        command(5) // Upload is rejected during monitor execution.
+        assert((status() & 0x15) == 0x15)
+        command(12)
+        // Reissuing the same instruction must not create a later second break.
+        command(12)
+        assertEquals(exchange(9L << 16), 0x54471020L)
+        cycles(2000)
+        assert(!dut.io.mode.toBoolean)
+        assert(
+          memory(0x400L) > stopped,
+          s"counter ${memory(0x400L)} <= $stopped pc=${dut.io.pc.toLong.toHexString} saved=${dut.io.savedPc.toLong.toHexString} sp=${memory(0x404L).toHexString}"
+        )
+        assertEquals(memory(0x404L), 0x900L)
+        if (iteration == 0) {
+          assertEquals(acceptedEvents, 1)
+          assertEquals(memory.get(0x480L), Some(0x55L))
+        }
+      }
+      // Boot again without a re-upload, then break a sleeping application.
+      command(7); cycles(100)
+      code(0x104L) = 0x001b; code(0x106L) = 0x7001; code(0x108L) = 0x2102
+      command(8); command(6)
+      assertEquals(exchange(9L << 16), 0x42524b0cL)
+      cycles(1000)
+      command(15); command(12)
+      assertEquals(exchange(0), 0x42524b0cL)
+      assertEquals(
+        dut.io.savedPc.toLong,
+        0x106L,
+        "BREAK wakes SLEEP after the sleeping instruction"
+      )
+      assertEquals(exchange(9L << 16), 0x54471020L)
+      cycles(1000)
+      assertEquals(memory(0x400L), 43L)
+      // Exercise every saved register with nonzero state, including SR and MAC results.
+      command(7); cycles(100); code.clear()
+      var pc                  = 0x100L
+      var literal             = 0x300L
+      def emit(op: Int): Unit = { code(pc) = op; pc += 2 }
+      def load(reg: Int, value: Long): Unit = {
+        emit(0xd000 | (reg << 8) | ((literal - ((pc + 4) & ~3L)) / 4).toInt)
+        memory(literal) = value; literal += 4
+      }
+      load(1, 0x400)
+      for (r <- 2 to 14) emit(0xe000 | (r << 8) | (0x20 + r))
+      val special = Seq(
+        (0x401e, 0x0012, 0x12345678L),
+        (0x402e, 0x0022, 0x2000L),
+        (0x402a, 0x002a, 0xabcdef00L),
+        (0x400a, 0x000a, 0x10111213L),
+        (0x401a, 0x001a, 0x21222324L),
+        (0x400e, 0x0002, 0x301L)
+      )
+      for ((write, _, value) <- special) { load(0, value); emit(write) }
+      emit(0xe02a)
+      val loop = pc
+      emit(0x7001)
+      for (r <- 0 to 15) emit(0x1100 | (r << 4) | r)
+      emit(0x6203); emit(0x7140) // Preserve r0 in r2; second snapshot block.
+      for (((_, read, _), i) <- special.zipWithIndex) { emit(read); emit(0x1100 | i) }
+      emit(0x71c0); emit(0x6023); emit(0xe222)
+      emit(0xa000 | (((loop - (pc + 4)) / 2).toInt & 0xfff)); emit(9)
+      command(8); command(6)
+      assertEquals(exchange(9L << 16), 0x42524b0cL)
+      def checkContext(): Unit = {
+        assertEquals(memory(0x404L), 0x400L)
+        for (r <- 2 to 14) assertEquals(memory(0x400L + 4 * r), 0x20L + r)
+        assertEquals(memory(0x43cL), 0x900L)
+        for (((_, _, value), i) <- special.zipWithIndex) assertEquals(memory(0x440L + 4 * i), value)
+      }
+      cycles(5000); checkContext()
+      for (_ <- 0 until 4) {
+        command(15); command(12)
+        assertEquals(exchange(0), 0x42524b0cL)
+        assertEquals(dut.io.savedSp.toLong, 0x900L)
+        assertEquals(exchange(9L << 16), 0x54471020L)
+        cycles(5000); checkContext()
+      }
+      // Invalid handler or stack pointers keep admission held until local reset.
+      for ((index, invalid) <- Seq(0 -> 0xe0010001L, 1 -> 0xdeadbeefL)) {
+        command(7); cycles(100); command(5)
+        exchange((image.size - 1) * 4)
+        for ((word, i) <- image.zipWithIndex) exchange(if (i == index) invalid else word)
+        command(8); command(6); cycles(1000)
+        assertEquals(status() & 0x90, 0x90L)
+        assert(dut.io.hold.toBoolean)
+        assert(!dut.io.mode.toBoolean)
+      }
+      command(7); cycles(100); command(5)
+      exchange((image.size - 1) * 4)
+      for (word <- image) exchange(word)
+      command(8); command(6)
+      assertEquals(exchange(0), 0x42524b0cL)
+      assertEquals(dut.io.savedPc.toLong, 0x100L)
+      assertEquals(dut.io.savedSp.toLong, 0x900L)
+      assertEquals(exchange(9L << 16), 0x54471020L)
+      cycles(5000); checkContext()
+    }
+  }
+}

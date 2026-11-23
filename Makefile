@@ -288,3 +288,17 @@ peripheral-model-test:
 	@mkdir -p build/verilog
 	$(CXX) -std=c++17 -O2 -Wall -Wextra verilog/verif/peripheral_models_test.cpp -o build/verilog/peripheral_models_test
 	build/verilog/peripheral_models_test
+
+# UDI-enabled single-core Tang build; never programs the FPGA or external flash.
+.PHONY: ase-monitor udi-sim tang-udi
+ase-monitor:
+	$(MAKE) -C sw/ase
+udi-sim: $(TOOL_SBT) ase-monitor
+	cd spinal && ../tools/local/bin/sbt -batch 'testOnly j2.core.udi.J2UdiSpec'
+tang-udi: ase-monitor
+	J2_UDI=1 $(MAKE) verilog-fpga
+	mkdir -p build/udi/tang-primer
+	cp build/fpga/tang-primer/j2_tang_primer.bit build/udi/tang-primer/
+	cp build/logs/td_verilog/j2_tang_primer_timing.txt build/udi/tang-primer/
+	cp build/logs/td_verilog/j2_tang_primer_area.txt build/udi/tang-primer/
+	cp build/ase/monitor.bin build/ase/monitor.elf build/ase/monitor.lst build/udi/tang-primer/

@@ -17,10 +17,62 @@ class J2PpbSpec extends munit.FunSuite {
     val fabric = new J2PpbFabric
     router.io.input <> io.bus
     io.external <> router.io.external
-    fabric.io.bus <> router.io.privateBus
+    val bridge = new J2PpbBridge
+    bridge.io.bus <> router.io.privateBus
+    fabric.io.bus <> bridge.io.apb
     io.intc <> fabric.io.intc
     for (bus <- Seq(fabric.io.aseUbc, fabric.io.userUbc)) {
       bus.PREADY := True; bus.PSLVERR := False; bus.PRDATA := 0
+    }
+  }
+
+  test("local APB selection preserves SETUP, waited ACCESS and a private TAS reservation") {
+    SimConfig.withVerilator.compile(new J2PpbAccessMux(Apb4Config(32, 32))).doSim { dut =>
+      val primary   = dut.io.primary
+      val secondary = dut.io.secondary
+      val out       = dut.io.output
+      dut.clockDomain.clockSim #= false
+      def edge(): Unit = {
+        sleep(1); dut.clockDomain.clockSim #= true; sleep(5)
+        dut.clockDomain.clockSim           #= false; sleep(5)
+      }
+      for ((port, index) <- Seq(primary, secondary).zipWithIndex) {
+        port.PADDR  #= 0x200 + 4 * index
+        port.PSEL   #= 0; port.PENABLE        #= false; port.PWRITE #= (index == 0)
+        port.PWDATA #= 0x11223344; port.PSTRB #= (if (index == 0) 15 else 0)
+        port.PPROT  #= (if (index == 0) 1 else 5)
+      }
+      dut.io.reservePrimary #= false
+      out.PREADY            #= false; out.PSLVERR #= false; out.PRDATA #= 0x55
+      dut.clockDomain.assertReset(); edge(); dut.clockDomain.deassertReset()
+      primary.PSEL #= 1; secondary.PSEL #= 1
+      sleep(1); assertEquals(out.PADDR.toLong, 0x200L); assert(!out.PENABLE.toBoolean)
+      edge(); primary.PENABLE #= true; secondary.PENABLE #= true
+      for (_ <- 0 until 3) {
+        sleep(1); assert(out.PENABLE.toBoolean); assertEquals(out.PADDR.toLong, 0x200L)
+        assert(!primary.PREADY.toBoolean && !secondary.PREADY.toBoolean)
+        edge()
+      }
+      dut.io.reservePrimary #= true
+      out.PREADY            #= true; out.PSLVERR #= true; sleep(1)
+      assert(primary.PREADY.toBoolean && primary.PSLVERR.toBoolean)
+      assert(!secondary.PREADY.toBoolean && !secondary.PSLVERR.toBoolean)
+      edge(); primary.PSEL #= 0; primary.PENABLE #= false; out.PSLVERR #= false
+      for (_ <- 0 until 2) {
+        sleep(1); assertEquals(out.PSEL.toInt, 0); assert(!secondary.PREADY.toBoolean); edge()
+      }
+      dut.io.reservePrimary #= false; sleep(1)
+      assertEquals(out.PSEL.toInt, 1); assert(!out.PENABLE.toBoolean)
+      assertEquals(out.PADDR.toLong, 0x204L); assertEquals(out.PPROT.toInt, 5)
+      edge()
+      // A new primary request cannot preempt the already granted secondary ACCESS.
+      primary.PSEL #= 1; out.PREADY #= false; edge()
+      out.PREADY   #= true; sleep(1)
+      assert(out.PENABLE.toBoolean && secondary.PREADY.toBoolean)
+      assert(!primary.PREADY.toBoolean); assertEquals(secondary.PRDATA.toLong, 0x55L)
+      edge(); secondary.PSEL #= 0; primary.PENABLE #= true; sleep(1)
+      assertEquals(out.PADDR.toLong, 0x200L); assert(!out.PENABLE.toBoolean)
+      edge(); assert(primary.PREADY.toBoolean)
     }
   }
 

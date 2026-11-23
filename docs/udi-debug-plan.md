@@ -1,9 +1,10 @@
 # J2 UDI execution based debug implementation plan
 
-Status: transport and monitor execution are planned. Private ASE RAM, separate
-UBC banks and diagnostic matching are implemented; see
-[the controller plan](ase-ubc-plan.md). Each CPU will execute a source-built SH-2
-monitor from private ASE RAM; UDI will transport the monitor and its mailbox words.
+Status: private ASE RAM, separate UBC banks, the optional emulation TAP, loader,
+mailbox and forced-break entry/return are implemented. Single-core Tang is the
+first UDI board target, validated in simulation. See [the implemented UDI
+contract](udi.md) and [the controller plan](ase-ubc-plan.md). The full monitor,
+host debugger, precise UBC stops and multicore connection remain planned.
 
 ## Agreed scope
 
@@ -29,13 +30,14 @@ monitor from private ASE RAM; UDI will transport the monitor and its mailbox wor
 
 The address refactor places shared IP at `0x40000000–0x4FFFFFFF` and core-private
 PPB at `0xE0000000–0xEFFFFFFF`. Both ranges are non-cacheable for instruction and data accesses.
-The entire PPB range is executable. Instruction and data ports share the private
-fabric; unassigned addresses still fault locally. Assigned register blocks remain small.
+The entire PPB range is executable. CPU instruction and data ports feed the
+private APB4 matrix through one private BIU and a shared bridge. Unassigned
+addresses fault locally. Assigned register blocks remain small.
 The implemented leaf map is listed in [the SoC reference](soc.md).
 
 Add optional `J2DebugConfig` for transport and execution control independently
 of the existing `exposeDebug` observation option. RAM and UBC banks already exist
-in each core. Enable the later UDI subsystem in Wukong quad first. Retain one
+in each core. Enable UDI in single-core Tang first; extend it to Wukong quad afterward. Retain one
 owner for each architectural register and extend the typed UBC service with
 precise execution-boundary services.
 
@@ -48,8 +50,8 @@ precise execution-boundary services.
 
 ASE RAM uses synchronous inferred block RAM. Reserve the first 3 KiB for monitor
 code/data, 512 bytes for injected instructions and 512 bytes for context/stack;
-enforce section sizes at link time. Place ASE RAM inside PPB and route both I/D
-accesses through the existing private fabric. The entire PPB range is executable,
+enforce section sizes at link time. ASE RAM is an APB4 slave. The UDI loader and
+context sequencer reach it through a RAM-local port. The entire PPB range is executable,
 including mapped registers; do not add an aperture-wide or ASE-only execution
 restriction. APB registers use aligned words, with native application BBR
 halfwords also supported. RAM supports naturally aligned BE32 byte/halfword/word
@@ -92,18 +94,25 @@ jointly with the host driver before enabling debugger memory operations.
 
 ## Execution control
 
-Introduce a precise instruction-boundary handshake. The existing `retired`
-signal is an observation signal and cannot serve as a commit interface. Stop new
-instruction selection, finish the active instruction and required delay slot,
-then drain outstanding memory, TAS locks, multiplier results and deferred
-register writes. A UBC pre-execution match must stop selection of the matched
-instruction before its first effect.
+Forced entry uses a precise instruction-boundary hold. Stop new instruction
+selection outside delay slots, freeze the microsequencer, and drain older EX/MA/WB
+operations and deferred register writes with pipeline bubbles. Wait for memory,
+TAS reservations and the multiplier to finish before saving context. Older
+synchronous faults take priority and release hold for normal exception handling.
 
-Save resume PC/SR/R15 privately, switch to the ASE stack/entry and let the monitor
-save the remaining state. Do not write the application stack or change VBR.
-Use `0x004B` as a non-delayed ASE-only return instruction; after draining monitor
-effects, restore PC/SR/SP atomically. It remains illegal in application mode and
-when debugging is disabled. Flush fetch state on entry/return.
+Save resume PC/SR/R15 privately and R0 at ASE RAM +0x40. Read the handler and stack
+pointers from RAM +0/+4, validate them, then exchange context through the register
+owners and refill both instruction-fetch stages. The monitor saves the remaining
+state without changing the application stack or VBR. The non-delayed ASE-only
+instruction `0x004B` uses the reverse hold/drain/context-swap sequence and is illegal
+in a branch delay slot. `aseMode` tracks monitor execution. See the
+[implemented hold and entry contract](udi.md).
+
+Precise UBC request qualification remains to be connected to this controller.
+The existing `retired` signal is an observation signal and cannot serve as a commit
+interface. A UBC pre-execution match must stop selection of the matched instruction
+before its first effect; post-access and step requests must preserve their precise
+resume boundary and cause until entry acceptance.
 
 Retain interrupt pending state while suppressing interrupt acceptance and UBC
 comparison in ASE mode. Older synchronous faults precede debug entry; pending
@@ -129,8 +138,8 @@ under the research repository's `OUT` directory; do not modify its human `sh`
 branch. Build products and research outputs also belong under `OUT`.
 
 - Add the J2 profile and relocated UBC configuration using the existing SH
-  register model. Allocate debugger breakpoints/watchpoints/step only from ASE
-  channels 0–4; preserve every trailing application channel and its control bits.
+  register model. Allocate debugger breakpoints/watchpoints/step only from the separate ASE
+  bank; preserve the independent two-channel application bank.
 - Live attach uploads if needed, issues BREAK and reads the saved context.
   Never replace live PC/SP with reset vectors. Reattach to an existing monitor
   without replacing its saved context.
@@ -159,15 +168,16 @@ their software GPIO reads return zero. Retain other GPIO numbering.
 Sample external JTAG inputs in the system-clock domain with shared edge
 detection. Require TCK high and low periods of at least eight system clocks;
 default OpenOCD to 1 MHz. Add synchronization, constraints and wiring guidance.
-FPGA configuration JTAG remains separate. Tang Primer and single-core Wukong
-debug remain disabled in this release.
+FPGA configuration JTAG remains separate. Tang Primer uses the separate single-core wiring described in [UDI](udi.md).
+Single-core and quad Wukong UDI wiring remain planned.
 
 ## Delivery order and acceptance
 
 1. Complete: RAM, reusable ASE/application peripherals, PPB integration,
    diagnostic observations and directed tests, described in [the detailed plan](ase-ubc-plan.md).
-2. Implement TAP, loader and mailbox, including upload while a core is held reset.
-3. Add precise execution boundaries, entry/return, reset arbitration and monitor.
+2. Complete: optional TAP, loader and mailbox, including reset-held upload.
+3. Forced-break boundaries, entry/return and reset arbitration are implemented;
+   complete the monitor protocol and validate its fault-recovery behavior.
 4. Connect UBC events, finish host run control and qualify the quad board.
 
 Test transport resets/aborts, short/full scans, repeated instructions, ownership

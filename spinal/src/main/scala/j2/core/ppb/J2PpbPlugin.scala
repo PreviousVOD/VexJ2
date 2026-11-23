@@ -1,13 +1,13 @@
 package j2.core.ppb
 
-import j2.bus.{J2Ahb, J2Biu}
+import j2.bus.{J2Ahb, J2Apb, J2Biu}
 import j2.core._
 import j2.core.ubc.J2UbcService
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
 
 /** Owns both core-side bus ports; the memory/fetch plugins do not decode PPB addresses. */
-final class J2PpbPlugin(coreId: Int = 0, coreCount: Int = 1)
+final class J2PpbPlugin(coreId: Int = 0, coreCount: Int = 1, udiEnabled: Boolean = false)
     extends FiberPlugin
     with J2CoreBusService {
   val allocation = during build new Area {
@@ -21,20 +21,27 @@ final class J2PpbPlugin(coreId: Int = 0, coreCount: Int = 1)
     val external   = host[J2ExternalService].external
     val data       = new J2PpbRouter
     val fetch      = new J2PpbRouter
-    val fabric     = new J2PpbFabric(coreId, coreCount)
+    val domain     = if (udiEnabled) host[J2ExternalService].systemClock else ClockDomain.current
+    val fabric     = domain(new J2PpbFabric(coreId, coreCount, udiEnabled))
     val privateBiu = new J2Biu(J2Ahb.config, 2)
+    val bridge     = new J2PpbBridge
     data.io.input <> dataBus
     fetch.io.input <> instructionBus
     external.dbus <> data.io.external
     external.ibus <> fetch.io.external
-    // PPB is executable: both CPU ports reach the same core-private destinations.
-    // Keep response ownership and atomic reservations inside this private domain.
     privateBiu.io.managers(0) <> fetch.io.privateBus
     privateBiu.io.managers(1) <> data.io.privateBus
-    fabric.io.bus <> privateBiu.io.subordinate
+    bridge.io.bus <> privateBiu.io.subordinate
+    fabric.io.bus <> bridge.io.apb
+    if (udiEnabled) {
+      val udi = host[j2.core.udi.J2DebugService]
+      fabric.io.aseDebug <> udi.aseMemory
+      fabric.io.aseLocked := privateBiu.io.subordinate.address.HMASTLOCK
+      J2Apb.connect(fabric.io.udi, udi.registers)
+    }
     val ubc = host[J2UbcService]
-    j2.bus.J2Apb.connect(fabric.io.aseUbc, ubc.aseRegisters)
-    j2.bus.J2Apb.connect(fabric.io.userUbc, ubc.userRegisters)
+    J2Apb.connect(fabric.io.aseUbc, ubc.aseRegisters)
+    J2Apb.connect(fabric.io.userUbc, ubc.userRegisters)
 
     val source = fabric.io.intc
     val target = host[J2InterruptService].registers
