@@ -6,8 +6,11 @@ import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
 import scala.collection.mutable
+import scala.concurrent.duration._
 
 class J2UdiSpec extends munit.FunSuite {
+  override val munitTimeout = 2.minutes
+
   class Probe extends Component {
     val io = new Bundle {
       val event                = slave(Stream(new J2Event))
@@ -243,6 +246,38 @@ class J2UdiSpec extends munit.FunSuite {
         assertEquals(exchange(9L << 16), 0x54471020L)
         cycles(5000); checkContext()
       }
+      // Check the wire index against independently initialized application registers.
+      command(15); command(12)
+      assertEquals(exchange(0), 0x42524b0cL)
+      def readReg(index: Int): Long = {
+        exchange((index.toLong << 24) | (6L << 16))
+        exchange(0)
+      }
+      for (r <- 3 to 14) assertEquals(readReg(if (r < 8) r else r + 7), 0x20L + r)
+      for ((index, expected) <- Seq(9 -> special(0)._3, 10 -> special(1)._3,
+             12 -> special(2)._3, 13 -> special(3)._3, 14 -> special(4)._3))
+        assertEquals(readReg(index), expected)
+      assertEquals(readReg(11), dut.io.savedPc.toLong)
+      assertEquals(readReg(22), dut.io.savedSp.toLong)
+      exchange((21L << 24) | (5L << 16)) // R14
+      exchange(0x1234abcdL)
+      exchange(9L << 16)
+      cycles(5000)
+      assertEquals(memory(0x438L), 0x1234abcdL)
+      // Resume at a new PC and let application code publish the edited SR and SP.
+      command(15); command(12)
+      assertEquals(exchange(0), 0x42524b0cL)
+      code ++= Seq(0x700L -> 0xd10f, 0x702L -> 0x0002, 0x704L -> 0x2102,
+        0x706L -> 0x11f1, 0x708L -> 0x001b)
+      memory(0x740L) = 0x500L
+      for ((index, value) <- Seq(11 -> 0x700L, 8 -> 0x201L, 22 -> 0x880L)) {
+        exchange((index.toLong << 24) | (5L << 16))
+        exchange(value)
+      }
+      exchange(9L << 16)
+      cycles(5000)
+      assertEquals(memory.get(0x500L), Some(0x201L))
+      assertEquals(memory.get(0x504L), Some(0x880L))
       // Invalid handler or stack pointers keep admission held until local reset.
       for ((index, invalid) <- Seq(0 -> 0xe0010001L, 1 -> 0xdeadbeefL)) {
         command(7); cycles(100); command(5)

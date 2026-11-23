@@ -301,4 +301,4 @@ tang-udi: ase-monitor
 	cp build/fpga/tang-primer/j2_tang_primer.bit build/udi/tang-primer/
 	cp build/logs/td_verilog/j2_tang_primer_timing.txt build/udi/tang-primer/
 	cp build/logs/td_verilog/j2_tang_primer_area.txt build/udi/tang-primer/
-	cp build/ase/monitor.bin build/ase/monitor.elf build/ase/monitor.lst build/udi/tang-primer/
+	cp build/ase/monitor.bin build/ase/monitor.shbin build/ase/monitor.elf build/ase/monitor.lst build/udi/tang-primer/

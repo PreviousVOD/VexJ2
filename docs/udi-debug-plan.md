@@ -2,9 +2,9 @@
 
 Status: private ASE RAM, separate UBC banks, the optional emulation TAP, loader,
 mailbox and forced-break entry/return are implemented. Single-core Tang is the
-first UDI board target, validated in simulation. See [the implemented UDI
-contract](udi.md) and [the controller plan](ase-ubc-plan.md). The full monitor,
-host debugger, precise UBC stops and multicore connection remain planned.
+first UDI board target. All ten monitor commands passed in simulation and on the
+physical FT232H probe. See [the implemented UDI
+contract](udi.md) and [the controller plan](ase-ubc-plan.md). Host breakpoint/watchpoint integration, precise UBC stops and multicore connection remain planned.
 
 ## Agreed scope
 
@@ -176,8 +176,9 @@ Single-core and quad Wukong UDI wiring remain planned.
 1. Complete: RAM, reusable ASE/application peripherals, PPB integration,
    diagnostic observations and directed tests, described in [the detailed plan](ase-ubc-plan.md).
 2. Complete: optional TAP, loader and mailbox, including reset-held upload.
-3. Forced-break boundaries, entry/return and reset arbitration are implemented;
-   complete the monitor protocol and validate its fault-recovery behavior.
+3. Complete: forced-break boundaries, entry/return, reset arbitration and the
+   ten-command monitor with private fault recovery. Existing host drivers need
+   J2-specific error-latch handling to surface target bus faults automatically.
 4. Connect UBC events, finish host run control and qualify the quad board.
 
 Test transport resets/aborts, short/full scans, repeated instructions, ownership

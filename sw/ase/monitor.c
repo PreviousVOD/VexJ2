@@ -1,0 +1,220 @@
+#include <stdbool.h>
+#include <stdint.h>
+
+#define ASE_ERROR 0xbad00000u
+#define ASE_BASE  0xe0010000u
+#define ASE_STACK 0xe0010c00u
+#define ASE_END   0xe0011000u
+#define UDI_BASE  0xe0000100u
+
+enum ase_command {
+    GET_VERSION,
+    WRITE_MEMORY,
+    READ_MEMORY,
+    WRITE_BLOCK,
+    READ_BLOCK,
+    WRITE_REGISTER,
+    READ_REGISTER,
+    EXEC_INSN,
+    EXEC_SEQUENCE,
+    GO
+};
+
+struct udi_registers {
+    uint32_t instruction, handshake, data, status, pc, sr, sp;
+};
+
+static volatile struct udi_registers *const udi = (void *)UDI_BASE;
+extern volatile uint32_t                    ase_last_error, ase_access_fault;
+extern char                                 ase_workspace_end[];
+typedef uint32_t (*operation)(uintptr_t, uint32_t);
+extern uint32_t ase_call(operation function, uintptr_t first, uint32_t second);
+
+/* An eight-bit count plus the return instruction and its delay slot. */
+static volatile uint16_t opcodes[255 + 2] __attribute__((aligned(4)));
+
+static uint32_t exchange(uint32_t reply) {
+    udi->data      = reply;
+    udi->handshake = 1;
+    while (udi->handshake) {
+    }
+
+    return udi->data;
+}
+
+static uint32_t reject(void) {
+    ase_last_error = ASE_ERROR;
+
+    return ASE_ERROR;
+}
+
+static uint32_t read_unit(uintptr_t address, uint32_t width) {
+    if (width == 1) {
+        return *(volatile uint8_t *)address;
+    }
+
+    if (width == 2) {
+        return *(volatile uint16_t *)address;
+    }
+
+    return *(volatile uint32_t *)address;
+}
+
+/* Split write widths so each guarded call needs just two arguments. */
+static uint32_t write_byte(uintptr_t address, uint32_t data) {
+    *(volatile uint8_t *)address = data >> 24;
+
+    return 0;
+}
+
+static uint32_t write_half(uintptr_t address, uint32_t data) {
+    *(volatile uint16_t *)address = data >> 16;
+
+    return 0;
+}
+
+static uint32_t write_long(uintptr_t address, uint32_t data) {
+    *(volatile uint32_t *)address = data;
+
+    return 0;
+}
+
+static bool private_write(uintptr_t address) {
+    if (address >= ASE_BASE && address < (uintptr_t)ase_workspace_end) {
+        return true;
+    }
+
+    if (address >= ASE_STACK && address < ASE_END) {
+        return true;
+    }
+
+    return address == (uintptr_t)&udi->handshake || address == (uintptr_t)&udi->data;
+}
+
+/* The last read result doubles as the reply to the next command. */
+static uint32_t memory_command(unsigned command, unsigned parameter) {
+    const bool     write   = command == WRITE_MEMORY || command == WRITE_BLOCK;
+    const unsigned width   = parameter == 0 ? 1 : parameter == 1 ? 2 : 4;
+    uintptr_t      address = exchange(0);
+    uintptr_t      end     = address;
+    if (command == WRITE_BLOCK || command == READ_BLOCK) {
+        end = exchange(0);
+    }
+
+    if (end < address || ((end - address) & (width - 1))) {
+        return reject();
+    }
+
+    static const operation stores[] = {write_byte, write_half, write_long};
+    const operation        store    = stores[parameter < 2 ? parameter : 2];
+    bool                   failed   = (address & (width - 1)) != 0;
+    uint32_t               reply    = 0;
+    for (;;) {
+        if (write) {
+            uint32_t data = exchange(reply);
+            if (address == (uintptr_t)&ase_last_error && width == 4 && data == 0 && !failed) {
+                ase_last_error = 0;
+                reply          = 0;
+            } else if (failed || private_write(address)) {
+                reply  = reject();
+                failed = true;
+            } else {
+                reply  = ase_call(store, address, data);
+                failed = reply == ASE_ERROR;
+            }
+        } else if (failed) {
+            reply = reject();
+        } else {
+            reply = ase_call(read_unit, address, width);
+            /* A valid word can equal ASE_ERROR. The separate guard flag
+             * distinguishes that value from an exception. */
+            failed = ase_access_fault != 0;
+        }
+
+        if (address == end) {
+            return reply;
+        }
+
+        if (!write) {
+            exchange(reply);
+        }
+        address += width;
+    }
+}
+
+static uint32_t register_command(uint32_t *frame, unsigned index, bool write) {
+    uint32_t value = write ? exchange(0) : 0;
+    if (index >= 23) {
+        return reject();
+    }
+
+    if (write) {
+        if (index == 11 && (value & 1)) {
+            return reject();
+        }
+
+        frame[index] = value;
+
+        return 0;
+    }
+
+    return frame[index];
+}
+
+static uint32_t execute(unsigned count) {
+    for (unsigned i = 0; i < count; ++i) {
+        opcodes[i] = exchange(0) >> 16;
+    }
+    opcodes[count]     = 0x000b;
+    opcodes[count + 1] = 0x0009;
+    uint32_t input     = exchange(0);
+    udi->data          = input;
+    ase_call((operation)(uintptr_t)opcodes, (uintptr_t)&udi->data, (uintptr_t)&udi->data + 4);
+    if (ase_access_fault) {
+        return ASE_ERROR;
+    }
+
+    return udi->data;
+}
+
+void ase_monitor(uint32_t *frame) {
+    uint32_t reply = 0x42524b0cu;
+    ase_last_error = 0;
+    for (;;) {
+        uint32_t word      = exchange(reply);
+        unsigned command   = (word >> 16) & 255;
+        unsigned parameter = word >> 24;
+        switch (command) {
+            case GET_VERSION:
+                reply = 0x54471020u;
+                break;
+
+            case WRITE_MEMORY:
+            case READ_MEMORY:
+            case WRITE_BLOCK:
+            case READ_BLOCK:
+                reply = memory_command(command, parameter);
+                break;
+
+            case WRITE_REGISTER:
+            case READ_REGISTER:
+                reply = register_command(frame, parameter, command == WRITE_REGISTER);
+                break;
+
+            case EXEC_INSN:
+                reply = execute(1);
+                break;
+
+            case EXEC_SEQUENCE:
+                reply = execute(parameter);
+                break;
+
+            case GO:
+                return;
+
+            default:
+                reply = reject();
+                break;
+        }
+    }
+}

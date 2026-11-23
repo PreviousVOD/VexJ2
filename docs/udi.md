@@ -3,18 +3,18 @@
 The optional `J2CoreConfig(udiEnabled = true)` adds a 16-bit H-UDI emulation
 TAP, a monitor loader, a software mailbox and precise forced-break entry/return.
 It is independent of `exposeDebug`, which only exposes observation signals.
-On the single-core Tang Primer, physical FT232H tests pass for monitor upload,
-ASE boot entry, GET VERSION, GO, and live BREAK.
+On the single-core Tang Primer, physical FT232H tests cover monitor upload,
+all ten ASE commands, fault recovery and live BREAK.
 
 ## Tang build and wiring
 
 Run `make udi-sim` for the pin-level CPU simulation, `make ase-monitor` for the
-small diagnostic monitor, and `make tang-udi` for the routed 32 MHz Tang image.
+ASE monitor, and `make tang-udi` for the routed 32 MHz Tang image.
 Set `TD_HOME` to the installed Tang Dynasty directory for the FPGA build.
 `J2_UDI=1 make verilog-fpga` is the equivalent unbundled FPGA build.
 None of these targets programs hardware. Ordinary Tang builds leave UDI disabled.
 
-`make tang-udi` copies the bitstream, timing/resource reports and diagnostic
+`make tang-udi` copies the bitstream, timing/resource reports and ASE
 monitor into `build/udi/tang-primer/`. It also uses the normal Tang build directories;
 use the bundled bitstream when ordinary builds have subsequently overwritten them.
 
@@ -174,19 +174,75 @@ Execution errors clear on core reset. CPU access to SDDR does not acknowledge a
 host word automatically: firmware writes a reply and then sets SDSR[0]. The host
 exchange returns that reply, writes the next input word, and clears SDSR[0].
 
-## Diagnostic firmware and validation scope
+## ASE monitor commands
 
-`sw/ase` builds a 224-byte diagnostic image with the ASE pointer header.
-It preserves general/special registers, posts `0x42524B0C`, implements GET VERSION
-(command 0, response `0x54471020`) and GO (command 9), and responds `0xBAD00000`
-to other commands. Commands occupy bits 23:16 of the input word. This image tests
-the transport and entry contract; it is not the complete ten-command debugger
-monitor. With OpenOCD connected to the simulated TAP through remote bitbang,
-both the installed SuperH driver and the reference driver uploaded 224 bytes
-with control word `0x000000DC`, received the break marker and version, and
-completed examination. The reference driver's subsequent UBC reads returned
-the diagnostic monitor's unsupported-command response. GDB register/memory
-access remains unverified.
+`make ase-monitor` produces `build/ase/monitor.shbin` for the SuperH OpenOCD
+driver and `monitor.bin` for raw UDI upload. The container starts with two
+big-endian longwords giving the ASE-relative section offset (zero) and byte
+length. The payload starts with the ASE vector header.
+
+Command bits 23–16 select the operation. Bits 31–24 carry the parameter.
+Each following operand or result takes one 32-bit mailbox exchange. Block
+end addresses name the **start of the last unit**, inclusive.
+
+| Command | Parameter | Exchanges after the command |
+|---|---|---|
+| 0 GET VERSION | — | Read `0x54471020` |
+| 1 WRITE MEMORY | Width | Send address, then data |
+| 2 READ MEMORY | Width | Send address, then read data |
+| 3 WRITE BLOCK | Width | Send start, end, then one data word per unit |
+| 4 READ BLOCK | Width | Send start, end, then read one word per unit |
+| 5 WRITE REGISTER | Frame index | Send value |
+| 6 READ REGISTER | Frame index | Read value |
+| 7 EXEC INSN | — | Send one opcode, input word, then read output word |
+| 8 EXEC SEQUENCE | Opcode count | Send each opcode, input word, then read output word |
+| 9 GO | — | Resume from the saved frame |
+
+Width 0 selects a byte, 1 selects a halfword and larger values select a
+longword. Writes carry a byte or halfword in the most significant bits.
+Reads return unsigned, right-aligned values. Commands 7 and 8 accept each
+16-bit opcode in the high half. The monitor appends RTS and its NOP delay slot.
+R4 points at SDDR with the input value, and R5 points one word past it.
+Sequences must return and preserve SP, PR, GBR, VBR and the monitor's operating
+mode. Scratch registers may be used across the sequence. Counts 0–255 fit the
+allocated buffer. An empty sequence returns its input.
+
+### Saved context
+
+The 23-longword frame begins at `0xE0010FA4` with the supplied initial SP.
+Indices 0–7 are R0–R7, 8 is SR, 9 is GBR, 10 is VBR, 11 is PC, 12 is PR,
+13 is MACH, 14 is MACL, and 15–22 are R8–R15. Commands 5 and 6 edit and read
+these RAM words. On GO the firmware writes frame PC, SR and R15 into the J2
+PPB return registers and restores the rest of the frame before `0x004B`.
+The PPB registers retain their entry values while the debugger edits the frame.
+
+The updated XsSight audit distinguishes these frame indices from the CPU-specific
+save mechanism. SH-2A copies the live SP before switching stacks, uses
+`0x0E9B` and `0x0E8B` to access the debug PC through R14, and pushes the
+live SR with `STC.L SR,@-R15`. J2 captures PC, SR and SP in hardware before
+switching to the ASE stack and SR `0xF0`. The J2 firmware reads these PPB
+registers to populate the same host-visible frame. [Family comparison and SH-2A entry disassembly](../../J2_Ref/SuperH_DebugSpec/OUT/MONITOR_PROTOCOL.md#34-ase-entry-encodings-across-architectures).
+
+### Command faults
+
+The monitor installs private exception vectors while handling commands and
+restores the application's VBR on GO. An alignment error, bus error, rejected
+operand or unsupported command latches `0xBAD00000` at `0xE0010044`. A
+faulted read or instruction execution replies with that word. A failed write
+posts it for the next exchange. After a fault within a valid block the monitor
+completes the remaining handshakes and skips further bus accesses. A reversed
+range or an end unreachable at the specified width is rejected after the end
+address. Earlier successful writes in a block remain visible.
+
+A host can clear the latch with a 32-bit write of zero before an operation and
+read it afterwards to distinguish a fault from a valid data word of the same
+value. The existing OpenOCD drivers do not inspect this J2-specific latch.
+Entry also clears it. Memory commands protect the active monitor image,
+workspace, stack, and SDDR ownership handshake against writes. The routine
+uses a private ASE stack for exception frames. A bus transfer that never
+completes still stalls the core.
+
+## Validation
 
 The pin-level simulation uses independent, varied TCK phase lengths and waited
 external memories. It checks short/full scans, BYPASS, invalid/partial uploads,
@@ -199,8 +255,8 @@ boundary. The native CPU/SoC and full RTL suites also cover UDI-disabled builds.
 
 The `+0x20`/`+0x24` slots are present in the image format but are not selected by
 hardware yet. ASE UBC precise stop requests, application UBC exception delivery,
-software breakpoint opcodes, the full monitor protocol, memory-fault recovery,
-host-driver integration and multicore TAP chaining remain in the
+software breakpoint opcodes, host breakpoint/watchpoint integration
+and multicore TAP chaining remain in the
 [overall plan](udi-debug-plan.md) and [controller plan](ase-ubc-plan.md).
 
 Validation logs for the restored hold implementation are under
@@ -224,14 +280,21 @@ the same image returned all ones. The successful run followed a volatile
 reload with Tang Dynasty `download -mode jtag -spd 1` on the configuration
 cable. The cause of the earlier failures remains undetermined.
 
-At 1 MHz the reset-held status was `0x42`. OpenOCD uploaded all 224 bytes into
-ASE RAM, released reset, and received the boot break marker `0x42524B0C`
-and GET VERSION response `0x54471020`. GO returned status `0x01`. A live
-BREAK then returned the same marker and version. The installed and reference
-SuperH drivers each completed target examination. The reference driver's UBC
-reads returned the diagnostic monitor's unsupported-command value `0xBAD00000`.
-After the final GO the CPU left ASE mode with the monitor image still valid.
+OpenOCD loaded the 1,112-byte monitor with control word `0x00000454`.
+At 1 MHz both the installed and reference SuperH drivers exercised commands
+0–9 against the packaged Tang image. Coverage included all 23 register
+indices, byte lanes, inclusive blocks, the 255-opcode sequence, and recovery
+from a bus fault during an injected instruction. The reference driver also
+used its native memory and register commands. GO, a live BREAK with marker
+`0x42524B0C`, and a second GO left J2 running with status `0x01`.
+The same command tests passed over remote-bitbang RTL simulation. The CPU
+simulation separately observed application execution at an edited PC with
+edited SR and SP.
 
-The physical traces are under `build/udi/tang-primer/probe/` in
-`physical-monitor.log`, `physical-installed.log`, `physical-reference.log`,
-and `final-resume.log`.
+To repeat the command test, configure the SH OpenOCD target as `j2.cpu`,
+select `build/ase/monitor.shbin` as its monitor, and run `init` followed by
+`source sw/ase/test-openocd.cfg` from the repository root. The script uses
+the final 16 bytes below the ASE stack reservation as scratch and returns the
+CPU to the application. Physical traces are in
+`build/udi/tang-primer/probe/ase-all-commands.log` and
+`build/udi/tang-primer/probe/ase-reference-commands.log`.
