@@ -4,7 +4,7 @@ Status: private ASE RAM, separate UBC banks, the optional emulation TAP, loader,
 mailbox and forced-break entry/return are implemented. Single-core Tang is the
 first UDI board target. All ten monitor commands passed in simulation and on the
 physical FT232H probe. See [the implemented UDI
-contract](udi.md) and [the controller plan](ase-ubc-plan.md). Host breakpoint/watchpoint integration, precise UBC stops and multicore connection remain planned.
+contract](udi.md) and [the controller plan](ase-ubc-plan.md). OpenOCD hardware instruction breakpoints use the ASE bank. Watchpoint stops, stepping and multicore connection remain planned.
 
 ## Agreed scope
 
@@ -111,7 +111,7 @@ instruction `0x004B` uses the reverse hold/drain/context-swap sequence and is il
 in a branch delay slot. `aseMode` tracks monitor execution. See the
 [implemented hold and entry contract](udi.md).
 
-Precise UBC request qualification remains to be connected to this controller.
+ASE before-execution PC matches enter through the handler pointer at RAM +0x24.
 The existing `retired` signal is an observation signal and cannot serve as a commit
 interface. A UBC pre-execution match must stop selection of the matched instruction
 before its first effect; post-access and step requests must preserve their precise

@@ -12,8 +12,8 @@ RUN ?= performance
 QUAD ?= 0
 UART_BAUD ?= 19200
 MEMORY ?= xip
-ifneq ($(filter $(MEMORY),xip ddr),$(MEMORY))
-$(error MEMORY must be xip or ddr)
+ifneq ($(filter $(MEMORY),xip ddr sram sdram),$(MEMORY))
+$(error MEMORY must be xip, ddr, sram or sdram)
 endif
 ifneq ($(filter $(RUN),performance validation),$(RUN))
 $(error RUN must be performance or validation)
@@ -35,11 +35,27 @@ SIM_LINKER := coremark_ddr.x
 LINKFLAGS += -Wl,--defsym=J2_MEMORY_BASE=$(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get memoryBase)
 SIM_LINKFLAGS := -Wl,--defsym=J2_ROM_SIM=1
 endif
+ifneq ($(filter sram sdram,$(MEMORY)),)
+OUT := $(OUT)-$(MEMORY)
+SIM_OUT := $(SIM_OUT)-$(MEMORY)
+LINKER := coremark_ram.x
+RAM_BASE := $(if $(filter sram,$(MEMORY)),0x8000,$(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get memoryBase))
+RAM_BYTES := $(if $(filter sram,$(MEMORY)),$(J2_SRAM_BYTES),$(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get memoryBytes))
+LINKFLAGS += -Wl,--defsym=J2_RAM_BASE=$(RAM_BASE),--defsym=J2_RAM_BYTES=$(RAM_BYTES)
+endif
+ifneq ($(DEBUG_XIP_BASE),)
+OUT := $(OUT)-debug-$(DEBUG_XIP_BASE)
+SIM_OUT := $(SIM_OUT)-debug-$(DEBUG_XIP_BASE)
+LINKFLAGS += -Wl,--defsym=J2_DEBUG_XIP_BASE=$(DEBUG_XIP_BASE)
+endif
 FLAGS := -m2 -mb -O2 -Wall -Wextra -ffreestanding -fno-builtin -fno-lto -nostdlib
 J2_SCIF_BASE := $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get scifBase)
 J2_CMT_BASE := $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get cmtBase)
 DEFINES := -DJ2_SRAM_BYTES=$(J2_SRAM_BYTES) -DJ2_CLOCK_HZ=$(J2_CLOCK_HZ) -DJ2_SCIF_BASE=$(J2_SCIF_BASE) -DJ2_CMT_BASE=$(J2_CMT_BASE) -DITERATIONS=$(ITERATIONS) \
   -DTOTAL_DATA_SIZE=2000 -D$(shell echo $(RUN) | tr a-z A-Z)_RUN=1
+ifneq ($(filter sram sdram,$(MEMORY)),)
+DEFINES += -DJ2_COREMARK_$(shell echo $(MEMORY) | tr a-z A-Z)
+endif
 ifeq ($(MEMORY),ddr)
 DEFINES += -DJ2_COREMARK_DDR
 endif
@@ -57,7 +73,7 @@ OBJS += $(OUT)/quad_port.o
 endif
 
 .PHONY: all check-sources sim
-all: check-sources $(OUT)/flash.bin $(OUT)/main.lst
+all: check-sources $(if $(strip $(filter sram sdram,$(MEMORY)) $(DEBUG_XIP_BASE)),$(OUT)/main.bin,$(OUT)/flash.bin) $(OUT)/main.lst
 
 check-sources:
 	python3 $(ROOT)/tools/coremark.py check-sources

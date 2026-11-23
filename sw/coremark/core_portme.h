@@ -26,6 +26,10 @@ void quad_coremark_fini(void);
 #define COMPILER_FLAGS    J2_COMPILER_FLAGS
 #ifdef J2_COREMARK_DDR
 #define MEM_LOCATION "Code/rodata/data/stacks in shared DDR3; 2000 bytes per worker"
+#elif defined(J2_COREMARK_SDRAM)
+#define MEM_LOCATION "Code/rodata/data/stack in Tang SDRAM"
+#elif defined(J2_COREMARK_SRAM)
+#define MEM_LOCATION "Code/rodata/data/stack in on-chip SRAM"
 #else
 #define MEM_LOCATION "Code/rodata in SPI XIP flash; data/stack in SRAM; memory/core 1:1"
 #endif

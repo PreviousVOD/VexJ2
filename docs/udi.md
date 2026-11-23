@@ -1,10 +1,10 @@
 # J2 UDI TAP and ASE entry
 
 The optional `J2CoreConfig(udiEnabled = true)` adds a 16-bit H-UDI emulation
-TAP, a monitor loader, a software mailbox and precise forced-break entry/return.
+TAP, a monitor loader, a software mailbox and precise forced-break and hardware-breakpoint entry/return.
 It is independent of `exposeDebug`, which only exposes observation signals.
 On the single-core Tang Primer, physical FT232H tests cover monitor upload,
-all ten ASE commands, fault recovery and live BREAK.
+all ten ASE commands, fault recovery, live BREAK and instruction breakpoints.
 
 ## Tang build and wiring
 
@@ -20,10 +20,17 @@ use the bundled bitstream when ordinary builds have subsequently overwritten the
 
 Wire the FT232H MPSSE low byte (ADBUS) to the Tang Primer side headers.
 When several FTDI cables are connected, select the Tang probe explicitly.
-The tested Adafruit FT232H uses `ftdi vid_pid 0x0403 0x6014`,
+The tested Adafruit FT232H uses `adapter usb vid_pid 0x0403 0x6014`,
 `adapter serial 0ABCDEF`, and `ftdi channel 0` in OpenOCD.
 The header pin numbers and FPGA balls are on sheet 2 of the
 [board schematic](LicheeTang+RV.pdf).
+
+From the J2 repository root, start the SuperH_DebugSpec OpenOCD build with the
+Tang UDI configuration:
+
+```sh
+../J2_Ref/SuperH_DebugSpec/SW/openocd/build/src/openocd -f fpga/tang-primer/udi-openocd.cfg
+```
 
 | FT232H | UDI signal | Tang net | Header pin | FPGA ball | Direction |
 |---|---|---|---|---|---|
@@ -112,8 +119,11 @@ The header in each core's private `0xE0010000` RAM contains big-endian pointers:
 | `+0x00` | Boot and forced-break handler address |
 | `+0x04` | Initial ASE stack pointer |
 | `+0x20` | Reserved software-break handler pointer |
-| `+0x24` | Reserved UBC-break handler pointer |
+| `+0x24` | ASE hardware-breakpoint handler pointer |
 | `+0x40` | Original R0, written by hardware before entry |
+
+The monitor reports `0x42524B0C` for boot and forced breaks and `0x42524B04`
+for a hardware breakpoint. Both handlers use the same saved context and GO protocol.
 
 The handler must be halfword-aligned within ASE RAM. The stack must be
 word-aligned above the RAM base and at or below `0xE0011000`. Invalid pointers
@@ -264,34 +274,20 @@ interrupt deferral until monitor return, and invalid handler/stack pointer
 recovery through reset. Sequencer tests check restart at a fresh instruction
 boundary. The native CPU/SoC and full RTL suites also cover UDI-disabled builds.
 
-The `+0x20`/`+0x24` slots are present in the image format but are not selected by
-hardware yet. ASE UBC precise stop requests, application UBC exception delivery,
-software breakpoint opcodes, host breakpoint/watchpoint integration
+Single-step, watchpoint stops, application UBC exception delivery, software breakpoint opcodes
 and multicore TAP chaining remain in the
 [overall plan](udi-debug-plan.md) and [controller plan](ase-ubc-plan.md).
 
-Validation logs for the restored hold implementation are under
-`build/logs/udi-restore-hold-*.log`.
-The packaged Tang bitstream is `build/udi/tang-primer/j2_tang_primer.bit`;
-the matching monitor, timing and area reports are alongside it.
-
-The Tang build with the FT232H side-header connections meets 32 MHz timing
-with +0.206 ns setup and +0.104 ns hold slack. It uses 15,855/19,600 LUTs,
-6,632 registers, 53/64 9K BRAMs and 10/16 32K BRAMs. Tang top-level simulation
-verified nTRST, Capture-IR (0xEFFD) and one-bit BYPASS on the dedicated ports.
-The preceding private BIU revision passed all 191 SpinalHDL tests, including APB port contention, per-core RAM isolation, UDI entry and
-return, and multicore CoreMark. Both SuperH OpenOCD builds examined the
-refactored core in simulation. Raw JTAG scans verified GO followed by live BREAK.
+The single-core Tang hardware-breakpoint build meets 32 MHz timing with
++3.065 ns setup and +0.132 ns hold slack. It uses 15,927/19,600 LUTs,
+6,637 registers, 53/64 9K BRAMs and 10/16 32K BRAMs. The SpinalHDL suite
+passed all 191 tests. The test log is `build/logs/ase-hbc-spinal-test.log`.
 
 ### Physical FT232H results
 
-The packaged image returned Capture-IR `0xEFFD` at both 100 kHz and 1 MHz.
-Shifting `0xB` through BYPASS in four clocks returned `0x6`. Earlier scans of
-the same image returned all ones. The successful run followed a volatile
-reload with Tang Dynasty `download -mode jtag -spd 1` on the configuration
-cable. The cause of the earlier failures remains undetermined.
+The Tang TAP returned Capture-IR `0xEFFD` at 100 kHz and 1 MHz. Shifting
+`0xB` through BYPASS in four clocks returned `0x6`.
 
-OpenOCD loaded the 1,100-byte monitor with control word `0x00000448`.
 At 1 MHz both the installed and reference SuperH drivers exercised commands
 0–9 against the packaged Tang image. Coverage included all 23 register
 indices, byte lanes, inclusive blocks, the 255-opcode sequence, and recovery
@@ -311,3 +307,10 @@ the final 16 bytes below the ASE stack reservation as scratch and returns the
 CPU to the application. Physical traces for this instruction revision are in
 `build/udi/tang-primer/probe/native-pc-commands.log` and
 `build/udi/tang-primer/probe/native-pc-reference.log`.
+
+The hardware-breakpoint test exercises all seven ASE instruction comparators
+against an SRAM loop. The CoreMark regression checks forced and hardware breaks
+during execution and within a CMT interrupt handler, and GDB register reads and
+resumes across SRAM, XIP and SDRAM runs. The Tang console supplies the benchmark
+CRCs independently of the debugger. [CoreMark regression commands and expected
+results](coremark.md#tang-udi-breakpoint-regression)

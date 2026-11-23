@@ -1,8 +1,8 @@
 # SH-2A ASE and application UBC implementation plan
 
 Status: PPB RAM, both register banks, comparators and diagnostic CPU observation
-are implemented. Optional UDI forced-break entry/return is implemented; precise
-UBC request integration remains planned. See [UDI](udi.md). See the
+are implemented. Optional UDI supports forced breaks and ASE before-execution
+instruction breakpoints. Post-execution and application requests remain planned. See [UDI](udi.md). See the
 [current register and RAM contract](ubc.md) and [UDI plan](udi-debug-plan.md).
 
 ## Register banks and ownership
@@ -31,13 +31,11 @@ transfers. Unassigned addresses fault
 locally without leaking requests or lock reservations onto the board fabric.
 
 `J2UbcPlugin` supplies the two register ports and typed raw match notifications.
-It observes instruction admission and successful operand transfers. The following
-boundary rules describe remaining work before those notifications may stop the
-core. They must not be replaced with a generic peripheral IRQ.
+It compares the offered PC before instruction admission and observes successful
+operand transfers. The boundary rules below also cover planned post-execution stops.
 
 ASE events require monitor entry independent of SR.I, using the boundary hold/drain
-controller already implemented for forced UDI entry. Precise UBC request
-qualification remains to be connected. Application
+controller already implemented for forced UDI entry. ASE before-execution PC matches use this path today. Application
 channel events require the user-break exception path. Preserve interrupt pending
 state while implementing these distinct consumers. Local core reset clears both
 banks; RAM contents survive reset. UDI owns image validity and upload access while
@@ -151,9 +149,8 @@ Regenerate `sw/include/j2_ubc_regs.h` from the RTL definitions after map changes
    diagnostic comparison events as distinct from eligible stop requests.
 2. Test stable requests with explicit entry consumers, including fault and flush
    cancellation, delayed branches, TAS and deferred writes.
-3. Implement monitor entry/return and application user-break exception delivery.
-4. Connect UDI loading and monitor mode, suppress recursive ASE comparison, then
-   finish host allocation, stepping and multicore validation.
+3. Implement application user-break exception delivery.
+4. Finish host watchpoint allocation, stepping and multicore validation.
 
 Required boundary tests cover no younger side effects before a stop, all older
 writes committed, read-data watchpoint serialization, masked and simultaneous

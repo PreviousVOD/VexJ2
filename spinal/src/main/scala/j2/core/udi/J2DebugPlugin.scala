@@ -14,6 +14,7 @@ object J2AsePc {
 
 final class J2DebugPort extends Bundle {
   val hold, mode, resetHold, wake, restart, reload = Bool()
+  val breakBefore = Bool()
   val savedPc = UInt(32 bits)
   val redirect                                     = Flow(UInt(32 bits))
   // PC, SR, SP, from least to most significant word. Owners apply this after drain.
@@ -39,6 +40,7 @@ final class J2DebugPlugin(enabled: Boolean) extends FiberPlugin with J2DebugServ
   val logic = during build new Area {
     val p = debug
     if (!enabled) {
+      p.breakBefore := False
       p.savedPc := 0
       p.hold := False; p.mode := False; p.resetHold := False; p.wake := False; p.reload := False
     }
@@ -62,10 +64,21 @@ final class J2DebugPlugin(enabled: Boolean) extends FiberPlugin with J2DebugServ
       val savedPc, savedSr, savedSp, resumePc, entryPc, entrySp = Reg(UInt(32 bits)) init 0
       // States: idle, drain, read PC/wait, read SP/wait, save R0/wait,
       // swap/redirect, load first opcode, redirect prefetch, wait prefetch, fatal (15).
+      val ubc = host[j2.core.ubc.J2UbcService]
+      val ubcEntry, slotHit = RegInit(False)
       val isReturn = mode && f.opcode === 0x004b
       val boundary = d.boundary && !d.delaySlot && !t.inService && !t.internalFault &&
         !t.halted && !f.active
-      val start  = state === 0 && boundary && ((u.pending && !mode) || isReturn)
+      val idleBoundary = state === 0 && boundary
+      // Forced BREAK can wake SLEEP before ID becomes ready. Preserve its vector in that case.
+      val appBoundary = idleBoundary && !mode && !t.sleeping && !u.pending &&
+        u.imageValid && !u.resetHold
+      // A slot executes with its branch. Stop at the resolved destination on the next boundary.
+      when(d.delaySlot && u.imageValid && ubc.aseMatches.before.orR)(slotHit := True)
+      when(t.internalFault || u.resetHold || !u.imageValid)(slotHit := False)
+      p.breakBefore := appBoundary && f.legal && ubc.aseBeforePc
+      val ubcBreak = p.breakBefore || (appBoundary && slotHit)
+      val start = ubcBreak || (idleBoundary && ((u.pending && !mode) || isReturn))
       val target = Mux(returning, savedPc, entryPc)
       p.hold   := state =/= 0 || start
       p.mode   := mode; p.resetHold := u.resetHold
@@ -96,7 +109,10 @@ final class J2DebugPlugin(enabled: Boolean) extends FiberPlugin with J2DebugServ
         val srFromMemory = s.state.wbMetadata.loadSr && s.state.wbAction.srWriteW && m.readValid
         when(srFromRegister || srFromMemory)(savedSr := pc.nextStatus.asUInt)
       }
-      when(start) { state := 1; slots := 0; returning := isReturn; resumePc := f.pc }
+      when(start) {
+        state := 1; slots := 0; returning := isReturn; resumePc := f.pc
+        ubcEntry := ubcBreak; slotHit := False
+      }
       when(state === 1) {
         when(s.advance && slots =/= 5)(slots := slots + 1)
         when(slots === 5 && !m.active && !f.active && !m.locked && !mul.busy) {
@@ -111,7 +127,7 @@ final class J2DebugPlugin(enabled: Boolean) extends FiberPlugin with J2DebugServ
         }
       }
       when(state === 2) {
-        u.access.valid := True
+        u.access.valid := True; u.access.payload.offset := Mux(ubcEntry, U(0x24), U(0)).resized
         when(u.access.fire)(state := 3)
       }
       when(state === 3 && u.response.valid) {

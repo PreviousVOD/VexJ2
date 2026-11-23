@@ -155,6 +155,38 @@ class J2UdiSpec extends munit.FunSuite {
       assert(dut.io.mode.toBoolean)
       assertEquals(dut.io.savedPc.toLong, 0x100L)
       assertEquals(dut.io.savedSp.toLong, 0x900L)
+      def writeWord(address: Long, value: Long): Unit = {
+        exchange(0x02010000); exchange(address); exchange(value)
+      }
+      def readWord(address: Long): Long = {
+        exchange(0x02020000); exchange(address); exchange(0)
+      }
+      // The application runs out of ordinary instruction memory. BAR4 deliberately
+      // watches the UBC vector's monitor handler while BAR3 watches application code.
+      val hbc = 0xe0000200L
+      writeWord(hbc + 0x30, 0x104)
+      writeWord(hbc + 0x40, image(0x24 / 4))
+      writeWord(hbc + 0xcc, 0x18)
+      writeWord(hbc + 0xf0, 0)
+      exchange(9L << 16)
+      assertEquals(exchange(0), 0x42524b04L)
+      assert(dut.io.mode.toBoolean)
+      assertEquals(dut.io.savedPc.toLong, 0x104L)
+      assertEquals(readWord(0xe0010040L), 42L, "ADD has not executed")
+      assertEquals(readWord(hbc + 0xf0), 0x4000L, "only the application PC matched")
+      // Move BAR3 to the branch's delay slot. Resume through ADD and the store.
+      code(0x10cL) = 0x7002 // ADD #2,R0 in the delay slot.
+      writeWord(hbc + 0x30, 0x10c)
+      writeWord(hbc + 0xf0, 0)
+      exchange(9L << 16)
+      assertEquals(exchange(0), 0x42524b04L)
+      assertEquals(dut.io.savedPc.toLong, 0x104L, "resume at the branch destination")
+      assertEquals(memory.get(0x400L), Some(43L))
+      assertEquals(readWord(0xe0010040L), 45L, "the delay slot committed exactly once")
+      code(0x10cL) = 9
+      assertEquals(readWord(hbc + 0xf0), 0x4000L)
+      writeWord(hbc + 0xcc, 0)
+      exchange(0) // Request GET VERSION after the register write.
       assertEquals(exchange(9L << 16), 0x54471020L)
       cycles(2000)
       assert(!dut.io.mode.toBoolean)
@@ -190,8 +222,12 @@ class J2UdiSpec extends munit.FunSuite {
       command(7); cycles(100)
       code(0x104L) = 0x001b; code(0x106L) = 0x7001; code(0x108L) = 0x2102
       command(8); command(6)
-      assertEquals(exchange(9L << 16), 0x42524b0cL)
+      assertEquals(exchange(0), 0x42524b0cL)
+      writeWord(hbc + 0x30, 0x106)
+      writeWord(hbc + 0xcc, 0x08)
+      exchange(9L << 16)
       cycles(1000)
+      assert(!dut.io.mode.toBoolean, "prefetch beyond SLEEP is not an executed PC")
       command(15); command(12)
       assertEquals(exchange(0), 0x42524b0cL)
       assertEquals(
@@ -199,6 +235,8 @@ class J2UdiSpec extends munit.FunSuite {
         0x106L,
         "BREAK wakes SLEEP after the sleeping instruction"
       )
+      writeWord(hbc + 0xcc, 0)
+      exchange(0)
       assertEquals(exchange(9L << 16), 0x54471020L)
       cycles(1000)
       assertEquals(memory(0x400L), 43L)

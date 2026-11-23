@@ -177,8 +177,8 @@ static uint32_t execute(unsigned count) {
     return udi->data;
 }
 
-void ase_monitor(uint32_t *frame) {
-    uint32_t reply = 0x42524b0cu;
+void ase_monitor(uint32_t *frame, uint32_t reason) {
+    uint32_t reply = 0x42524b00u | reason;
     ase_last_error = 0;
     for (;;) {
         uint32_t word      = exchange(reply);

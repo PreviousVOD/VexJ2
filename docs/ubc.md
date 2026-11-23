@@ -129,13 +129,27 @@ misaligned/failed data accesses, reset vectors and exception-entry transactions
 do not create successful corresponding observations. Reads use addressed BE32
 lanes, while writes use replicated source data.
 
-The peripheral exports channel-mask notifications classified by PCB as before or
-after, with operand matches classified after. These are raw comparator events,
-not precise retirement or halt requests. Sticky status is usable from software
-now. UDI upload and forced-break entry/return are implemented in the optional UDI
-configuration. UBC-driven precise stops, step completion and application
-user-break exception delivery are not yet connected. In particular, arming a channel currently records matches and produces
-the internal notification; it does not stop the CPU.
+With UDI enabled and a completed TAP monitor upload, an armed ASE before-execution PC
+match enters the monitor through the handler pointer at ASE RAM +0x24. The core
+compares the offered application PC before admitting the instruction and drains
+older operations. The saved PC identifies the unexecuted instruction. For a
+delay-slot hit, the branch and slot complete together and the saved PC identifies
+the resolved destination. All matching channels record their sticky flags.
+Comparison is suppressed throughout monitor execution. The loader's image-valid
+bit only records completion of the upload. Direct CPU writes to ASE RAM do not
+set it. The entry sequencer checks the handler and stack pointers on entry.
+
+The monitor reports hardware stops as `0x42524B04`. SuperH OpenOCD uses
+`-hbc sh2a 0xE0000200` and clears CCMFR after recognizing the hardware
+breakpoint. Remove a breakpoint at the saved PC before resuming to execute
+that instruction. Post-execution and operand matches still record status.
+Single-step, watchpoint stops and application user-break exception delivery
+remain open.
+
+The [OpenOCD breakpoint regression](../sw/ase/test-hw-breakpoints.cfg) runs a
+loop in application SRAM at `0x9000`, arms BAR3 through BAR9 on consecutive ADD
+instructions, and checks the saved PC and accumulator at every stop. After
+testing it restores the SRAM words and application context and resumes.
 
 [The controller plan](ase-ubc-plan.md) describes the required precise execution
 integration. [The UDI plan](udi-debug-plan.md) covers transport and monitor work.

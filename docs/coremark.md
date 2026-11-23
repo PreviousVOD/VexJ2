@@ -181,3 +181,44 @@ were **0.007764 CM/MHz** and **0.007752 CM/MHz**, respectively. Both passed the
 upstream CRC checks and minimum duration requirement. The timer-enabled FPGA
 passed timing with 0.384 ns setup and 0.104 ns hold slack. Logs and binaries
 are under `build/coremark/baseline/`.
+
+## Tang UDI breakpoint regression
+
+Run these cases on a single-core Tang with the UDI bitstream. The runner uses
+pySerial for the console and the SuperH reference OpenOCD for the FT232H probe,
+which it selects by serial number.
+CoreMark prints its results on the separate Tang console at 19200 baud.
+The board profile selects `/dev/ttyACM0`. Use `--device` to select the
+console by its stable `/dev/serial/by-id/` path when multiple adapters are present.
+
+```sh
+python3 tools/udi_coremark.py --seed 0x4952
+python3 tools/udi_coremark.py --gdb sh-none-elf-gdb --memory sram
+python3 tools/udi_coremark.py --gdb sh-none-elf-gdb --memory xip
+python3 tools/udi_coremark.py --gdb sh-none-elf-gdb --memory sdram
+```
+
+The seeded SRAM case issues a forced BREAK at four pseudorandom delays and
+resumes to a different hardware PC breakpoint each time. It also exercises
+both break causes in the CMT0 interrupt handler. A hardware breakpoint stops
+before the counter increment. A temporary two-instruction loop holds the
+handler there for a forced BREAK. The test restores the instructions, breaks
+at the interrupted PC after RTE, and checks that R0, R1, SP and SR were restored
+and the counter advanced once.
+
+GDB loads the ELF into SRAM or SDRAM, verifies its sections against target
+memory, reads application registers and resumes through hardware breakpoints
+at `iterate`, `core_bench_matrix` and the return from `main`. The XIP case
+executes from SPI flash at `0x100F0000` with its data and stack in SRAM. It
+verifies the boot ROM and the erased final 64 KiB sector before programming
+the test image. After the run it erases the sector and verifies its contents.
+
+All four cases check the OpenOCD stop reasons and the console output from
+300 performance-seed iterations. Expected CRCs are `E714` (list), `1FD7`
+(matrix), `8E3A` (state) and `5275` (final). The CMT interrupt count must
+agree with elapsed timer ticks. Debug stops affect elapsed time. The UART
+transcript and debugger logs are under `build/udi/tang-primer/probe/coremark-*`.
+
+On the 32 MHz Tang, the seeded SRAM case (`0x4952`) and all three GDB cases
+passed with those CRCs. In the CMT handler both break causes stopped at
+`0x8068`, and the counter advanced from 6 to 7 across RTE.

@@ -50,6 +50,8 @@ _coremark_start:
   mov.l main_address, r0
   jsr @r0
   nop
+.global _coremark_done
+_coremark_done:
 5:
   bra 5b
   nop
@@ -59,6 +61,8 @@ stack_top: .long _stack_top
 text_source: .long _text_load
 text_start: .long _text_start
 text_end: .long _text_end
+#elif defined(J2_COREMARK_SDRAM)
+stack_top: .long _stack_top
 #else
 stack_top: .long (0x00008000 + J2_SRAM_BYTES)
 #endif
@@ -82,6 +86,7 @@ coremark_cmt_isr:
   mov.l r1, @-r15
   mov.l overflow_address, r0
   mov.l @r0, r1
+coremark_cmt_increment:
   add #1, r1
   mov.l r1, @r0
   mov.l cmt_csr_address, r0

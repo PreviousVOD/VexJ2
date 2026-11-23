@@ -95,6 +95,8 @@ final class J2Ubc(ase: Boolean) extends Component {
     val data        = slave(Flow(J2UbcDataAccess()))
     val observe     = in Bool ()
     val matches     = out(J2UbcMatches(channels))
+    // Look ahead at the offered PC independently of the decision to admit it.
+    val beforePc    = out Bits (channels bits)
   }
   private val aligned = io.bus.PADDR(1 downto 0) === 0
   io.bus.PREADY  := True
@@ -126,7 +128,7 @@ final class J2Ubc(ase: Boolean) extends Component {
     val address     = rw(bar(channel)).asUInt
     val addressMask = if (channel < 3 || !ase) rw(bamr(channel)).asUInt else U(0, 32 bits)
     val instructionAddressMatch = ((io.instruction.payload ^ address) & ~addressMask) === 0
-    val instructionMatch        = Bool()
+    val pcMatch                 = Bool()
     val dataMatch               = Bool()
     val armed                   = Bool()
     if (channel < 2) {
@@ -138,7 +140,7 @@ final class J2Ubc(ase: Boolean) extends Component {
         else (rw(bbr(channel), BigInt(0x30ff) << userBbrShift) >> userBbrShift).resize(32)
       val cpuCycle    = control(6)
       val dataEnabled = control(12)
-      instructionMatch := io.observe && io.instruction.valid && instructionAddressMatch &&
+      pcMatch := io.observe && instructionAddressMatch &&
         cpuCycle && control(4) && control(2) && !dataEnabled
       val lowMask =
         io.data.size.mux(0 -> U(0, 32 bits), 1 -> U(1, 32 bits), default -> U(3, 32 bits))
@@ -153,12 +155,14 @@ final class J2Ubc(ase: Boolean) extends Component {
         addressMatch && sizeMatch && valueMatch
       armed := (if (ase) enabled(channel) else !control(13))
     } else {
-      instructionMatch := io.observe && io.instruction.valid && instructionAddressMatch
+      pcMatch := io.observe && instructionAddressMatch
       dataMatch        := False
       armed            := enabled(channel)
     }
     val after = if (channel < 3) pcb(channel) else False
-    io.matches.before(channel) := armed && instructionMatch && !after
+    val instructionMatch = io.instruction.valid && pcMatch
+    io.beforePc(channel)       := armed && pcMatch && !after
+    io.matches.before(channel) := io.instruction.valid && io.beforePc(channel)
     io.matches.after(channel)  := armed && (dataMatch || (instructionMatch && after))
     val flag   = RegInit(False)
     val bit    = statusBit(ase, channel)

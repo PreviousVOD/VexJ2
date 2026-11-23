@@ -4,7 +4,7 @@
 .long 0xe0011000
 .org 0x20
 .long ase_unused
-.long ase_unused
+.long ase_ubc_entry
 .org 0x40
 .long 0 /* R0 saved by the debug-entry sequencer */
 .global ase_last_error
@@ -13,9 +13,13 @@ ase_last_error: .long 0
 .section .text,"ax"
 .global ase_entry
 ase_entry:
- mov.l udi_base,r0
- mov.l @(24,r0),r0
- mov.l r0,@-r15
+ bra ase_save
+ mov #12,r0
+ase_ubc_entry:
+ mov #4,r0
+ase_save:
+ /* Hardware saved application R0. Carry the break reason until R5 is free. */
+ add #-4,r15 /* frame[22], filled below with the saved application SP */
  mov.l r14,@-r15
  mov.l r13,@-r15
  mov.l r12,@-r15
@@ -34,6 +38,7 @@ ase_entry:
  mov.l r7,@-r15
  mov.l r6,@-r15
  mov.l r5,@-r15
+ mov r0,r5
  mov.l r4,@-r15
  mov.l r3,@-r15
  mov.l r2,@-r15
@@ -41,6 +46,11 @@ ase_entry:
  mov.l r0_slot,r0
  mov.l @r0,r0
  mov.l r0,@-r15
+ mov r15,r1
+ add #88,r1
+ mov.l udi_base,r0
+ mov.l @(24,r0),r0
+ mov.l r0,@r1
  mov.l private_vbr,r0
  ldc r0,vbr
  mov.l command_loop,r0

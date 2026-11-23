@@ -27,7 +27,7 @@ final class J2Udi extends Component {
     val pins                                = slave(J2UdiPins())
     val aseMemory                           = master(J2Apb())
     val registers                           = slave(Apb4(Apb4Config(8, 32)))
-    val resetHold, pending                  = out Bool ()
+    val resetHold, pending, imageValid      = out Bool ()
     val accepted, mode, entering, coreReset = in Bool ()
     val error                               = in Bool ()
     val savedPc, savedSr, savedSp           = in UInt (32 bits)
@@ -54,6 +54,7 @@ final class J2Udi extends Component {
   status(3)     := pending; status(4)           := error || io.error
   status(5)     := loading || header; status(6) := io.coreReset
   status(7)     := io.entering
+  io.imageValid := image
   io.resetHold  := held; io.pending             := pending
   tap.io.status := status
   val loadMode = tap.io.instruction(15 downto 12) === 5
