@@ -18,7 +18,8 @@ final case class J2SocConfig(
     interruptSources: Seq[String] = Seq.empty,
     scifFifoDepth: Int = 0,
     spiControlBase: BigInt = 0x40002000L,
-    xipCacheControlBase: BigInt = 0x40004000L
+    xipCacheControlBase: BigInt = 0x40004000L,
+    udiIdcode: BigInt = j2.core.J2CoreConfig.defaultUdiIdcode
 ) {
   require(interruptSources.size <= 192, "SH-2 INTC supports at most 192 sources")
   require(interruptSources.distinct.size == interruptSources.size, "duplicate interrupt source")

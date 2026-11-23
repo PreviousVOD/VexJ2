@@ -9,7 +9,7 @@ case class J2UdiPins() extends Bundle with IMasterSlave {
 }
 
 /** Emulation TAP, sampled in the system domain. Each TCK half-period must span >=8 clocks. */
-final class J2UdiTap extends Component {
+final class J2UdiTap(idcode: BigInt) extends Component {
   val io = new Bundle {
     val pins          = slave(J2UdiPins())
     val status, data  = in Bits (32 bits)
@@ -51,7 +51,8 @@ final class J2UdiTap extends Component {
   )
   for ((pair, index) <- transitions.zipWithIndex)
     when(state === index)(next := Mux(tms, U(pair._1, 4 bits), U(pair._2, 4 bits)))
-  val ir            = Reg(Bits(16 bits)) init B(0xffff, 16 bits)
+  val idcodeIr      = B(0xeffd, 16 bits)
+  val ir            = Reg(Bits(16 bits)) init idcodeIr
   val irShift       = Reg(Bits(16 bits)) init 0
   val drShift       = Reg(Bits(32 bits)) init 0
   val bypass        = RegInit(False)
@@ -60,6 +61,7 @@ final class J2UdiTap extends Component {
   val capturedHeader = RegInit(False)
   val count         = Reg(UInt(6 bits)) init 0
   val isBypass      = ir(15 downto 12) === 15
+  val isIdcode      = ir(15 downto 12) === 14
   val isStatus      = ir(15 downto 12) === 2
   val tdo           = RegInit(False)
   io.pins.tdo       := tdo
@@ -73,7 +75,7 @@ final class J2UdiTap extends Component {
   when(rise) {
     state := next
     switch(state) {
-      is(10)(irShift := B(0xeffd, 16 bits))
+      is(10)(irShift := idcodeIr)
       is(11)(irShift := tdi ## irShift(15 downto 1))
       is(15) {
         when(ir =/= irShift) {
@@ -87,11 +89,13 @@ final class J2UdiTap extends Component {
         bypass        := False
         capturedHeader := io.loaderHeader
         capturedReady := io.transferReady
-        drShift := Mux(
-          isStatus,
-          io.status,
-          Mux(dataPhase, io.data, B(0x4a320000L, 32 bits) | io.transferReady.asBits.resize(32))
-        )
+        when(isIdcode) {
+          drShift := B(idcode, 32 bits)
+        } elsewhen (isStatus) {
+          drShift := io.status
+        } otherwise {
+          drShift := Mux(dataPhase, io.data, B(0x4a320000L, 32 bits) | io.transferReady.asBits.resize(32))
+        }
       }
       is(4) {
         bypass  := tdi
@@ -99,7 +103,7 @@ final class J2UdiTap extends Component {
         when(count =/= 63)(count := count + 1)
       }
       is(8) {
-        when(!isBypass && !isStatus) {
+        when(!isBypass && !isStatus && !isIdcode) {
           // ASERAM WRITE accepts its descriptor in the first DR32 after Update-IR.
           // Subsequent words use the normal SDSR/SDDR handshake.
           when(dataPhase || (capturedHeader && count === 32)) {
@@ -112,7 +116,7 @@ final class J2UdiTap extends Component {
     }
   }
   when(io.reset) {
-    state := 0; ir := B(0xffff, 16 bits); dataPhase := False; count := 0
+    state := 0; ir := idcodeIr; dataPhase := False; count := 0
     io.command.valid := False; io.received.valid := False; tdo := False
   }
 }

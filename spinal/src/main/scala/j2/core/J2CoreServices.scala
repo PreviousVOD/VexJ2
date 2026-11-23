@@ -5,6 +5,10 @@ import spinal.lib._
 import j2.bus.J2Ahb
 import j2.core.microcode.J2Operation
 
+object J2CoreConfig {
+  val defaultUdiIdcode: BigInt = 0x04a3200fL
+}
+
 final case class J2CoreConfig(
     exposeDebug: Boolean = true,
     interruptCount: Int = 6,
@@ -13,8 +17,13 @@ final case class J2CoreConfig(
     dataMasterId: Int = 1,
     coreId: Int = 0,
     coreCount: Int = 1,
-    udiEnabled: Boolean = false
+    udiEnabled: Boolean = false,
+    udiIdcode: BigInt = J2CoreConfig.defaultUdiIdcode
 ) {
+  require(
+    udiIdcode > 0 && udiIdcode < 0xffffffffL && udiIdcode.testBit(0),
+    "UDI IDCODE must be an odd 32-bit value other than the JTAG end-of-chain marker 0xffffffff"
+  )
   require(coreCount >= 1 && coreCount <= 65535 && coreId >= 0 && coreId < coreCount)
   private val limit = 1 << J2Ahb.config.masterWidth
   require(instructionMasterId >= 0 && instructionMasterId < limit)

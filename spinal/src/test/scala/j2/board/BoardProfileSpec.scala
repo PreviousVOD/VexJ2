@@ -11,6 +11,14 @@ class BoardProfileSpec extends munit.FunSuite {
     assertEquals(tang.socConfig("").scifFifoDepth, 4)
     assertEquals(wukong.socConfig("").scifFifoDepth, 4)
   }
+  test("Tang UDI IDCODE is fixed by the build profile") {
+    val board = BoardProfile.load("tang-primer", Map.empty)
+    assertEquals(board.socConfig("").udiIdcode, BigInt(0x04a3200fL))
+    val custom = BoardProfile.load("tang-primer", Map("J2_UDI_IDCODE" -> "0x94a3200f"))
+    assertEquals(custom.socConfig("").udiIdcode, BigInt(0x94a3200fL))
+    for (invalid <- Seq(-1L, 0x04a3200eL, 0xffffffffL, 0x100000001L))
+      intercept[IllegalArgumentException](j2.core.J2CoreConfig(udiIdcode = invalid))
+  }
   test("Tang diagnostic clock overrides cannot leak into Wukong") {
     val env = Map("J2_CLOCK_HZ" -> "24000000", "J2_USE_PLL" -> "0")
     assertEquals(BoardProfile.load("tang-primer", env).clockHz, 24000000)

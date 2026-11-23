@@ -62,8 +62,14 @@ during a private CPU TAS reservation.
 
 ## TAP and loader
 
-The TAP starts directly in emulation mode. It does not implement a separate
-boundary-scan TAP or IDCODE. Capture-IR returns `0xEFFD`; scans shift LSB first.
+The TAP starts directly in emulation mode with IDCODE selected. Capture-IR
+returns `0xEFFD` and scans shift LSB first. Capture-DR under IDCODE loads the
+32-bit value from `J2CoreConfig.udiIdcode`. Tang uses the board property
+`udiIdcode`, default `0x04A3200F` (project-local part `0x4A32`, manufacturer
+code `0x07` in bits 11:1). Override the value at build time with
+`J2_UDI_IDCODE=0x14A3200F make tang-udi`. The value is fixed
+in the generated RTL. Bit 0 must be one and OpenOCD reserves `0xFFFFFFFF` as
+its end-of-chain marker.
 Four-bit commands, eight-bit TI scans and full 16-bit scans are supported. For
 example, BREAK can be shifted as four bits `0xC`, eight bits `0xCE`, or sixteen
 bits `0xCEFF`. Command decoding uses SDIR[15:12]; low bits are retained but do not
@@ -78,6 +84,7 @@ changes. Reissue BREAK through BYPASS first.
 | `7` | Request safe core reset and hold it |
 | `8` | Queue ASE boot entry after reset release |
 | `C` | Queue a live forced break |
+| `E` | Read-only 32-bit IDCODE, including the OpenOCD instruction `0xEFFD` |
 | `F` | One-bit BYPASS |
 
 Other commands have no execution side effects. This is a documented J2 hardware
@@ -87,7 +94,7 @@ Under data-mode commands, a status scan with captured bit 0 set selects SDDR for
 the next scan. Poll with three DR bits; then exchange exactly 32 bits. Update-DR
 returns to status polling. An incomplete data scan does not transfer a word.
 The normal scan-status identifier is `0x4A320000`, with readiness in bit 0.
-BYPASS preserves loader/mailbox contents. TAP reset returns SDIR to BYPASS and
+IDCODE and BYPASS scans preserve loader and mailbox contents. TAP reset selects IDCODE and
 aborts an incomplete upload, but preserves completed images and mailbox words.
 
 Upload uses packer 1: `(startOffset << 16) | inclusiveLastWordOffset`. The current
@@ -284,6 +291,10 @@ The single-core Tang hardware-breakpoint build meets 32 MHz timing with
 passed all 191 tests. The test log is `build/logs/ase-hbc-spinal-test.log`.
 
 ### Physical FT232H results
+
+Tang Dynasty programmed the configuration SPI flash with verification enabled
+and reloaded the FPGA from flash. At 1 MHz, SuperH OpenOCD read `0x04A3200F`
+both during chain discovery and with an explicit `0xEFFD` instruction.
 
 The Tang TAP returned Capture-IR `0xEFFD` at 100 kHz and 1 MHz. Shifting
 `0xB` through BYPASS in four clocks returned `0x6`.

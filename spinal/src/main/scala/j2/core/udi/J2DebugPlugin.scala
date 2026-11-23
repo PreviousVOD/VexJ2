@@ -27,11 +27,11 @@ trait J2DebugService {
 }
 
 /** Hold instruction admission, drain older effects, exchange context and refill fetch. */
-final class J2DebugPlugin(enabled: Boolean) extends FiberPlugin with J2DebugService {
+final class J2DebugPlugin(enabled: Boolean, idcode: BigInt) extends FiberPlugin with J2DebugService {
   val allocation = during build new Area {
     val port     = new J2DebugPort
     val external = host[J2ExternalService]
-    val udi      = if (enabled) external.systemClock(new J2Udi) else null
+    val udi      = if (enabled) external.systemClock(new J2Udi(idcode)) else null
   }
   override def debug     = allocation.get.port
   private def transport  = allocation.get.udi

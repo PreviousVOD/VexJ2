@@ -11,6 +11,8 @@ import scala.concurrent.duration._
 class J2UdiSpec extends munit.FunSuite {
   override val munitTimeout = 2.minutes
 
+  private val testIdcode = 0xb4a3200fL
+
   class Probe extends Component {
     val io = new Bundle {
       val event                = slave(Stream(new J2Event))
@@ -19,7 +21,9 @@ class J2UdiSpec extends munit.FunSuite {
       val mode, hold           = out Bool ()
       val pc, savedPc, savedSp = out UInt (32 bits)
     }
-    val cpu = new J2Core(J2CoreConfig(udiEnabled = true, eventInjection = true))
+    val cpu = new J2Core(
+      J2CoreConfig(udiEnabled = true, udiIdcode = testIdcode, eventInjection = true)
+    )
     cpu.io.resetRequest := False; cpu.io.resetVector := 0
     cpu.io.interrupts   := 0; cpu.io.nmi             := True
     cpu.io.event <> io.event
@@ -127,6 +131,8 @@ class J2UdiSpec extends munit.FunSuite {
         )
         scan(false, value, 32)
       }
+      assertEquals(scan(false, 0xffffffffL, 32), testIdcode, "IDCODE after TMS reset")
+      assertEquals(scan(false, 0, 32), testIdcode, "Capture-DR reloads the configured value")
       assertEquals(scan(true, 0x7eff, 16), 0xeffdL)
       cycles(100)
       command(15)
@@ -147,11 +153,19 @@ class J2UdiSpec extends munit.FunSuite {
       for (word <- image.tail) exchange(word)
       assertEquals(status() & 0x33, 3L, "complete image valid while core held")
       pins.trstN #= false; cycles(20); pins.trstN #= true; cycles(20)
-      for (_ <- 0 until 6) tick(true)
       tick(false)
+      assertEquals(scan(false, 0, 32), testIdcode, "nTRST selects IDCODE while the CPU is held")
       assertEquals(status() & 0x33, 3L, "TAP reset retains a completed image")
       command(8); scan(true, 0x6e, 8) // Full TI form, eight shifted bits.
-      assertEquals(exchange(0), 0x42524b0cL)
+      cycles(2000)
+      assertEquals(scan(false, 0, 3) & 1L, 1L, "monitor reply ready before IDCODE scans")
+      assertEquals(scan(true, 0xeffd, 16), 0xeffdL)
+      assertEquals(scan(false, 7, 3), testIdcode & 7)
+      assertEquals(scan(false, 0xdeadbeefL, 32), testIdcode)
+      command(14)
+      assertEquals(scan(false, 0, 32), testIdcode, "short SDIR selects IDCODE")
+      scan(true, 0x6e, 8)
+      assertEquals(exchange(0), 0x42524b0cL, "ID scans preserve the pending monitor reply")
       assert(dut.io.mode.toBoolean)
       assertEquals(dut.io.savedPc.toLong, 0x100L)
       assertEquals(dut.io.savedSp.toLong, 0x900L)

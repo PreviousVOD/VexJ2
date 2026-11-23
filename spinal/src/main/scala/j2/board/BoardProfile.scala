@@ -28,6 +28,8 @@ final case class BoardProfile(values: Map[String, String]) {
   require(number("memoryBase") % 16 == 0)
   def socConfig(romHex: String): J2SocConfig = J2SocConfig(
     clockHz             = clockHz,
+    udiIdcode = if (values.contains("udiIdcode")) number("udiIdcode")
+                else j2.core.J2CoreConfig.defaultUdiIdcode,
     romHex              = romHex,
     xipBase             = number("xipBase"),
     xipBytes            = number("xipBytes"),

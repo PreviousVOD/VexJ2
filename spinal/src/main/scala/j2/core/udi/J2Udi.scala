@@ -22,7 +22,7 @@ final class J2AseResponse extends Bundle {
 /** Transport and loader survive CPU reset. The loader and context sequencer share a RAM-local APB4
   * port.
   */
-final class J2Udi extends Component {
+final class J2Udi(idcode: BigInt) extends Component {
   val io = new Bundle {
     val pins                                = slave(J2UdiPins())
     val aseMemory                           = master(J2Apb())
@@ -35,7 +35,7 @@ final class J2Udi extends Component {
     val response                            = master(Flow(new J2AseResponse))
     val contextWrite                        = master(Flow(new J2AseContextWrite))
   }
-  val tap = new J2UdiTap
+  val tap = new J2UdiTap(idcode)
   tap.io.pins <> io.pins
   val held         = RegInit(False)
   val pending      = RegInit(False)

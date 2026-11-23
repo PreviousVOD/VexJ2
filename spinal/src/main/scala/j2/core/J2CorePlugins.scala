@@ -16,7 +16,7 @@ import scala.reflect.ClassTag
 object J2CorePlugins {
   def apply(config: J2CoreConfig): Seq[FiberPlugin] = Seq(
     new J2ResetPlugin,
-    new j2.core.udi.J2DebugPlugin(config.udiEnabled),
+    new j2.core.udi.J2DebugPlugin(config.udiEnabled, config.udiIdcode),
     new J2PpbPlugin(config.coreId, config.coreCount, config.udiEnabled),
     new J2IntcPlugin(config),
     new J2UbcPlugin,

@@ -43,7 +43,8 @@ final class J2TangPrimerSoc(config: J2SocConfig, udiEnabled: Boolean = false) ex
     J2CoreConfig(
       exposeDebug    = false,
       interruptCount = config.interruptSources.size,
-      udiEnabled     = udiEnabled
+      udiEnabled     = udiEnabled,
+      udiIdcode      = config.udiIdcode
     )
   )
   if (udiEnabled) cpu.io.udi <> io.udi
