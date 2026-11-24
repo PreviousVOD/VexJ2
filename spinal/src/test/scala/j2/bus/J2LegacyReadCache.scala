@@ -2,6 +2,8 @@ package j2.bus
 
 import spinal.core._
 import spinal.lib._
+import spinal.lib.bus.wishbone.Wishbone
+import scala.language.postfixOps
 
 /** Blocking, read-only, two-way cache with a target-independent word-burst refill port. A line is
   * published only after its complete refill. The upstream master drops STB between classic
@@ -17,26 +19,35 @@ final class J2WishboneReadCache(val config: J2ReadCacheConfig = J2ReadCacheConfi
   private val wordBits     = log2Up(wordsPerLine)
   private val setBits      = log2Up(sets)
   private val tagBits      = 32 - offsetBits - setBits
-  val io = new Bundle {
-    val bus              = slave(J2Wishbone())
-    val refill           = master(J2ReadBurst(wordBits))
-    val control          = slave(J2Wishbone())
-    val invalidate, hold = in Bool ()
-    val busy             = out Bool ()
+  val io: Io               = new Io
+  class Io extends Bundle {
+    val bus: Wishbone       = slave(J2Wishbone())
+    val refill: J2ReadBurst = master(J2ReadBurst(wordBits))
+    val control: Wishbone   = slave(J2Wishbone())
+    val invalidate: Bool    = in Bool ()
+    val hold: Bool          = in Bool ()
+    val busy: Bool          = out Bool ()
   }
 
   private object State extends SpinalEnum {
-    val IDLE, LOOKUP, COMMAND, REFILL, RESPONSE, ERROR, RELEASE = newElement()
+    val IDLE: E     = newElement()
+    val LOOKUP: E   = newElement()
+    val COMMAND: E  = newElement()
+    val REFILL: E   = newElement()
+    val RESPONSE: E = newElement()
+    val ERROR: E    = newElement()
+    val RELEASE: E  = newElement()
   }
-  private val state              = RegInit(State.IDLE)
-  private val address            = Reg(UInt(32 bits)) init 0
-  private val alive, invalidated = RegInit(False)
-  private val victim             = RegInit(False)
-  private val wordIndex          = Reg(UInt(wordBits bits)) init 0
-  private val overflow           = RegInit(False)
-  private val refillError        = RegInit(False)
-  private val result             = Reg(Bits(32 bits)) init 0
-  private val valid              = Vector.fill(2)(Vec.fill(sets)(RegInit(False)))
+  private val state       = RegInit(State.IDLE)
+  private val address     = Reg(UInt(32 bits)) init 0
+  private val alive       = RegInit(False)
+  private val invalidated = RegInit(False)
+  private val victim      = RegInit(False)
+  private val wordIndex   = Reg(UInt(wordBits bits)) init 0
+  private val overflow    = RegInit(False)
+  private val refillError = RegInit(False)
+  private val result      = Reg(Bits(32 bits)) init 0
+  private val valid       = Vector.fill(2)(Vec.fill(sets)(RegInit(False)))
   // With two ways one bit is exact LRU: it names the next victim.
   private val lru                 = Vec.fill(sets)(RegInit(False))
   private val tags                = Vector.fill(2)(Mem(UInt(tagBits bits), sets))

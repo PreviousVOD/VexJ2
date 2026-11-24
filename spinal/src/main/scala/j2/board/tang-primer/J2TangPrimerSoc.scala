@@ -10,17 +10,20 @@ import spinal.core._
 import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
 import spinal.lib.io.TriStateArray
+import j2.core.udi.J2UdiPins
 
 /** Complete tang-primer SoC. Memory and peripheral composition are owned by this board. */
 final class J2TangPrimerSoc(config: J2SocConfig, udiEnabled: Boolean = false) extends Component {
-  val io = new Bundle {
-    val udi           = if (udiEnabled) slave(j2.core.udi.J2UdiPins()) else null
-    val memory        = master(J2Ahb.subordinate())
-    val uartRx        = in Bool ()
-    val uartTx        = out Bool ()
-    val gpio          = master(TriStateArray(32))
-    val spiCs, spiClk = out Bool ()
-    val spiData       = master(TriStateArray(4))
+  val io: Io = new Io
+  class Io extends Bundle {
+    val udi: J2UdiPins         = if (udiEnabled) slave(j2.core.udi.J2UdiPins()) else null
+    val memory: Ahb5           = master(J2Ahb.subordinate())
+    val uartRx: Bool           = in Bool ()
+    val uartTx: Bool           = out Bool ()
+    val gpio: TriStateArray    = master(TriStateArray(32))
+    val spiCs: Bool            = out Bool ()
+    val spiClk: Bool           = out Bool ()
+    val spiData: TriStateArray = master(TriStateArray(4))
   }
   private val romMapping    = SizeMapping(0x00000000L, 0x00008000L)
   private val sramMapping   = SizeMapping(0x00008000L, config.sramBytes)

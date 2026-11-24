@@ -5,13 +5,17 @@ import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
 import java.nio.file.Files
-import j2.bus.ahb5.Ahb5SubordinateDecoder
+import j2.bus.ahb5.{Ahb5, Ahb5SubordinateDecoder}
 import spinal.lib.bus.misc.SizeMapping
 
 final class SizedSramFixture(size: Int) extends Component {
-  val io      = new Bundle { val bus = slave(J2Ahb.subordinate()) }
-  val decoder = new Ahb5SubordinateDecoder(J2Ahb.config, Seq(SizeMapping(0x8000, size)))
-  val sram    = new J2Sram(size)
+  val io: Io = new Io
+  class Io extends Bundle {
+    val bus: Ahb5 = slave(J2Ahb.subordinate())
+  }
+  val decoder: Ahb5SubordinateDecoder =
+    new Ahb5SubordinateDecoder(J2Ahb.config, Seq(SizeMapping(0x8000, size)))
+  val sram: J2Sram = new J2Sram(size)
   decoder.io.input <> io.bus
   sram.io.bus <> decoder.io.outputs(0)
 }

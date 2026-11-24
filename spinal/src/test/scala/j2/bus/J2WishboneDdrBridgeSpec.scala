@@ -1,21 +1,26 @@
 package j2.bus
 
 import j2.board.wukong_v1._
-
 import j2.board.MigModel
 import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
+import spinal.lib.bus.wishbone.Wishbone
 
 class DdrBridgeFixture extends Component {
-  val io = new Bundle {
-    val busClock, memoryClock, reset, calibrated = in Bool ()
-    val bus                                      = slave(J2Wishbone())
-    val native                                   = master(J2MigPort())
+  val io: Io = new Io
+  class Io extends Bundle {
+    val busClock: Bool    = in Bool ()
+    val memoryClock: Bool = in Bool ()
+    val reset: Bool       = in Bool ()
+    val calibrated: Bool  = in Bool ()
+    val bus: Wishbone     = slave(J2Wishbone())
+    val native: J2MigPort = master(J2MigPort())
   }
-  val busDomain    = ClockDomain(io.busClock, io.reset)
-  val memoryDomain = ClockDomain(io.memoryClock, io.reset)
-  val bridge       = new J2WishboneDdrBridge(busDomain, memoryDomain, timeoutBits = 8)
+  val busDomain: ClockDomain    = ClockDomain(io.busClock, io.reset)
+  val memoryDomain: ClockDomain = ClockDomain(io.memoryClock, io.reset)
+  val bridge: J2WishboneDdrBridge =
+    new J2WishboneDdrBridge(busDomain, memoryDomain, timeoutBits = 8)
   bridge.io.bus <> io.bus; bridge.io.native <> io.native
   bridge.io.calibrated := io.calibrated
 }

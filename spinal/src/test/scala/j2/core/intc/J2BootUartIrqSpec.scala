@@ -10,19 +10,23 @@ import scala.collection.mutable
 import scala.concurrent.duration._
 import scala.sys.process._
 import java.nio.file.{Files, Paths}
+import spinal.lib.bus.wishbone.Wishbone
+import scala.language.postfixOps
 
 class J2BootUartIrqSpec extends munit.FunSuite {
-  override val munitTimeout = 60.seconds
+  override val munitTimeout: FiniteDuration = 60.seconds
 
   class Probe(depth: Int) extends Component {
-    val io = new Bundle {
-      val instruction, data = master(J2Wishbone())
-      val rx                = in Bool ()
+    val io: Io = new Io
+    class Io extends Bundle {
+      val instruction: Wishbone = master(J2Wishbone())
+      val data: Wishbone        = master(J2Wishbone())
+      val rx: Bool              = in Bool ()
     }
-    val core =
+    val core: J2WishboneCoreFixture =
       new J2WishboneCoreFixture(J2CoreConfig(exposeDebug = false), J2CorePlugins.apply _, true)
-    val scif   = new J2SCIF(depth)
-    val bridge = new J2WishboneToApb(J2Apb.config)
+    val scif: J2SCIF            = new J2SCIF(depth)
+    val bridge: J2WishboneToApb = new J2WishboneToApb(J2Apb.config)
     io.instruction <> core.io.ibus
     scif.io.bus <> bridge.io.output
     scif.io.uart.rxd    := io.rx
@@ -30,8 +34,8 @@ class J2BootUartIrqSpec extends munit.FunSuite {
     core.io.nmi         := True
     core.io.event.valid := False
     core.io.event.payload.assignFromBits(B(0, core.io.event.payload.getBitsWidth bits))
-    val b        = core.io.dbus
-    val selected = b.ADR(31 downto 12) === U(0x40001, 20 bits)
+    val b: Wishbone    = core.io.dbus
+    val selected: Bool = b.ADR(31 downto 12) === U(0x40001, 20 bits)
     for ((target, choose) <- Seq(io.data -> !selected, bridge.io.input -> selected)) {
       target.CYC      := b.CYC && choose
       target.STB      := b.STB && choose

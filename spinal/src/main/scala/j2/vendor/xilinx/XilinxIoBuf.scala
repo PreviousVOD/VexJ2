@@ -4,9 +4,11 @@ import spinal.core._
 import spinal.lib.io.TriStateArray
 
 final class XilinxIoBuf extends BlackBox {
-  val I, T = in Bool ()
-  val O    = out Bool ()
-  val IO   = inout(Analog(Bool()))
+  val I: Bool  = in Bool ()
+  val T: Bool  = in Bool ()
+  val O: Bool  = out Bool ()
+  val IO: Bool = inout(Analog(Bool()))
+
   setDefinitionName("IOBUF")
 }
 

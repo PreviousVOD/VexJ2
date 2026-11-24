@@ -2,19 +2,20 @@ package j2.periph
 
 import j2.bus.{J2WishboneReadCache, J2ReadCacheConfig, J2Wishbone}
 import spinal.lib._
-import spinal.lib.io.TriStateArray
 import spinal.core._
 import spinal.core.sim._
 import scala.collection.mutable.ArrayBuffer
+import spinal.lib.bus.wishbone.Wishbone
+import scala.language.postfixOps
 
 class J2CachedFlashFixture(baseAddress: BigInt = 0x10000000L) extends Component {
-  val io = new Bundle {
-    val control, cacheControl, xip = slave(J2Wishbone())
-    val pauseRefill                = in Bool ()
-    val spi = new Bundle {
-      val cs, clk = out Bool ()
-      val data    = master(TriStateArray(4))
-    }
+  val io: Io = new Io
+  class Io extends Bundle {
+    val control: Wishbone      = slave(J2Wishbone())
+    val cacheControl: Wishbone = slave(J2Wishbone())
+    val xip: Wishbone          = slave(J2Wishbone())
+    val pauseRefill: Bool      = in Bool ()
+    val spi: J2SpiFlashPins    = new J2SpiFlashPins
   }
   private val cache = new J2WishboneReadCache(
     J2ReadCacheConfig(baseAddress = baseAddress, rangeBytes = 0x100000)
@@ -22,7 +23,7 @@ class J2CachedFlashFixture(baseAddress: BigInt = 0x10000000L) extends Component 
   private val flash = new J2SpiFlash
   io.xip <> cache.io.bus
   io.cacheControl <> cache.io.control
-  val controlBridge = new J2WishboneToApb(j2.bus.J2Apb.config)
+  val controlBridge: J2WishboneToApb = new J2WishboneToApb(j2.bus.J2Apb.config)
   io.control <> controlBridge.io.input
   controlBridge.io.output <> flash.io.control
   flash.io.xip.cmd.valid      := cache.io.refill.cmd.valid

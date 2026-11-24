@@ -3,31 +3,37 @@ package j2.core.misc
 import j2.core._
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
+import j2.core.udi.J2DebugPort
+import spinal.core.fiber.Handle
+import scala.language.postfixOps
 
 final class J2ArchitecturalPlugin extends FiberPlugin with J2ArchitecturalService {
-  val allocation = during build new Area {
-    val port                           = new J2ArchitecturalPort
-    val pc                             = RegInit(U(0, 32 bits))
-    val status                         = Reg(new J2Status)
-    val operationResumePc, operationPc = RegInit(U(0, 32 bits))
+  val allocation: Handle[Allocation] = during build new Allocation
+  class Allocation extends Area {
+    val port: J2ArchitecturalPort = new J2ArchitecturalPort
+    val pc: UInt                  = RegInit(U(0, 32 bits))
+    val status: J2Status          = Reg(new J2Status)
+    val operationResumePc: UInt   = RegInit(U(0, 32 bits))
+    val operationPc: UInt         = RegInit(U(0, 32 bits))
     port.pc           := pc
     port.sequentialPc := pc + 2
     port.status       := status
   }
   override def architectural: J2ArchitecturalPort = allocation.get.port
 
-  val logic = during build new Area {
-    val debug      = host[j2.core.udi.J2DebugService].debug
-    val a          = allocation.get
-    val nextStatus = a.port.nextStatus
-    val s          = host[J2ScheduleService].schedule
-    val m          = host[J2MemoryService].memory
-    val f          = host[J2FetchService].fetch
-    val d          = host[J2DecodeService].decode
-    val e          = host[J2ExecuteService].execute
-    val t          = host[J2TrapService].trap
+  val logic: Handle[Logic] = during build new Logic
+  class Logic extends Area {
+    val debug: J2DebugPort   = host[j2.core.udi.J2DebugService].debug
+    val a: Allocation        = allocation.get
+    val nextStatus: J2Status = a.port.nextStatus
+    val s: J2SchedulePort    = host[J2ScheduleService].schedule
+    val m: J2MemoryPort      = host[J2MemoryService].memory
+    val f: J2FetchPort       = host[J2FetchService].fetch
+    val d: J2DecodePort      = host[J2DecodeService].decode
+    val e: J2ExecutePort     = host[J2ExecuteService].execute
+    val t: J2TrapPort        = host[J2TrapService].trap
     nextStatus := a.status
-    val srSelect = Mux(
+    val srSelect: J2SrSelect.C = Mux(
       s.state.wbAction.srWriteW && m.readValid,
       J2SrSelect.WBUS,
       Mux(m.fault, J2SrSelect.PREV, s.state.exAction.srSelect)
@@ -66,12 +72,12 @@ final class J2ArchitecturalPlugin extends FiberPlugin with J2ArchitecturalServic
     }
 
     // Architectural addresses remain distinct from the speculative microcode PC.
-    val resumePc = Mux(d.delaySlot, Mux(s.state.exAction.pcWriteZ, e.zbus, a.pc), f.pc + 2)
+    val resumePc: UInt = Mux(d.delaySlot, Mux(s.state.exAction.pcWriteZ, e.zbus, a.pc), f.pc + 2)
     a.port.metadata.resumePc := Mux(d.startInstruction, resumePc, a.operationResumePc)
     // RTE also writes SR from memory. Only an explicit LDC updates the ASE return SR.
-    val srOpcode = d.operation.code & U(0xf0ff, 16 bits)
+    val srOpcode: UInt = d.operation.code & U(0xf0ff, 16 bits)
     a.port.metadata.loadSr := !d.operation.system && (srOpcode === 0x4007 || srOpcode === 0x400e)
-    a.port.metadata.pc       := Mux(d.startInstruction, f.pc, a.operationPc)
+    a.port.metadata.pc     := Mux(d.startInstruction, f.pc, a.operationPc)
     when(s.advance) {
       when(d.startInstruction && !debug.hold) {
         a.operationResumePc := resumePc

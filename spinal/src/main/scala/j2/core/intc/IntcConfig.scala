@@ -6,15 +6,15 @@ final case class IntcConfig(peripheralCount: Int = 6) {
 
 /** Offsets within the private 512-byte window; bank sizes reserve 256 source slots. */
 object IntcRegisters {
-  val nmiControl    = 0x000
-  val setEnable     = 0x010
-  val clearEnable   = 0x030
-  val setPending    = 0x050
-  val clearPending  = 0x070
-  val priority      = 0x100
-  val controlWords  = 8
-  val priorityWords = 32
-  val vectorBase    = 64
+  val nmiControl: Int    = 0x000
+  val setEnable: Int     = 0x010
+  val clearEnable: Int   = 0x030
+  val setPending: Int    = 0x050
+  val clearPending: Int  = 0x070
+  val priority: Int      = 0x100
+  val controlWords: Int  = 8
+  val priorityWords: Int = 32
+  val vectorBase: Int    = 64
 
   def registerHeader: String = header(IntcConfig(0), includeSources = false)
 

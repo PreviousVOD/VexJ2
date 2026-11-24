@@ -4,15 +4,18 @@ import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
+import spinal.lib.bus.wishbone.Wishbone
 
 class J2WishbonePairingSpec extends munit.FunSuite {
-  class Master extends Component { val bus = master(J2Wishbone()).simPublic() }
-  class Slave extends Component { val bus = slave(J2Wishbone()).simPublic() }
+  class Master extends Component { val bus: Wishbone = master(J2Wishbone()).simPublic() }
+  class Slave extends Component { val bus: Wishbone = slave(J2Wishbone()).simPublic() }
   class MatrixProbe(instructionFirst: Boolean = false, twoCpus: Boolean = false) extends Component {
-    val data, other, instruction = new Master
-    val instruction2             = if (twoCpus) new Master else null
-    val ram                      = new Slave
-    val matrix                   = J2WishboneIntercon()
+    val data: Master               = new Master
+    val other: Master              = new Master
+    val instruction: Master        = new Master
+    val instruction2: Master       = if (twoCpus) new Master else null
+    val ram: Slave                 = new Slave
+    val matrix: J2WishboneIntercon = J2WishboneIntercon()
     matrix.addSlave(ram.bus, SizeMapping(0x1000, 0x1000))
     if (instructionFirst) matrix.addInstructionMaster(instruction.bus, data.bus, Seq(ram.bus))
     matrix.addMaster(data.bus, Seq(ram.bus))
@@ -181,9 +184,12 @@ class J2WishbonePairingSpec extends munit.FunSuite {
 
   test("a sparse slave with instruction input zero cannot borrow an unrelated owner's lock") {
     class SparseProbe extends Component {
-      val data, instruction, other = new Master
-      val rom, ram                 = new Slave
-      val matrix                   = J2WishboneIntercon()
+      val data: Master               = new Master
+      val instruction: Master        = new Master
+      val other: Master              = new Master
+      val rom: Slave                 = new Slave
+      val ram: Slave                 = new Slave
+      val matrix: J2WishboneIntercon = J2WishboneIntercon()
       matrix.addSlaves(rom.bus -> SizeMapping(0, 0x1000), ram.bus -> SizeMapping(0x1000, 0x1000))
       matrix.addMaster(data.bus, Seq(ram.bus))
       matrix.addInstructionMaster(instruction.bus, data.bus, Seq(rom.bus, ram.bus))

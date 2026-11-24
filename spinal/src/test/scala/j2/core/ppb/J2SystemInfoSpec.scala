@@ -8,7 +8,10 @@ import spinal.lib._
 class J2SystemInfoSpec extends munit.FunSuite {
   test("packed identity is private, read-only, with zero reserved registers") {
     class Probe extends Component {
-      val io = new Bundle { val buses = Vec(slave(Apb4(Apb4Config(8, 32))), 5) }
+      val io: Io = new Io
+      class Io extends Bundle {
+        val buses: Vec[Apb4] = Vec(slave(Apb4(Apb4Config(8, 32))), 5)
+      }
       for (i <- 0 until 5) {
         val info = new J2SystemInfo(if (i == 0) 0 else i - 1, if (i == 0) 1 else 4)
         info.io.bus <> io.buses(i)

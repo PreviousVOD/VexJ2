@@ -11,9 +11,10 @@ import spinal.lib._
   * matrix.
   */
 final class J2Biu(config: Ahb5Config, managerCount: Int) extends Component {
-  val io = new Bundle {
-    val managers    = Vec(slave(Ahb5(config)), managerCount)
-    val subordinate = master(Ahb5(config))
+  val io: Io = new Io
+  class Io extends Bundle {
+    val managers: Vec[Ahb5] = Vec(slave(Ahb5(config)), managerCount)
+    val subordinate: Ahb5   = master(Ahb5(config))
   }
   private val arbiter = new Ahb5SubordinateArbiter(config, managerCount)
   arbiter.io.managers <> io.managers

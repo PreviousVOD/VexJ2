@@ -3,6 +3,7 @@ package j2.bus.ahb5
 import spinal.core._
 import spinal.lib._
 import j2.bus.apb._
+import scala.language.postfixOps
 
 /** Same-clock, non-posted AHB5 to APB4 bridge with matching bus widths. wordInvariantBigEndian
   * selects AHB word-invariant big-endian lanes (the SH-2 profile). Little-endian and BE8 use the
@@ -15,24 +16,33 @@ final class Ahb5ToApb4Bridge(config: Ahb5Config, wordInvariantBigEndian: Boolean
   require(Set(8, 16, 32)(config.dataWidth))
   require(!wordInvariantBigEndian || config.dataWidth == 32, "BE32 needs a 32-bit data bus")
   require(config.addressWidth <= 32)
-  val apbConfig = Apb4Config(config.addressWidth, config.dataWidth)
-  val io = new Bundle {
-    val ahb = slave(Ahb5(config))
-    val apb = master(Apb4(apbConfig))
+  val apbConfig: Apb4Config = Apb4Config(config.addressWidth, config.dataWidth)
+  val io: Io                = new Io
+  class Io extends Bundle {
+    val ahb: Ahb5 = slave(Ahb5(config))
+    val apb: Apb4 = master(Apb4(apbConfig))
   }
   private object State extends SpinalEnum {
-    val IDLE, CAPTURE, SETUP, ACCESS, RESPONSE, ERROR = newElement()
+    val IDLE: E     = newElement()
+    val CAPTURE: E  = newElement()
+    val SETUP: E    = newElement()
+    val ACCESS: E   = newElement()
+    val RESPONSE: E = newElement()
+    val ERROR: E    = newElement()
   }
-  private val state            = RegInit(State.IDLE)
-  private val address          = Reg(UInt(config.addressWidth bits)) init (0)
-  private val write            = RegInit(False)
-  private val data, result     = Reg(Bits(config.dataWidth bits))
-  private val protection       = Reg(Bits(3 bits)) init (0)
-  private val lanes, strobes   = Reg(Bits(config.bytes bits)) init (0)
-  private val supported, error = RegInit(False)
-  private val offsetBits       = log2Up(config.bytes)
-  private val legal            = Bool()
-  private val activeLanes      = Bits(config.bytes bits)
+  private val state       = RegInit(State.IDLE)
+  private val address     = Reg(UInt(config.addressWidth bits)) init (0)
+  private val write       = RegInit(False)
+  private val data        = Reg(Bits(config.dataWidth bits))
+  private val result      = Reg(Bits(config.dataWidth bits))
+  private val protection  = Reg(Bits(3 bits)) init (0)
+  private val lanes       = Reg(Bits(config.bytes bits)) init (0)
+  private val strobes     = Reg(Bits(config.bytes bits)) init (0)
+  private val supported   = RegInit(False)
+  private val error       = RegInit(False)
+  private val offsetBits  = log2Up(config.bytes)
+  private val legal       = Bool()
+  private val activeLanes = Bits(config.bytes bits)
   legal       := False
   activeLanes := 0
   for (size <- 0 to offsetBits; offset <- 0 until config.bytes by (1 << size)) {

@@ -1,8 +1,8 @@
 package j2.core.microcode
 
 import spinal.core._
-
 import scala.io.Source
+import scala.language.postfixOps
 
 object J2MicrocodeData {
   private[j2] def resourceLines(name: String): Vector[String] = {
@@ -24,14 +24,14 @@ object J2MicrocodeData {
 }
 
 final class J2MicrocodeRomIo extends Bundle {
-  val clk     = in Bool ()
-  val address = in UInt (8 bits)
-  val enable  = in Bool ()
-  val line    = out UInt (72 bits)
+  val clk: Bool     = in Bool ()
+  val address: UInt = in UInt (8 bits)
+  val enable: Bool  = in Bool ()
+  val line: UInt    = out UInt (72 bits)
 }
 
 final class J2MicrocodeRom extends Component {
-  val io = new J2MicrocodeRomIo
+  val io: J2MicrocodeRomIo = new J2MicrocodeRomIo
 
   private val memory = Mem(UInt(72 bits), 256)
   memory.setTechnology(ramBlock)
@@ -41,7 +41,7 @@ final class J2MicrocodeRom extends Component {
   private val readArea = new ClockingArea(
     ClockDomain(clock = io.clk, config = ClockDomainConfig(clockEdge = RISING))
   ) {
-    val line = memory.readSync(io.address, io.enable)
+    val line: UInt = memory.readSync(io.address, io.enable)
     line.addTag(crossClockDomain)
   }
   io.line := readArea.line

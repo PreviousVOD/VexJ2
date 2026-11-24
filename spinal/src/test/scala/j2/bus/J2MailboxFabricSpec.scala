@@ -9,28 +9,31 @@ import spinal.core.sim._
 import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
 import scala.collection.mutable
+import scala.collection.mutable.ArrayBuffer
+import scala.language.postfixOps
 
 /** Real mailbox/BIU/APB/INTC composition driven by four pairs of synthetic I/D managers. */
 class J2MailboxFabricSpec extends munit.FunSuite {
   class Probe extends Component {
-    val io = new Bundle {
-      val managers  = Vec(slave(Ahb5Master(J2Ahb.config)), 8)
-      val intc      = Vec(slave(Apb4(Apb4Config(9, 32))), 4)
-      val candidate = Vec(master(Flow(new IntcCandidate)), 4)
-      val irq       = out Bits (4 bits)
-      val commit    = out Bool ()
-      val address   = out UInt (12 bits)
-      val write     = out Bool ()
-      val data      = out Bits (32 bits)
+    val io: Io = new Io
+    class Io extends Bundle {
+      val managers: Vec[Ahb5Master]           = Vec(slave(Ahb5Master(J2Ahb.config)), 8)
+      val intc: Vec[Apb4]                     = Vec(slave(Apb4(Apb4Config(9, 32))), 4)
+      val candidate: Vec[Flow[IntcCandidate]] = Vec(master(Flow(new IntcCandidate)), 4)
+      val irq: Bits                           = out Bits (4 bits)
+      val commit: Bool                        = out Bool ()
+      val address: UInt                       = out UInt (12 bits)
+      val write: Bool                         = out Bool ()
+      val data: Bits                          = out Bits (32 bits)
     }
-    val matrix = new Ahb5RoutingMatrix(
+    val matrix: Ahb5RoutingMatrix = new Ahb5RoutingMatrix(
       J2Ahb.config,
       8,
       Seq(SizeMapping(0, 0x1000), SizeMapping(0x2000, 0x1000)),
       (0 until 8).map(i => if (i % 2 == 0) Set(0) else Set(0, 1))
     )
     matrix.io.managers <> io.managers
-    val bius = (0 until 2).map { i =>
+    val bius: IndexedSeq[J2Biu] = (0 until 2).map { i =>
       val biu = new J2Biu(J2Ahb.config, 8)
       biu.io.managers <> matrix.io.destinations(i)
       biu
@@ -38,11 +41,11 @@ class J2MailboxFabricSpec extends munit.FunSuite {
     bius(0).io.subordinate.HREADYOUT := True
     bius(0).io.subordinate.HRESP     := False
     bius(0).io.subordinate.HRDATA    := B(0x12345678L, 32 bits)
-    val bridge = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
+    val bridge: Ahb5ToApb4Bridge = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
     bridge.io.ahb <> bius(1).io.subordinate
-    val apb = new Apb4Matrix(bridge.apbConfig, Seq(SizeMapping(0x2000, 0x1000)))
+    val apb: Apb4Matrix = new Apb4Matrix(bridge.apbConfig, Seq(SizeMapping(0x2000, 0x1000)))
     apb.io.input <> bridge.io.apb
-    val ipc = new J2Mailbox(4, 4)
+    val ipc: J2Mailbox = new J2Mailbox(4, 4)
     J2Apb.connect(apb.io.outputs(0), ipc.io.bus)
     io.irq     := ipc.io.interrupt
     io.commit  := ipc.io.bus.fire
@@ -69,7 +72,7 @@ class J2MailboxFabricSpec extends munit.FunSuite {
   case class Reply(ready: Boolean, error: Boolean, data: Long)
   case class Commit(address: Int, write: Boolean, data: Long)
   class Rig(val dut: Probe) {
-    val commits = mutable.ArrayBuffer.empty[Commit]
+    val commits: ArrayBuffer[Commit] = mutable.ArrayBuffer.empty[Commit]
     dut.clockDomain.clockSim #= false
     for ((bus, i) <- dut.io.managers.zipWithIndex) {
       bus.address.HADDR     #= 0

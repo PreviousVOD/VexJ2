@@ -4,10 +4,13 @@ import j2.bus.J2Wishbone
 import spinal.core._
 import spinal.lib._
 import scala.io.Source
+import spinal.lib.bus.wishbone.Wishbone
+import scala.language.postfixOps
 
 final class J2WishboneRom(initFile: String) extends Component {
-  val io = new Bundle {
-    val bus = slave(J2Wishbone())
+  val io: Io = new Io
+  class Io extends Bundle {
+    val bus: Wishbone = slave(J2Wishbone())
   }
   private val pending = RegInit(False)
   private val memory  = Mem(UInt(32 bits), 8192)
@@ -26,8 +29,9 @@ final class J2WishboneRom(initFile: String) extends Component {
 }
 
 final class J2WishboneSram extends Component {
-  val io = new Bundle {
-    val bus = slave(J2Wishbone())
+  val io: Io = new Io
+  class Io extends Bundle {
+    val bus: Wishbone = slave(J2Wishbone())
   }
   private val banks = Seq.fill(4)(Mem(Bits(8 bits), 8192))
   banks.foreach(_.setTechnology(ramBlock))

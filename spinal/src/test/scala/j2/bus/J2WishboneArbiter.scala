@@ -2,6 +2,8 @@ package j2.bus
 
 import spinal.core._
 import spinal.lib._
+import spinal.lib.bus.wishbone.Wishbone
+import scala.language.postfixOps
 
 /** Fair classic-Wishbone arbitration with ownership held for the whole cycle. STB can drop between
   * atomic transfers without releasing CYC/LOCK ownership.
@@ -15,9 +17,10 @@ final class J2WishboneArbiter(inputCount: Int, instructionPairs: Map[Int, Int] =
   })
   require(instructionPairs.values.toSet.size == instructionPairs.size)
   require(instructionPairs.keySet.intersect(instructionPairs.values.toSet).isEmpty)
-  val io = new Bundle {
-    val inputs = Vec(slave(J2Wishbone()), inputCount)
-    val output = master(J2Wishbone())
+  val io: Io = new Io
+  class Io extends Bundle {
+    val inputs: Vec[Wishbone] = Vec(slave(J2Wishbone()), inputCount)
+    val output: Wishbone      = master(J2Wishbone())
   }
   if (inputCount == 1) {
     io.inputs(0) <> io.output

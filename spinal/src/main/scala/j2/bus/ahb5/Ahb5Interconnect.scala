@@ -28,9 +28,10 @@ class Ahb5Interconnect(
     if (connections.isEmpty) Seq.fill(managerCount)(mappings.indices.toSet) else connections
   require(access.size == managerCount)
   require(access.forall(_.forall(i => i >= 0 && i < mappings.size)))
-  val io = new Bundle {
-    val managers     = Vec(slave(Ahb5Master(config)), managerCount)
-    val subordinates = Vec(master(Ahb5(config)), mappings.size)
+  val io: Io = new Io
+  class Io extends Bundle {
+    val managers: Vec[Ahb5Master] = Vec(slave(Ahb5Master(config)), managerCount)
+    val subordinates: Vec[Ahb5]   = Vec(master(Ahb5(config)), mappings.size)
   }
   private val decoders = (0 until managerCount).map { index =>
     val ingress = new Ahb5Ingress(config)

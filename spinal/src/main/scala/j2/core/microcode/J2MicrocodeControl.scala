@@ -3,14 +3,16 @@ package j2.core.microcode
 import j2.core._
 import spinal.core._
 import spinal.lib._
+import scala.language.postfixOps
 
 final class J2MicrocodeTable extends Component {
-  val io = new Bundle {
-    val line        = in UInt (72 bits)
-    val opcode      = in UInt (16 bits)
-    val tBcc        = in Bool ()
-    val nextIdStall = in Bool ()
-    val control     = out(new J2MicrocodeControl)
+  val io: Io = new Io
+  class Io extends Bundle {
+    val line: UInt                  = in UInt (72 bits)
+    val opcode: UInt                = in UInt (16 bits)
+    val tBcc: Bool                  = in Bool ()
+    val nextIdStall: Bool           = in Bool ()
+    val control: J2MicrocodeControl = out(new J2MicrocodeControl)
   }
 
   private def select[T <: Data](selector: UInt, default: T, choices: (Int, T)*): T = {

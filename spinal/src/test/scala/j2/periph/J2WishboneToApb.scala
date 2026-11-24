@@ -4,12 +4,15 @@ import j2.bus.J2Wishbone
 import spinal.core._
 import spinal.lib._
 import j2.bus.apb._
+import spinal.lib.bus.wishbone.Wishbone
+import scala.language.postfixOps
 
 // Legacy SPI stimulus adapter; production uses the native AHB5-to-APB bridge.
 final class J2WishboneToApb(config: Apb4Config) extends Component {
-  val io = new Bundle {
-    val input  = slave(J2Wishbone())
-    val output = master(Apb4(config))
+  val io: Io = new Io
+  class Io extends Bundle {
+    val input: Wishbone = slave(J2Wishbone())
+    val output: Apb4    = master(Apb4(config))
   }
   private val enable = RegInit(False)
   io.output.PADDR   := io.input.ADR(config.addressWidth - 1 downto 0)

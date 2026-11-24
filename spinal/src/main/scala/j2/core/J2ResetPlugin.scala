@@ -3,24 +3,28 @@ package j2.core
 import spinal.core._
 import spinal.lib._
 import spinal.lib.misc.plugin.FiberPlugin
+import spinal.core.fiber.Handle
 
 /** System-domain reset sequencer, shared by every CPU configuration. */
 final class J2ResetPlugin extends FiberPlugin with J2ResetService {
-  val allocation = during build new Area {
-    val port = new J2ResetPort
+  val allocation: Handle[Allocation] = during build new Allocation
+  class Allocation extends Area {
+    val port: J2ResetPort = new J2ResetPort
   }
   override def reset: J2ResetPort = allocation.get.port
 
-  val logic = during build new Area {
-    val external = host[J2ExternalService]
+  val logic: Handle[Logic] = during build new Logic
+  class Logic extends Area {
+    val external: J2ExternalService = host[J2ExternalService]
     // These registers must survive local CPU reset. All pipeline plugins use coreClock.
-    val controller = new ClockingArea(external.systemClock) {
+    val controller: Controller = new Controller
+    class Controller extends ClockingArea(external.systemClock) {
       // All cores start held; the SoC's request level decides which ones are released.
-      val held     = RegInit(True)
-      val draining = RegInit(False)
-      val request =
+      val held: Bool     = RegInit(True)
+      val draining: Bool = RegInit(False)
+      val request: Bool =
         external.external.resetRequest || host[j2.core.udi.J2DebugService].debug.resetHold
-      val port = allocation.get.port
+      val port: J2ResetPort = allocation.get.port
       port.request := request || draining
       port.vector  := external.external.resetVector
       external.coreReset := ResetCtrl.asyncAssertSyncDeassert(

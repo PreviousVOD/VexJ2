@@ -7,6 +7,8 @@ import spinal.core.sim._
 import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
 import scala.collection.mutable
+import scala.collection.mutable.ArrayBuffer
+import scala.language.postfixOps
 
 /** Bus-level qualification for four CPUs with independent I/D ports, not a four-CPU model. */
 class J2BiuQuadSpec extends munit.FunSuite {
@@ -16,15 +18,16 @@ class J2BiuQuadSpec extends munit.FunSuite {
   private val memoryBases = Seq(0x0000, 0x1000, 0x3000, 0x4000)
 
   class Probe(val managerCount: Int) extends Component {
-    val io = new Bundle {
-      val managers    = Vec(slave(Ahb5Master(J2Ahb.config)), managerCount)
-      val memories    = Vec(master(Ahb5(J2Ahb.config)), memoryBases.size)
-      val peripherals = Vec(master(Apb4(Apb4Config(32, 32))), 2)
-      val apbAccepted = out Bool ()
-      val apbMaster   = out UInt (4 bits)
-      val apbAddress  = out UInt (32 bits)
+    val io: Io = new Io
+    class Io extends Bundle {
+      val managers: Vec[Ahb5Master] = Vec(slave(Ahb5Master(J2Ahb.config)), managerCount)
+      val memories: Vec[Ahb5]       = Vec(master(Ahb5(J2Ahb.config)), memoryBases.size)
+      val peripherals: Vec[Apb4]    = Vec(master(Apb4(Apb4Config(32, 32))), 2)
+      val apbAccepted: Bool         = out Bool ()
+      val apbMaster: UInt           = out UInt (4 bits)
+      val apbAddress: UInt          = out UInt (32 bits)
     }
-    val matrix = new Ahb5RoutingMatrix(
+    val matrix: Ahb5RoutingMatrix = new Ahb5RoutingMatrix(
       J2Ahb.config,
       managerCount,
       (memoryBases :+ 0x2000).map(base => SizeMapping(base, 0x1000)),
@@ -34,7 +37,7 @@ class J2BiuQuadSpec extends munit.FunSuite {
       }
     )
     matrix.io.managers <> io.managers
-    val bius = (0 until 5).map { index =>
+    val bius: IndexedSeq[J2Biu] = (0 until 5).map { index =>
       val biu = new J2Biu(J2Ahb.config, managerCount)
       biu.setName(s"biu_$index")
       biu.io.managers <> matrix.io.destinations(index)
@@ -42,9 +45,9 @@ class J2BiuQuadSpec extends munit.FunSuite {
     }
     for (i <- memoryBases.indices)
       io.memories(i) <> bius(i).io.subordinate
-    val bridge = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
+    val bridge: Ahb5ToApb4Bridge = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
     bridge.io.ahb <> bius(4).io.subordinate
-    val apb = new Apb4Matrix(
+    val apb: Apb4Matrix = new Apb4Matrix(
       bridge.apbConfig,
       Seq(SizeMapping(0x2000, 0x400), SizeMapping(0x2800, 0x400))
     )
@@ -69,18 +72,18 @@ class J2BiuQuadSpec extends munit.FunSuite {
 
   /** Independent stateful slaves: effects occur at data completion, never at address acceptance. */
   class Rig(val dut: Probe) {
-    private val managers        = 0 until dut.managerCount
-    val words                   = mutable.Map.empty[Int, BigInt]
-    val accepted                = mutable.ArrayBuffer.empty[Beat]
-    val apbAccepted             = mutable.ArrayBuffer.empty[(Int, Int)]
-    val effects                 = mutable.ArrayBuffer.empty[(Int, BigInt, Int)]
-    val pending                 = Array.fill[Option[Pending]](memoryBases.size)(None)
-    private val apbPending      = Array.fill[Option[ApbBeat]](2)(None)
-    private val apbWaits        = Array.fill(2)(0)
-    private val held            = Array.fill[Option[BigInt]](memoryBases.size)(None)
-    var latency: Int => Int     = _ => 3
-    var failing: Int => Boolean = _ => false
-    var cycles                  = 0
+    private val managers                         = 0 until dut.managerCount
+    val words: mutable.Map[Int, BigInt]          = mutable.Map.empty[Int, BigInt]
+    val accepted: ArrayBuffer[Beat]              = mutable.ArrayBuffer.empty[Beat]
+    val apbAccepted: ArrayBuffer[(Int, Int)]     = mutable.ArrayBuffer.empty[(Int, Int)]
+    val effects: ArrayBuffer[(Int, BigInt, Int)] = mutable.ArrayBuffer.empty[(Int, BigInt, Int)]
+    val pending: Array[Option[Pending]] = Array.fill[Option[Pending]](memoryBases.size)(None)
+    private val apbPending              = Array.fill[Option[ApbBeat]](2)(None)
+    private val apbWaits                = Array.fill(2)(0)
+    private val held                    = Array.fill[Option[BigInt]](memoryBases.size)(None)
+    var latency: Int => Int             = _ => 3
+    var failing: Int => Boolean         = _ => false
+    var cycles: Int                     = 0
 
     def read(address: Int): BigInt =
       words.getOrElse(address & ~3, BigInt(0x5a000000L | (address & ~3)))
@@ -295,7 +298,7 @@ class J2BiuQuadSpec extends munit.FunSuite {
   private lazy val singleCoreCompiled      = SimConfig.withVerilator.compile(new Probe(2))
   private def run(body: Rig => Unit): Unit = compiled.doSim(dut => body(new Rig(dut)))
 
-  for (count <- Seq(2, 8)) {
+  for (count <- Seq(2, 8))
     test(
       s"$count managers: waited XIP/DDR instruction reads do not delay other memory data reads"
     ) {
@@ -332,7 +335,6 @@ class J2BiuQuadSpec extends munit.FunSuite {
         }
       }
     }
-  }
 
   test(
     "eight IDs preserve simultaneous request, write-data and response ownership under random waits"

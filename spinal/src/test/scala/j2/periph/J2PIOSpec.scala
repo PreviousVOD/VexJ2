@@ -2,10 +2,11 @@ package j2.periph
 
 import spinal.core.sim._
 import scala.language.reflectiveCalls
+import j2.bus.apb.Apb4
 
 class J2PIOSpec extends munit.FunSuite {
   class Rig(val dut: J2PIO, initial: Long = 0) {
-    val b = dut.io.bus
+    val b: Apb4 = dut.io.bus
     b.PSEL                   #= 0;
     b.PENABLE                #= false;
     b.PWRITE                 #= false;

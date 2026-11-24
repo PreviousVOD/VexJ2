@@ -5,23 +5,26 @@ import j2.vendor.xilinx.XilinxMemoryBackend
 import java.nio.file.Files
 import scala.jdk.CollectionConverters._
 import spinal.core._
+import scala.language.postfixOps
 
 class MemoryBackendSpec extends munit.FunSuite {
   private val words = Vector.tabulate(256)(i => (BigInt(i) << 64) | BigInt(i * 0x10203L))
 
   private class Probe(async: Boolean = false) extends Component {
-    val io = new Bundle {
-      val address       = in UInt (8 bits)
-      val enable, write = in Bool ()
-      val data          = in Bits (8 bits)
-      val rom           = out Bits (72 bits)
-      val ram           = out Bits (8 bits)
+    val io: Io = new Io
+    class Io extends Bundle {
+      val address: UInt = in UInt (8 bits)
+      val enable: Bool  = in Bool ()
+      val write: Bool   = in Bool ()
+      val data: Bits    = in Bits (8 bits)
+      val rom: Bits     = out Bits (72 bits)
+      val ram: Bits     = out Bits (8 bits)
     }
-    val rom = Mem(Bits(72 bits), 256)
+    val rom: Mem[Bits] = Mem(Bits(72 bits), 256)
     rom.setTechnology(ramBlock)
     rom.initBigInt(words)
     io.rom := (if (async) rom.readAsync(io.address) else rom.readSync(io.address, io.enable))
-    val ram = Mem(Bits(8 bits), 256)
+    val ram: Mem[Bits] = Mem(Bits(8 bits), 256)
     ram.setTechnology(ramBlock)
     ram.initBigInt(Seq.fill(256)(BigInt(0)))
     ram.write(io.address, io.data, io.write)

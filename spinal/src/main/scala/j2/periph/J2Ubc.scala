@@ -3,13 +3,14 @@ package j2.periph
 import j2.bus.apb._
 import spinal.core._
 import spinal.lib._
+import scala.language.postfixOps
 
 /** SH-2A channelized offsets. Unknown ASE subflags and monitor controls stay reserved. */
 object J2UbcRegisters {
-  val brcr                      = 0xc0
-  val aseEnable                 = 0xcc
-  val aseStatus                 = 0xf0
-  val userBbrShift              = 16
+  val brcr: Int                 = 0xc0
+  val aseEnable: Int            = 0xcc
+  val aseStatus: Int            = 0xf0
+  val userBbrShift: Int         = 16
   def bar(channel: Int): Int    = channel * 0x10
   def bamr(channel: Int): Int   = bar(channel) + 4
   def bdr(channel: Int): Int    = bar(channel) + 8
@@ -71,16 +72,16 @@ $body
 
 /** A successful CPU operand transfer; data is the addressed value replicated to BE32 lanes. */
 case class J2UbcDataAccess() extends Bundle {
-  val address = UInt(32 bits)
-  val data    = Bits(32 bits)
-  val size    = UInt(2 bits) // 0 byte, 1 halfword, 2 word
-  val write   = Bool()
+  val address: UInt = UInt(32 bits)
+  val data: Bits    = Bits(32 bits)
+  val size: UInt    = UInt(2 bits) // 0 byte, 1 halfword, 2 word
+  val write: Bool   = Bool()
 }
 
 /** Raw comparator notifications, not a precise pipeline stop/retirement handshake. */
 case class J2UbcMatches(channels: Int) extends Bundle {
-  val before = Bits(channels bits)
-  val after  = Bits(channels bits)
+  val before: Bits = Bits(channels bits)
+  val after: Bits  = Bits(channels bits)
 }
 
 /** Reusable independent application or ASE bank. Application BBR occupies the upper halfword. PCB
@@ -88,15 +89,16 @@ case class J2UbcMatches(channels: Int) extends Bundle {
   */
 final class J2Ubc(ase: Boolean) extends Component {
   import J2UbcRegisters._
-  val channels = count(ase)
-  val io = new Bundle {
-    val bus         = slave(Apb4(Apb4Config(8, 32)))
-    val instruction = slave(Flow(UInt(32 bits)))
-    val data        = slave(Flow(J2UbcDataAccess()))
-    val observe     = in Bool ()
-    val matches     = out(J2UbcMatches(channels))
+  val channels: Int = count(ase)
+  val io: Io        = new Io
+  class Io extends Bundle {
+    val bus: Apb4                   = slave(Apb4(Apb4Config(8, 32)))
+    val instruction: Flow[UInt]     = slave(Flow(UInt(32 bits)))
+    val data: Flow[J2UbcDataAccess] = slave(Flow(J2UbcDataAccess()))
+    val observe: Bool               = in Bool ()
+    val matches: J2UbcMatches       = out(J2UbcMatches(channels))
     // Look ahead at the offered PC independently of the decision to admit it.
-    val beforePc    = out Bits (channels bits)
+    val beforePc: Bits = out Bits (channels bits)
   }
   private val aligned = io.bus.PADDR(1 downto 0) === 0
   io.bus.PREADY  := True
@@ -155,11 +157,11 @@ final class J2Ubc(ase: Boolean) extends Component {
         addressMatch && sizeMatch && valueMatch
       armed := (if (ase) enabled(channel) else !control(13))
     } else {
-      pcMatch := io.observe && instructionAddressMatch
-      dataMatch        := False
-      armed            := enabled(channel)
+      pcMatch   := io.observe && instructionAddressMatch
+      dataMatch := False
+      armed     := enabled(channel)
     }
-    val after = if (channel < 3) pcb(channel) else False
+    val after            = if (channel < 3) pcb(channel) else False
     val instructionMatch = io.instruction.valid && pcMatch
     io.beforePc(channel)       := armed && pcMatch && !after
     io.matches.before(channel) := io.instruction.valid && io.beforePc(channel)

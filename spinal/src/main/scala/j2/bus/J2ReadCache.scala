@@ -2,6 +2,7 @@ package j2.bus
 
 import spinal.core._
 import spinal.lib._
+import scala.language.postfixOps
 
 case class J2ReadCacheConfig(
     cacheBytes: Int = 4096,
@@ -39,15 +40,22 @@ final class J2ReadCacheEngine(val config: J2ReadCacheConfig = J2ReadCacheConfig(
   private val wordBits     = log2Up(wordsPerLine)
   private val setBits      = log2Up(sets)
   private val tagBits      = 32 - offsetBits - setBits
-  val io = new Bundle {
-    val bus              = slave(J2MemoryPort())
-    val refill           = master(J2ReadBurst(wordBits))
-    val invalidate, hold = in Bool ()
-    val busy             = out Bool ()
+  val io: Io               = new Io
+  class Io extends Bundle {
+    val bus: J2MemoryPort   = slave(J2MemoryPort())
+    val refill: J2ReadBurst = master(J2ReadBurst(wordBits))
+    val invalidate: Bool    = in Bool ()
+    val hold: Bool          = in Bool ()
+    val busy: Bool          = out Bool ()
   }
 
   private object State extends SpinalEnum {
-    val IDLE, LOOKUP, COMMAND, REFILL, RESPONSE, ERROR = newElement()
+    val IDLE: E     = newElement()
+    val LOOKUP: E   = newElement()
+    val COMMAND: E  = newElement()
+    val REFILL: E   = newElement()
+    val RESPONSE: E = newElement()
+    val ERROR: E    = newElement()
   }
   private val state       = RegInit(State.IDLE)
   private val address     = Reg(UInt(32 bits)) init 0

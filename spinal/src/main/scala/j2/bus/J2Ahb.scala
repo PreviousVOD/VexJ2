@@ -3,10 +3,11 @@ package j2.bus
 import j2.bus.ahb5._
 import spinal.core._
 import spinal.lib._
+import scala.language.postfixOps
 
 /** SH-2 system profile: byte-addressed, BE32 lanes, one ID per CPU port. */
 object J2Ahb {
-  val config                = Ahb5Config(addressWidth = 32, dataWidth = 32, masterWidth = 4)
+  val config: Ahb5Config    = Ahb5Config(addressWidth = 32, dataWidth = 32, masterWidth = 4)
   def manager(): Ahb5Master = Ahb5Master(config)
   def subordinate(): Ahb5   = Ahb5(config)
   def select(address: UInt, size: UInt): Bits = size.mux(

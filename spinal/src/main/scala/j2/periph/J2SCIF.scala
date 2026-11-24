@@ -4,38 +4,44 @@ import j2.bus.J2Apb
 import spinal.core._
 import spinal.lib._
 import spinal.lib.com.uart.Uart
+import j2.bus.apb.Apb4
+import scala.language.postfixOps
 
 /** Asynchronous SH7265 SCIF register interface. Zero depth uses one holding register per direction;
   * positive depth specifies FIFO capacity, excluding the transmit shift register.
   */
 final class J2SCIF(val fifoDepth: Int = 0) extends Component {
   require(fifoDepth >= 0 && fifoDepth <= 255, "SCIF FIFO depth must be 0–255")
-  val capacity = fifoDepth.max(1)
-  val io = new Bundle {
-    val bus  = slave(J2Apb())
-    val uart = master(Uart())
+  val capacity: Int = fifoDepth.max(1)
+  val io: Io        = new Io
+  class Io extends Bundle {
+    val bus: Apb4  = slave(J2Apb())
+    val uart: Uart = master(Uart())
     // Board wiring chooses vector order: ERI, RXI, TXI, BRI (there is no SCIF TEI).
-    val interrupt = out Bits (4 bits)
+    val interrupt: Bits = out Bits (4 bits)
   }
 
   /** No fall-through: an empty read never consumes a concurrent arrival. A full queue can accept a
     * replacement on the same edge as a pop. Reset wins over either.
     */
   private class Fifo(width: Int) extends Area {
-    val push, pop, flush = Bool()
-    val input            = Bits(width bits)
-    val count            = Reg(UInt(log2Up(capacity + 1) bits)) init (0)
-    val valid            = count =/= 0 && !flush
-    val popFire          = pop && valid
-    val pushFire         = push && !flush && (count =/= capacity || popFire)
-    val head             = Bits(width bits)
+    val push: Bool     = Bool()
+    val pop: Bool      = Bool()
+    val flush: Bool    = Bool()
+    val input: Bits    = Bits(width bits)
+    val count: UInt    = Reg(UInt(log2Up(capacity + 1) bits)) init (0)
+    val valid: Bool    = count =/= 0 && !flush
+    val popFire: Bool  = pop && valid
+    val pushFire: Bool = push && !flush && (count =/= capacity || popFire)
+    val head: Bits     = Bits(width bits)
     if (capacity == 1) {
       val holding = Reg(Bits(width bits))
       when(pushFire)(holding := input)
       head := Mux(valid, holding, B(0, width bits))
     } else {
-      val memory                    = Mem(Bits(width bits), capacity)
-      val readPointer, writePointer = Reg(UInt(log2Up(capacity) bits)) init (0)
+      val memory       = Mem(Bits(width bits), capacity)
+      val readPointer  = Reg(UInt(log2Up(capacity) bits)) init (0)
+      val writePointer = Reg(UInt(log2Up(capacity) bits)) init (0)
       head := Mux(valid, memory.readAsync(readPointer), B(0, width bits))
       when(pushFire) {
         memory.write(writePointer, input)
@@ -49,18 +55,26 @@ final class J2SCIF(val fifoDepth: Int = 0) extends Component {
     }
     when(flush)(count := 0)
   }
-  private val txFifo                       = new Fifo(8)
-  private val rxFifo                       = new Fifo(10) // PER, FER, data, in FIFO order.
-  private val smr                          = Reg(Bits(8 bits)) init (0)
-  private val brr                          = Reg(UInt(8 bits)) init (255)
-  private val scr, fcr                     = Reg(Bits(8 bits)) init (0)
-  private val portOutput, portData         = RegInit(False)
-  private val tdfe, tend                   = RegInit(True)
-  private val rdf, dr, er, brk, orer       = RegInit(False)
-  private val previousFraming, breakActive = RegInit(False)
-  private val rxComplete                   = False
-  private val rxPin                        = BufferCC(io.uart.rxd, init = True)
-  private val validAddress                 = io.bus.PADDR(1 downto 0) === 0 && io.bus.PADDR <= 0x28
+  private val txFifo          = new Fifo(8)
+  private val rxFifo          = new Fifo(10) // PER, FER, data, in FIFO order.
+  private val smr             = Reg(Bits(8 bits)) init (0)
+  private val brr             = Reg(UInt(8 bits)) init (255)
+  private val scr             = Reg(Bits(8 bits)) init (0)
+  private val fcr             = Reg(Bits(8 bits)) init (0)
+  private val portOutput      = RegInit(False)
+  private val portData        = RegInit(False)
+  private val tdfe            = RegInit(True)
+  private val tend            = RegInit(True)
+  private val rdf             = RegInit(False)
+  private val dr              = RegInit(False)
+  private val er              = RegInit(False)
+  private val brk             = RegInit(False)
+  private val orer            = RegInit(False)
+  private val previousFraming = RegInit(False)
+  private val breakActive     = RegInit(False)
+  private val rxComplete      = False
+  private val rxPin           = BufferCC(io.uart.rxd, init = True)
+  private val validAddress    = io.bus.PADDR(1 downto 0) === 0 && io.bus.PADDR <= 0x28
   io.bus.PREADY  := True
   io.bus.PSLVERR := io.bus.access && !validAddress
   io.bus.PRDATA  := 0
@@ -110,14 +124,25 @@ final class J2SCIF(val fifoDepth: Int = 0) extends Component {
     B"10" -> (divisor |<< 9),
     B"11" -> (divisor |<< 11)
   )
-  private object State extends SpinalEnum { val IDLE, START, DATA, PARITY, STOP = newElement() }
-  private val txState                                                  = RegInit(State.IDLE)
-  private val txTimer, txPeriod                                        = Reg(UInt(20 bits)) init (0)
-  private val txData                                                   = Reg(Bits(8 bits)) init (0)
-  private val txIndex                                                  = Reg(UInt(3 bits)) init (0)
-  private val txSeven, txParityEnable, txParity, txTwoStops, txReverse = RegInit(False)
-  private val txLastStop                                               = RegInit(False)
-  private val txPin                                                    = RegInit(True)
+  private object State extends SpinalEnum {
+    val IDLE: E   = newElement()
+    val START: E  = newElement()
+    val DATA: E   = newElement()
+    val PARITY: E = newElement()
+    val STOP: E   = newElement()
+  }
+  private val txState        = RegInit(State.IDLE)
+  private val txTimer        = Reg(UInt(20 bits)) init (0)
+  private val txPeriod       = Reg(UInt(20 bits)) init (0)
+  private val txData         = Reg(Bits(8 bits)) init (0)
+  private val txIndex        = Reg(UInt(3 bits)) init (0)
+  private val txSeven        = RegInit(False)
+  private val txParityEnable = RegInit(False)
+  private val txParity       = RegInit(False)
+  private val txTwoStops     = RegInit(False)
+  private val txReverse      = RegInit(False)
+  private val txLastStop     = RegInit(False)
+  private val txPin          = RegInit(True)
   io.uart.txd := Mux(scr(5), txPin, Mux(portOutput, portData, True))
   private def transmit(): Unit = {
     txState        := State.START
@@ -179,11 +204,17 @@ final class J2SCIF(val fifoDepth: Int = 0) extends Component {
   }
   when(!scr(5)) { txState := State.IDLE; txPin := True; tend := True }
 
-  private val rxState           = RegInit(State.IDLE)
-  private val rxTimer, rxPeriod = Reg(UInt(20 bits)) init (0)
-  private val rxData            = Reg(Bits(8 bits)) init (0)
-  private val rxIndex           = Reg(UInt(3 bits)) init (0)
-  private val rxSeven, rxParityEnable, rxOdd, rxReverse, rxParityBad, rxTwoStops = RegInit(False)
+  private val rxState        = RegInit(State.IDLE)
+  private val rxTimer        = Reg(UInt(20 bits)) init (0)
+  private val rxPeriod       = Reg(UInt(20 bits)) init (0)
+  private val rxData         = Reg(Bits(8 bits)) init (0)
+  private val rxIndex        = Reg(UInt(3 bits)) init (0)
+  private val rxSeven        = RegInit(False)
+  private val rxParityEnable = RegInit(False)
+  private val rxOdd          = RegInit(False)
+  private val rxReverse      = RegInit(False)
+  private val rxParityBad    = RegInit(False)
+  private val rxTwoStops     = RegInit(False)
   when(rxState =/= State.IDLE) {
     when(rxTimer =/= 0)(rxTimer := rxTimer - 1)
       .otherwise(rxTimer := rxPeriod - 1)
@@ -242,7 +273,8 @@ final class J2SCIF(val fifoDepth: Int = 0) extends Component {
   }
   rxFifo.push  := rxComplete && !receiveBreak
   rxFifo.input := rxParityBad ## !rxPin ## rxData
-  private val parityCount, framingCount = Reg(UInt(log2Up(capacity + 1) bits)) init (0)
+  private val parityCount  = Reg(UInt(log2Up(capacity + 1) bits)) init (0)
+  private val framingCount = Reg(UInt(log2Up(capacity + 1) bits)) init (0)
   private def countErrors(counter: UInt, bit: Int): Unit = {
     val add    = rxFifo.pushFire && rxFifo.input(bit)
     val remove = rxFifo.popFire && rxFifo.head(bit)

@@ -3,6 +3,7 @@ package j2.board
 import spinal.core._
 import spinal.core.sim._
 import scala.collection.mutable.ArrayBuffer
+import scala.collection.mutable
 
 /** Pin-level Micron model for volatile protocol setup and 4-4-4 cached reads. Deliberately
   * nonuniform array data exposes lane, byte, address and dummy-clock errors.
@@ -16,26 +17,26 @@ final class Sf3Model(
     initiallyQuad: Boolean,
     erased: Boolean = false
 ) {
-  var quad          = initiallyQuad
-  var evcr          = if (quad) 0x5f else 0xdf
-  var vcr           = 0xfb
-  var wel           = false
-  var previousClock = false
-  var previousCs    = true
-  var width         = 1
-  var clocks        = 0
-  var opcode        = 0
-  var value         = 0
-  var address       = 0L
-  val data          = ArrayBuffer.empty[Int]
-  val quadReads     = ArrayBuffer.empty[Long]
-  var quadIds       = 0
-  val contents      = scala.collection.mutable.Map.empty[Long, Int]
-  val erases        = ArrayBuffer.empty[Long]
-  val programs      = ArrayBuffer.empty[(Long, Int)]
-  var busy          = 0
-  var flags         = 0x80
-  var failProgram   = false
+  var quad: Boolean                      = initiallyQuad
+  var evcr: Int                          = if (quad) 0x5f else 0xdf
+  var vcr: Int                           = 0xfb
+  var wel: Boolean                       = false
+  var previousClock: Boolean             = false
+  var previousCs: Boolean                = true
+  var width: Int                         = 1
+  var clocks: Int                        = 0
+  var opcode: Int                        = 0
+  var value: Int                         = 0
+  var address: Long                      = 0L
+  val data: ArrayBuffer[Int]             = ArrayBuffer.empty[Int]
+  val quadReads: ArrayBuffer[Long]       = ArrayBuffer.empty[Long]
+  var quadIds: Int                       = 0
+  val contents: mutable.Map[Long, Int]   = scala.collection.mutable.Map.empty[Long, Int]
+  val erases: ArrayBuffer[Long]          = ArrayBuffer.empty[Long]
+  val programs: ArrayBuffer[(Long, Int)] = ArrayBuffer.empty[(Long, Int)]
+  var busy: Int                          = 0
+  var flags: Int                         = 0x80
+  var failProgram: Boolean               = false
   def preload(image: Array[Byte]): Unit =
     image.indices.foreach(i => contents(i.toLong) = image(i) & 255)
   def byte(a: Long): Int =

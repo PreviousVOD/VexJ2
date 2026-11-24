@@ -1,20 +1,22 @@
 package j2.core
 
 import spinal.core._
+import scala.language.postfixOps
 
 final class J2Multiply extends Component {
-  val io = new Bundle {
-    val slot      = in Bool ()
-    val command   = in(J2MultiplyCommand())
-    val in1       = in UInt (32 bits)
-    val in2       = in UInt (32 bits)
-    val s         = in Bool ()
-    val writeM1   = in Bool ()
-    val writeMach = in Bool ()
-    val writeMacl = in Bool ()
-    val busy      = out Bool ()
-    val mach      = out UInt (32 bits)
-    val macl      = out UInt (32 bits)
+  val io: Io = new Io
+  class Io extends Bundle {
+    val slot: Bool                   = in Bool ()
+    val command: J2MultiplyCommand.C = in(J2MultiplyCommand())
+    val in1: UInt                    = in UInt (32 bits)
+    val in2: UInt                    = in UInt (32 bits)
+    val s: Bool                      = in Bool ()
+    val writeM1: Bool                = in Bool ()
+    val writeMach: Bool              = in Bool ()
+    val writeMacl: Bool              = in Bool ()
+    val busy: Bool                   = out Bool ()
+    val mach: UInt                   = out UInt (32 bits)
+    val macl: UInt                   = out UInt (32 bits)
   }
 
   private val busyReg      = RegInit(False)
@@ -32,7 +34,9 @@ final class J2Multiply extends Component {
   // Long operations: partial products -> cross terms -> product -> commit (4 clocks).
   private val product        = RegInit(U(0, 64 bits))
   private val p00            = RegInit(U(0, 32 bits))
-  private val p01, p10, p11  = RegInit(S(0, 34 bits))
+  private val p01            = RegInit(S(0, 34 bits))
+  private val p10            = RegInit(S(0, 34 bits))
+  private val p11            = RegInit(S(0, 34 bits))
   private val cross          = RegInit(S(0, 35 bits))
   private val base           = RegInit(U(0, 64 bits))
   private val longCommandReg = RegInit(False)

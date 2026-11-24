@@ -9,30 +9,36 @@ import j2.soc.J2SocConfig
 import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
+import scala.language.postfixOps
 
 class WukongQuadSpec extends munit.FunSuite {
-  override val munitTimeout = 10.minutes
+  override val munitTimeout: FiniteDuration = 10.minutes
   class Probe(config: J2SocConfig) extends Component {
-    val io = new Bundle {
-      val clock, memoryClock, reset = in Bool ()
-      val native                    = master(J2MigPort())
-      val result                    = out Bits (8 bits)
-      val uartTx                    = out Bool ()
-      val enables                   = out Bits (8 bits)
-      val requests                  = out Bits (8 bits)
-      val ids                       = out Vec (UInt(4 bits), 8)
+    val io: Io = new Io
+    class Io extends Bundle {
+      val clock: Bool       = in Bool ()
+      val memoryClock: Bool = in Bool ()
+      val reset: Bool       = in Bool ()
+      val native: J2MigPort = master(J2MigPort())
+      val result: Bits      = out Bits (8 bits)
+      val uartTx: Bool      = out Bool ()
+      val enables: Bits     = out Bits (8 bits)
+      val requests: Bits    = out Bits (8 bits)
+      val ids: Vec[UInt]    = out Vec (UInt(4 bits), 8)
     }
-    val busDomain = ClockDomain(io.clock, io.reset, frequency = FixedFrequency(config.clockHz Hz))
-    val memoryDomain =
+    val busDomain: ClockDomain =
+      ClockDomain(io.clock, io.reset, frequency = FixedFrequency(config.clockHz Hz))
+    val memoryDomain: ClockDomain =
       ClockDomain(io.memoryClock, io.reset, frequency = FixedFrequency(83333333 Hz))
-    val soc = busDomain(new J2WukongQuadSoc(config))
+    val soc: J2WukongQuadSoc = busDomain(new J2WukongQuadSoc(config))
     soc.io.uartRx       := True
     soc.io.gpio.read    := 0
     soc.io.spiData.read := 15
     io.result           := soc.io.gpio.write(7 downto 0)
     io.uartTx           := soc.io.uartTx
     io.enables          := soc.io.gpio.writeEnable(7 downto 0)
-    val bridge = new J2AhbDdrBridge(busDomain, memoryDomain, config.memoryBase, config.memoryBytes)
+    val bridge: J2AhbDdrBridge =
+      new J2AhbDdrBridge(busDomain, memoryDomain, config.memoryBase, config.memoryBytes)
     bridge.io.bus <> soc.io.memory
     bridge.io.native <> io.native
     bridge.io.calibrated := !io.reset

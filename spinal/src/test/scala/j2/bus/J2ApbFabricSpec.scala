@@ -12,39 +12,40 @@ import scala.collection.mutable.ArrayBuffer
 class J2ApbFabricSpec extends munit.FunSuite {
   private val config = Ahb5Config(writeStrobes = true)
   class Probe extends Component {
-    val io = new Bundle {
-      val managers    = Vec(slave(Ahb5Master(config)), 3)
-      val peripherals = Vec(master(Apb4(Apb4Config(32, 32))), 2)
+    val io: Io = new Io
+    class Io extends Bundle {
+      val managers: Vec[Ahb5Master] = Vec(slave(Ahb5Master(config)), 3)
+      val peripherals: Vec[Apb4]    = Vec(master(Apb4(Apb4Config(32, 32))), 2)
     }
-    val routes = new Ahb5RoutingMatrix(
+    val routes: Ahb5RoutingMatrix = new Ahb5RoutingMatrix(
       config,
       3,
       Seq(SizeMapping(0x1000, 0x1000), SizeMapping(0x3000, 0x1000)),
       Seq(Set(0, 1), Set(0, 1), Set(0, 1))
     )
     routes.io.managers <> io.managers
-    val biu = new J2Biu(config, 3)
+    val biu: J2Biu = new J2Biu(config, 3)
     biu.io.managers <> routes.io.destinations(0)
-    val bridge = new Ahb5ToApb4Bridge(config)
+    val bridge: Ahb5ToApb4Bridge = new Ahb5ToApb4Bridge(config)
     bridge.io.ahb <> biu.io.subordinate
-    val apb =
+    val apb: Apb4Matrix =
       new Apb4Matrix(bridge.apbConfig, Seq(SizeMapping(0x1000, 0x400), SizeMapping(0x1800, 0x400)))
     apb.io.input <> bridge.io.apb
     io.peripherals <> apb.io.outputs
     // A distinct AHB domain must remain usable while APB is reserved or stalled.
-    val other = new Ahb5SubordinateArbiter(config, 3)
+    val other: Ahb5SubordinateArbiter = new Ahb5SubordinateArbiter(config, 3)
     other.io.managers <> routes.io.destinations(1)
-    val error = new Ahb5DefaultSubordinate(config)
+    val error: Ahb5DefaultSubordinate = new Ahb5DefaultSubordinate(config)
     error.io.bus <> other.io.subordinate
   }
   case class Reply(ready: Boolean, error: Boolean, data: BigInt)
   class Rig(val dut: Probe) {
-    val completed     = ArrayBuffer[(BigInt, Boolean, BigInt)]()
-    val metadata      = ArrayBuffer[(Int, Int)]()
-    var latency       = 3
-    var failing       = BigInt(-1)
-    private val waits = Array.fill(2)(0)
-    private val held  = Array.fill[Option[(BigInt, Boolean, BigInt, Int, Int)]](2)(None)
+    val completed: ArrayBuffer[(BigInt, Boolean, BigInt)] = ArrayBuffer[(BigInt, Boolean, BigInt)]()
+    val metadata: ArrayBuffer[(Int, Int)]                 = ArrayBuffer[(Int, Int)]()
+    var latency: Int                                      = 3
+    var failing: BigInt                                   = BigInt(-1)
+    private val waits                                     = Array.fill(2)(0)
+    private val held = Array.fill[Option[(BigInt, Boolean, BigInt, Int, Int)]](2)(None)
     for ((b, i) <- dut.io.managers.zipWithIndex) {
       b.address.HADDR   #= 0; b.address.HTRANS    #= 0; b.address.HWRITE #= false
       b.address.HSIZE   #= 2; b.address.HBURST    #= 0; b.address.HPROT  #= 3

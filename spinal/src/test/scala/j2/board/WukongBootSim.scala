@@ -3,22 +3,24 @@ package j2.board
 import java.nio.file.{Files, Paths}
 import spinal.core._
 import spinal.core.sim._
+import j2.soc.J2SocConfig
+import scala.language.postfixOps
 
 /** Same boot/loader code as hardware, using separately built fast-UART images. */
 object WukongBootSim extends App {
-  val config = BoardProfile
+  val config: J2SocConfig = BoardProfile
     .load("wukong-v1")
     .socConfig("../build/wukong-v1/rom-sim/boot.hex")
     .copy(uartBaud = 1125000)
-  def file(kind: String) =
+  def file(kind: String): Array[Byte] =
     Files.readAllBytes(Paths.get(s"../build/wukong-v1/app-sim-$kind/flash.bin"))
-  val xip = file("xip")
-  def probe(kind: String) =
+  val xip: Array[Byte] = file("xip")
+  def probe(kind: String): Array[Byte] =
     Files.readAllBytes(Paths.get(s"../build/wukong-v1/probe-$kind/flash.bin"))
-  val compiled = SimConfig.withVerilator
+  val compiled: SimCompiled[WukongSocFixture] = SimConfig.withVerilator
     .withConfig(SpinalConfig(defaultClockDomainFrequency = FixedFrequency(config.clockHz Hz)))
     .compile(new WukongSocFixture(config))
-  val scenarios =
+  val scenarios: Seq[String] =
     if (args.nonEmpty) args.toSeq else Seq("xip", "warm-xip", "upload-xip", "bad-checksum")
   for ((scenario, index) <- scenarios.zipWithIndex)
     compiled.doSim(name = scenario, seed = 920 + index) { dut =>

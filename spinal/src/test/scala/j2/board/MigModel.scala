@@ -4,23 +4,25 @@ import j2.board.wukong_v1.J2MigPort
 import spinal.core.ClockDomain
 import spinal.core.sim._
 import scala.collection.mutable
+import scala.collection.mutable.Queue
+import scala.util.Random
 
 /** Native MIG model with independent command/data stalls and address-ordered writes. */
 final class MigModel(port: J2MigPort, clock: ClockDomain, seed: Int = 923) {
-  val bytes           = mutable.Map.empty[Long, Int]
-  val writes          = mutable.Queue.empty[(BigInt, Int)]
-  val reads           = mutable.Queue.empty[(Long, BigInt)]
-  var cycle           = 0L
-  var commands        = 0
-  var writeCommands   = 0
-  var readCommands    = 0
-  var enabled         = true
-  var commandsEnabled = true
-  var writesEnabled   = true
-  var deliverReads    = true
-  var corruptEnd      = false
-  val random          = new scala.util.Random(seed)
-  def reset(): Unit   = { writes.clear(); reads.clear() }
+  val bytes: mutable.Map[Long, Int] = mutable.Map.empty[Long, Int]
+  val writes: Queue[(BigInt, Int)]  = mutable.Queue.empty[(BigInt, Int)]
+  val reads: Queue[(Long, BigInt)]  = mutable.Queue.empty[(Long, BigInt)]
+  var cycle: Long                   = 0L
+  var commands: Int                 = 0
+  var writeCommands: Int            = 0
+  var readCommands: Int             = 0
+  var enabled: Boolean              = true
+  var commandsEnabled: Boolean      = true
+  var writesEnabled: Boolean        = true
+  var deliverReads: Boolean         = true
+  var corruptEnd: Boolean           = false
+  val random: Random                = new scala.util.Random(seed)
+  def reset(): Unit                 = { writes.clear(); reads.clear() }
   def word(address: Long): Long =
     (0 until 4).foldLeft(0L)((v, b) => (v << 8) | bytes.getOrElse(address + b, 0))
   def start(): Unit = {

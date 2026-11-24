@@ -5,6 +5,7 @@ import j2.soc.{J2ResetController, J2SocConfig}
 import spinal.core._
 import spinal.lib.slave
 import j2.vendor.anlogic.{Eg4IoBuf, Eg4SdramPhy}
+import scala.language.postfixOps
 
 final class J2TangPrimer(
     socConfig: J2SocConfig,
@@ -23,17 +24,18 @@ final class J2TangPrimer(
     "PLL bypass runs at 24 MHz; set J2_CLOCK_HZ=24000000"
   )
   setDefinitionName("j2_tang_primer")
-  val io = new Bundle {
-    val udi           = if (udiEnabled) slave(J2UdiPins()) else null
-    val clk24         = in Bool ()
-    val rstN          = in Bool ()
-    val uartRx        = in Bool ()
-    val uartTx        = out Bool ()
-    val gpio          = inout(Analog(Bits(32 bits)))
-    val spiClk        = out Bool ()
-    val spiCs         = out Bool ()
-    val spiData       = inout(Analog(Bits(4 bits)))
-    val spiDataEnable = if (!forFpga) out Bits (4 bits) else null
+  val io: Io = new Io
+  class Io extends Bundle {
+    val udi: J2UdiPins      = if (udiEnabled) slave(J2UdiPins()) else null
+    val clk24: Bool         = in Bool ()
+    val rstN: Bool          = in Bool ()
+    val uartRx: Bool        = in Bool ()
+    val uartTx: Bool        = out Bool ()
+    val gpio: Bits          = inout(Analog(Bits(32 bits)))
+    val spiClk: Bool        = out Bool ()
+    val spiCs: Bool         = out Bool ()
+    val spiData: Bits       = inout(Analog(Bits(4 bits)))
+    val spiDataEnable: Bits = if (!forFpga) out Bits (4 bits) else null
   }
   if (udiEnabled) {
     io.udi.setName("udi")
@@ -95,9 +97,8 @@ final class J2TangPrimer(
   io.uartTx     := soc.io.uartTx
   if (udiEnabled) soc.io.udi <> io.udi
   private val gpioPads = Seq.fill(32)(new Eg4IoBuf)
-  for (bit <- 0 until 32) {
+  for (bit <- 0 until 32)
     Eg4IoBuf.connect(gpioPads(bit), soc.io.gpio, bit, io.gpio(bit))
-  }
   io.spiClk                      := soc.io.spiClk
   io.spiCs                       := soc.io.spiCs
   if (!forFpga) io.spiDataEnable := soc.io.spiData.writeEnable

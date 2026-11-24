@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Paths}
 import spinal.core._
 import spinal.core.internals._
+import scala.language.postfixOps
 
 /** Initialized block ROMs use EG4's separate 32K pool; writable RAM retains TD inference. */
 case object Eg4MemoryBackend extends MemoryBackend {
@@ -69,12 +70,24 @@ final private[anlogic] class Eg4RomPhase extends PhaseMemBlackboxing {
 /** Same single-port, unregistered-output macro configuration as the proven ROMs. */
 final private[anlogic] class Eg4BlockRom(width: Int, depth: Int, initFile: String)
     extends BlackBox {
-  val dia   = in Bits (width bits)
-  val dib   = in Bits (width bits)
-  val addra = in UInt (log2Up(depth) bits)
-  val addrb = in UInt (log2Up(depth) bits)
-  val cea, ceb, ocea, oceb, clka, clkb, wea, web, rsta, rstb, bea, beb = in Bool ()
-  val doa, dob                                                         = out Bits (width bits)
+  val dia: Bits   = in Bits (width bits)
+  val dib: Bits   = in Bits (width bits)
+  val addra: UInt = in UInt (log2Up(depth) bits)
+  val addrb: UInt = in UInt (log2Up(depth) bits)
+  val cea: Bool   = in Bool ()
+  val ceb: Bool   = in Bool ()
+  val ocea: Bool  = in Bool ()
+  val oceb: Bool  = in Bool ()
+  val clka: Bool  = in Bool ()
+  val clkb: Bool  = in Bool ()
+  val wea: Bool   = in Bool ()
+  val web: Bool   = in Bool ()
+  val rsta: Bool  = in Bool ()
+  val rstb: Bool  = in Bool ()
+  val bea: Bool   = in Bool ()
+  val beb: Bool   = in Bool ()
+  val doa: Bits   = out Bits (width bits)
+  val dob: Bits   = out Bits (width bits)
   setDefinitionName("EG_LOGIC_BRAM")
   for (port <- Seq("A", "B")) {
     addGeneric(s"DATA_WIDTH_$port", width)

@@ -7,25 +7,27 @@ import j2.bus.J2Apb
 import spinal.core._
 import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
+import scala.language.postfixOps
 
 object J2Ppb {
-  val aperture   = J2AddressMap.ppb
-  val systemInfo = SizeMapping(aperture.base, 0x100)
-  val intc       = SizeMapping(aperture.base + 0x900, 0x200)
-  val udi        = SizeMapping(aperture.base + 0x100, 0x100)
-  val aseUbc     = SizeMapping(aperture.base + 0x200, 0x100)
-  val userUbc    = SizeMapping(aperture.base + 0x300, 0x100)
-  val aseMemory  = SizeMapping(aperture.base + 0x10000, 0x1000)
+  val aperture: SizeMapping   = J2AddressMap.ppb
+  val systemInfo: SizeMapping = SizeMapping(aperture.base, 0x100)
+  val intc: SizeMapping       = SizeMapping(aperture.base + 0x900, 0x200)
+  val udi: SizeMapping        = SizeMapping(aperture.base + 0x100, 0x100)
+  val aseUbc: SizeMapping     = SizeMapping(aperture.base + 0x200, 0x100)
+  val userUbc: SizeMapping    = SizeMapping(aperture.base + 0x300, 0x100)
+  val aseMemory: SizeMapping  = SizeMapping(aperture.base + 0x10000, 0x1000)
 }
 
 /** Split the private aperture from an external manager port. Address selection and response
   * ownership are separate: a following address must not redirect an outstanding response.
   */
 final class J2PpbRouter extends Component {
-  val io = new Bundle {
-    val input      = slave(J2Ahb.manager())
-    val external   = master(J2Ahb.manager())
-    val privateBus = master(J2Ahb.subordinate())
+  val io: Io = new Io
+  class Io extends Bundle {
+    val input: Ahb5Master    = slave(J2Ahb.manager())
+    val external: Ahb5Master = master(J2Ahb.manager())
+    val privateBus: Ahb5     = master(J2Ahb.subordinate())
   }
   private val privateAddress         = J2Ppb.aperture.hit(io.input.address.HADDR)
   private val privateData            = RegInit(False)
@@ -60,9 +62,10 @@ final class J2PpbRouter extends Component {
 
 /** Check the original access width before the BE32 bridge aligns the APB word address. */
 final class J2PpbBridge extends Component {
-  val io = new Bundle {
-    val bus = slave(J2Ahb.subordinate())
-    val apb = master(Apb4(Apb4Config(32, 32)))
+  val io: Io = new Io
+  class Io extends Bundle {
+    val bus: Ahb5 = slave(J2Ahb.subordinate())
+    val apb: Apb4 = master(Apb4(Apb4Config(32, 32)))
   }
   private val bridge = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
   private val error  = new Ahb5DefaultSubordinate(J2Ahb.config)
@@ -91,10 +94,12 @@ final class J2PpbBridge extends Component {
   * generate a fresh SETUP and hold its grant through every wait state.
   */
 final class J2PpbAccessMux(config: Apb4Config) extends Component {
-  val io = new Bundle {
-    val primary, secondary = slave(Apb4(config))
-    val reservePrimary     = in Bool ()
-    val output             = master(Apb4(config))
+  val io: Io = new Io
+  class Io extends Bundle {
+    val primary: Apb4        = slave(Apb4(config))
+    val secondary: Apb4      = slave(Apb4(config))
+    val reservePrimary: Bool = in Bool ()
+    val output: Apb4         = master(Apb4(config))
   }
   private val access       = RegInit(False)
   private val primaryOwner = RegInit(False)
@@ -124,13 +129,15 @@ final class J2PpbAccessMux(config: Apb4Config) extends Component {
 final class J2PpbFabric(coreId: Int = 0, coreCount: Int = 1, udiEnabled: Boolean = false)
     extends Component {
   private val config = Apb4Config(32, 32)
-  val io = new Bundle {
-    val bus             = slave(Apb4(config))
-    val udi             = if (udiEnabled) master(Apb4(config)) else null
-    val aseDebug        = if (udiEnabled) slave(J2Apb()) else null
-    val aseLocked       = if (udiEnabled) in Bool () else null
-    val intc            = master(Apb4(config))
-    val aseUbc, userUbc = master(Apb4(config))
+  val io: Io         = new Io
+  class Io extends Bundle {
+    val bus: Apb4       = slave(Apb4(config))
+    val udi: Apb4       = if (udiEnabled) master(Apb4(config)) else null
+    val aseDebug: Apb4  = if (udiEnabled) slave(J2Apb()) else null
+    val aseLocked: Bool = if (udiEnabled) in Bool () else null
+    val intc: Apb4      = master(Apb4(config))
+    val aseUbc: Apb4    = master(Apb4(config))
+    val userUbc: Apb4   = master(Apb4(config))
   }
   private val mappings = Seq(
     J2Ppb.intc,
@@ -161,7 +168,10 @@ final class J2PpbFabric(coreId: Int = 0, coreCount: Int = 1, udiEnabled: Boolean
 
 /** One synchronous read in SETUP, one byte-masked write on ACCESS completion. */
 final class J2AseRam extends Component {
-  val io              = new Bundle { val bus = slave(J2Apb()) }
+  val io: Io = new Io
+  class Io extends Bundle {
+    val bus: Apb4 = slave(J2Apb())
+  }
   private val words   = J2Ppb.aseMemory.size.toInt / 4
   private val bus     = io.bus
   private val address = bus.PADDR(bus.config.addressWidth - 1 downto 2)

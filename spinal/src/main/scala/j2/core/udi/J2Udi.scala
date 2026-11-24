@@ -4,52 +4,63 @@ import j2.bus.J2Apb
 import j2.bus.apb._
 import spinal.core._
 import spinal.lib._
+import scala.language.postfixOps
 
 final class J2AseAccess extends Bundle {
-  val offset = UInt(12 bits)
-  val write  = Bool()
-  val data   = Bits(32 bits)
+  val offset: UInt = UInt(12 bits)
+  val write: Bool  = Bool()
+  val data: Bits   = Bits(32 bits)
 }
 final class J2AseContextWrite extends Bundle {
-  val offset = UInt(8 bits)
-  val data = Bits(32 bits)
+  val offset: UInt = UInt(8 bits)
+  val data: Bits   = Bits(32 bits)
 }
 final class J2AseResponse extends Bundle {
-  val data  = Bits(32 bits)
-  val error = Bool()
+  val data: Bits  = Bits(32 bits)
+  val error: Bool = Bool()
 }
 
 /** Transport and loader survive CPU reset. The loader and context sequencer share a RAM-local APB4
   * port.
   */
 final class J2Udi(idcode: BigInt) extends Component {
-  val io = new Bundle {
-    val pins                                = slave(J2UdiPins())
-    val aseMemory                           = master(J2Apb())
-    val registers                           = slave(Apb4(Apb4Config(8, 32)))
-    val resetHold, pending, imageValid      = out Bool ()
-    val accepted, mode, entering, coreReset = in Bool ()
-    val error                               = in Bool ()
-    val savedPc, savedSr, savedSp           = in UInt (32 bits)
-    val access                              = slave(Stream(new J2AseAccess))
-    val response                            = master(Flow(new J2AseResponse))
-    val contextWrite                        = master(Flow(new J2AseContextWrite))
+  val io: Io = new Io
+  class Io extends Bundle {
+    val pins: J2UdiPins                       = slave(J2UdiPins())
+    val aseMemory: Apb4                       = master(J2Apb())
+    val registers: Apb4                       = slave(Apb4(Apb4Config(8, 32)))
+    val resetHold: Bool                       = out Bool ()
+    val pending: Bool                         = out Bool ()
+    val imageValid: Bool                      = out Bool ()
+    val accepted: Bool                        = in Bool ()
+    val mode: Bool                            = in Bool ()
+    val entering: Bool                        = in Bool ()
+    val coreReset: Bool                       = in Bool ()
+    val error: Bool                           = in Bool ()
+    val savedPc: UInt                         = in UInt (32 bits)
+    val savedSr: UInt                         = in UInt (32 bits)
+    val savedSp: UInt                         = in UInt (32 bits)
+    val access: Stream[J2AseAccess]           = slave(Stream(new J2AseAccess))
+    val response: Flow[J2AseResponse]         = master(Flow(new J2AseResponse))
+    val contextWrite: Flow[J2AseContextWrite] = master(Flow(new J2AseContextWrite))
   }
-  val tap = new J2UdiTap(idcode)
+  val tap: J2UdiTap = new J2UdiTap(idcode)
   tap.io.pins <> io.pins
-  val held         = RegInit(False)
-  val pending      = RegInit(False)
-  val image        = RegInit(False)
-  val error        = RegInit(False)
-  val header       = RegInit(False)
-  val loading      = RegInit(False)
-  val cursor, last = Reg(UInt(12 bits)) init 0
-  val sddr         = Reg(Bits(32 bits)) init 0
-  val hostOwns     = RegInit(False)
-  val active, sent = RegInit(False)
-  val transaction  = Reg(new J2AseAccess)
-  val loaderCycle  = RegInit(False)
-  val status       = B(0, 32 bits)
+  val held: Bool               = RegInit(False)
+  val pending: Bool            = RegInit(False)
+  val image: Bool              = RegInit(False)
+  val error: Bool              = RegInit(False)
+  val header: Bool             = RegInit(False)
+  val loading: Bool            = RegInit(False)
+  val cursor: UInt             = Reg(UInt(12 bits)) init 0
+  val last: UInt               = Reg(UInt(12 bits)) init 0
+  val sddr: Bits               = Reg(Bits(32 bits)) init 0
+  val hostOwns: Bool           = RegInit(False)
+  val active: Bool             = RegInit(False)
+  val sent: Bool               = RegInit(False)
+  val transaction: J2AseAccess = Reg(new J2AseAccess)
+  val loaderCycle: Bool        = RegInit(False)
+  val status: Bits             = B(0, 32 bits)
   status(0)     := image; status(1)             := held; status(2) := io.mode
   status(3)     := pending; status(4)           := error || io.error
   status(5)     := loading || header; status(6) := io.coreReset
@@ -57,7 +68,7 @@ final class J2Udi(idcode: BigInt) extends Component {
   io.imageValid := image
   io.resetHold  := held; io.pending             := pending
   tap.io.status := status
-  val loadMode = tap.io.instruction(15 downto 12) === 5
+  val loadMode: Bool = tap.io.instruction(15 downto 12) === 5
   tap.io.loaderHeader  := loadMode && header
   tap.io.transferReady := Mux(loadMode, !active && (header || loading), hostOwns)
   tap.io.data          := sddr
@@ -126,11 +137,11 @@ final class J2Udi(idcode: BigInt) extends Component {
   }
   // TAP reset aborts partial uploads, but never discards a completed image or sddr.
   when(tap.io.reset) { header := False; loading := False }
-  val apb = io.registers
-  apb.PREADY              := True; apb.PSLVERR := False; apb.PRDATA := 0
-  io.contextWrite.valid   := False
+  val apb: Apb4 = io.registers
+  apb.PREADY                     := True; apb.PSLVERR := False; apb.PRDATA := 0
+  io.contextWrite.valid          := False
   io.contextWrite.payload.offset := apb.PADDR
-  io.contextWrite.payload.data := apb.PWDATA
+  io.contextWrite.payload.data   := apb.PWDATA
   switch(apb.PADDR) {
     is(0)(apb.PRDATA  := tap.io.instruction.resize(32))
     is(4)(apb.PRDATA  := hostOwns.asBits.resize(32))

@@ -1,7 +1,6 @@
 package j2.board.wukong_v1_quad
 
 import j2.board.wukong_v1.J2WukongSocBase
-
 import j2.bus.{J2AddressMap, J2Ahb, J2Apb, J2Biu, J2ReadCacheConfig}
 import j2.bus.ahb5._
 import j2.bus.apb.Apb4Matrix
@@ -12,6 +11,7 @@ import spinal.core._
 import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
 import spinal.lib.io.TriStateArray
+import scala.language.postfixOps
 
 /** Four independent CPUs sharing Wukong memories and a board-owned peripheral domain. */
 final class J2WukongQuadSoc(
@@ -33,12 +33,11 @@ final class J2WukongQuadSoc(
     SizeMapping(ipcBase, 0x1000),
     SizeMapping(coreControlBase, 0x1000)
   )
-  for (mapping <- apbMappings) {
+  for (mapping <- apbMappings)
     require(
       mapping.base % 4096 == 0 && J2AddressMap.externalIpContains(mapping.base, mapping.size),
       "board peripherals must be 4 KiB aligned within external IP space"
     )
-  }
   require(!SizeMapping.verifyOverlapping(apbMappings), "board peripheral windows overlap")
   // One BIU owns this board's peripheral domain; unmapped APB addresses fault.
   private val peripheralStart   = apbMappings.map(_.base).min
@@ -48,7 +47,7 @@ final class J2WukongQuadSoc(
   private val control = new J2CoreControl(4)
   private val ipc     = new J2Mailbox(4, ipcFifoDepth)
   // Core reset plugins own local reset sequencing; shared fabric/peripherals retain system reset.
-  val cpus = (0 until 4).map { core =>
+  val cpus: IndexedSeq[J2Core] = (0 until 4).map { core =>
     val cpu = new J2Core(
       J2CoreConfig(
         exposeDebug         = false,
@@ -135,10 +134,9 @@ final class J2WukongQuadSoc(
     "board interruptSources must name every connected request exactly once"
   )
   for ((cpu, core) <- cpus.zipWithIndex) {
-    for ((name, index) <- config.interruptSources.zipWithIndex) {
+    for ((name, index) <- config.interruptSources.zipWithIndex)
       cpu.io.interrupts(index) := (if (name == "IPC") { ipc.io.interrupt(core) }
                                    else { interruptSignals(name) })
-    }
     cpu.io.nmi := True
   }
   uart.io.uart.rxd := io.uartRx

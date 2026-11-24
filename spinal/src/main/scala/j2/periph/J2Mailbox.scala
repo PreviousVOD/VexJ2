@@ -3,15 +3,18 @@ package j2.periph
 import j2.bus.J2Apb
 import spinal.core._
 import spinal.lib._
+import j2.bus.apb.Apb4
+import scala.language.postfixOps
 
 /** Shared APB mailbox with one receive FIFO per core. Consumer ownership is a software contract. */
 final class J2Mailbox(val coreCount: Int = 4, val fifoDepth: Int = 4) extends Component {
   require(coreCount >= 1 && coreCount <= 32, "mailbox supports 1–32 cores")
   require(fifoDepth >= 1 && fifoDepth <= 15, "mailbox count field supports depths 1–15")
 
-  val io = new Bundle {
-    val bus       = slave(J2Apb())
-    val interrupt = out Bits (coreCount bits)
+  val io: Io = new Io
+  class Io extends Bundle {
+    val bus: Apb4       = slave(J2Apb())
+    val interrupt: Bits = out Bits (coreCount bits)
   }
   // Never wait for space: the consumer needs this same shared bus to drain the FIFO.
   // Invalid/partial accesses are harmless; an overflowing word write records data loss in SR.
@@ -21,28 +24,28 @@ final class J2Mailbox(val coreCount: Int = 4, val fifoDepth: Int = 4) extends Co
 
   private val banks = (0 until coreCount).map { core =>
     new Area {
-      val selected      = io.bus.PADDR(11 downto 4) === core
-      val offset        = io.bus.PADDR(3 downto 0)
-      val enabled       = RegInit(False)
-      val watermark     = Reg(UInt(4 bits)) init 0
-      val count         = Reg(UInt(4 bits)) init 0
-      val pending       = RegInit(False)
-      val overrun       = RegInit(False)
-      val newest        = Reg(Bits(32 bits)) init 0
-      val words         = Vec.fill(fifoDepth)(Reg(Bits(32 bits)))
-      val head          = Reg(UInt(log2Up(fifoDepth).max(1) bits)) init 0
-      val tail          = Reg(UInt(log2Up(fifoDepth).max(1) bits)) init 0
-      val empty         = count === 0
-      val full          = count === fifoDepth
-      val access        = io.bus.fire && selected
-      val write         = access && io.bus.PWRITE
-      val wordWrite     = write && offset === MailboxRegisters.wdata && io.bus.PSTRB.andR
-      val push          = wordWrite && !full
-      val pop           = access && !io.bus.PWRITE && offset === MailboxRegisters.rdata && !empty
-      val crWrite       = write && offset === MailboxRegisters.cr && io.bus.PSTRB(0)
-      val srWrite       = write && offset === MailboxRegisters.sr && io.bus.PSTRB(0)
-      val nextCount     = UInt(4 bits)
-      val nextWatermark = UInt(4 bits)
+      val selected: Bool   = io.bus.PADDR(11 downto 4) === core
+      val offset: UInt     = io.bus.PADDR(3 downto 0)
+      val enabled: Bool    = RegInit(False)
+      val watermark: UInt  = Reg(UInt(4 bits)) init 0
+      val count: UInt      = Reg(UInt(4 bits)) init 0
+      val pending: Bool    = RegInit(False)
+      val overrun: Bool    = RegInit(False)
+      val newest: Bits     = Reg(Bits(32 bits)) init 0
+      val words: Vec[Bits] = Vec.fill(fifoDepth)(Reg(Bits(32 bits)))
+      val head: UInt       = Reg(UInt(log2Up(fifoDepth).max(1) bits)) init 0
+      val tail: UInt       = Reg(UInt(log2Up(fifoDepth).max(1) bits)) init 0
+      val empty: Bool      = count === 0
+      val full: Bool       = count === fifoDepth
+      val access: Bool     = io.bus.fire && selected
+      val write: Bool      = access && io.bus.PWRITE
+      val wordWrite: Bool  = write && offset === MailboxRegisters.wdata && io.bus.PSTRB.andR
+      val push: Bool       = wordWrite && !full
+      val pop: Bool        = access && !io.bus.PWRITE && offset === MailboxRegisters.rdata && !empty
+      val crWrite: Bool    = write && offset === MailboxRegisters.cr && io.bus.PSTRB(0)
+      val srWrite: Bool    = write && offset === MailboxRegisters.sr && io.bus.PSTRB(0)
+      val nextCount: UInt  = UInt(4 bits)
+      val nextWatermark: UInt = UInt(4 bits)
       nextCount     := count
       nextWatermark := watermark
       when(push)(nextCount := count + 1)
@@ -101,11 +104,11 @@ final class J2Mailbox(val coreCount: Int = 4, val fifoDepth: Int = 4) extends Co
 }
 
 object MailboxRegisters {
-  val stride = 0x10
-  val cr     = 0x0
-  val sr     = 0x4
-  val wdata  = 0x8
-  val rdata  = 0xc
+  val stride: Int = 0x10
+  val cr: Int     = 0x0
+  val sr: Int     = 0x4
+  val wdata: Int  = 0x8
+  val rdata: Int  = 0xc
 
   def registerHeader: String = {
     val definitions = Seq(

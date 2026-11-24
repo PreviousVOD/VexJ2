@@ -2,22 +2,24 @@ package j2.bus
 
 import spinal.core._
 import spinal.lib._
+import j2.bus.ahb5.Ahb5
+import scala.language.postfixOps
 
 /** Internal one-word memory operation, not an external bus protocol. */
 case class J2MemoryRequest() extends Bundle {
-  val address = UInt(32 bits)
-  val data    = Bits(32 bits)
-  val mask    = Bits(4 bits)
-  val write   = Bool()
+  val address: UInt = UInt(32 bits)
+  val data: Bits    = Bits(32 bits)
+  val mask: Bits    = Bits(4 bits)
+  val write: Bool   = Bool()
 }
 case class J2MemoryResponse() extends Bundle {
-  val data  = Bits(32 bits)
-  val error = Bool()
+  val data: Bits  = Bits(32 bits)
+  val error: Bool = Bool()
 }
 case class J2MemoryPort() extends Bundle with IMasterSlave {
-  val cmd                       = Stream(J2MemoryRequest())
-  val rsp                       = Stream(J2MemoryResponse())
-  override def asMaster(): Unit = { master(cmd); slave(rsp) }
+  val cmd: Stream[J2MemoryRequest]  = Stream(J2MemoryRequest())
+  val rsp: Stream[J2MemoryResponse] = Stream(J2MemoryResponse())
+  override def asMaster(): Unit     = { master(cmd); slave(rsp) }
 }
 
 /** AHB data-phase owner for a blocking memory leaf. Address acceptance and write data capture are
@@ -25,11 +27,19 @@ case class J2MemoryPort() extends Bundle with IMasterSlave {
   * phase. Locks belong to the upstream arbiter.
   */
 final class J2AhbMemoryEndpoint extends Component {
-  val io = new Bundle {
-    val ahb    = slave(J2Ahb.subordinate())
-    val memory = master(J2MemoryPort())
+  val io: Io = new Io
+  class Io extends Bundle {
+    val ahb: Ahb5            = slave(J2Ahb.subordinate())
+    val memory: J2MemoryPort = master(J2MemoryPort())
   }
-  object State extends SpinalEnum { val IDLE, DATA, ISSUE, WAIT, ERROR, RESPONSE = newElement() }
+  object State extends SpinalEnum {
+    val IDLE: E     = newElement()
+    val DATA: E     = newElement()
+    val ISSUE: E    = newElement()
+    val WAIT: E     = newElement()
+    val ERROR: E    = newElement()
+    val RESPONSE: E = newElement()
+  }
   private val state    = RegInit(State.IDLE)
   private val request  = Reg(J2MemoryRequest())
   private val invalid  = Reg(Bool())

@@ -4,6 +4,8 @@ import j2.bus._
 import spinal.core._
 import spinal.lib._
 import scala.io.Source
+import j2.bus.ahb5.Ahb5
+import scala.language.postfixOps
 
 object J2RomData {
   def words(path: String): Seq[BigInt] = {
@@ -18,7 +20,10 @@ object J2RomData {
 }
 
 final class J2Rom(initFile: String) extends Component {
-  val io               = new Bundle { val bus = slave(J2Ahb.subordinate()) }
+  val io: Io = new Io
+  class Io extends Bundle {
+    val bus: Ahb5 = slave(J2Ahb.subordinate())
+  }
   private val endpoint = new J2AhbMemoryEndpoint
   endpoint.io.ahb <> io.bus
   private val memory = Mem(UInt(32 bits), 8192)
@@ -38,8 +43,11 @@ final class J2Rom(initFile: String) extends Component {
 final class J2Sram(sizeBytes: Int = 32768, baseAddress: BigInt = 0x8000) extends Component {
   require(sizeBytes >= 8 && (sizeBytes & (sizeBytes - 1)) == 0)
   require(baseAddress >= 0 && baseAddress % 4 == 0 && baseAddress + sizeBytes <= (BigInt(1) << 32))
-  private val words    = sizeBytes / 4
-  val io               = new Bundle { val bus = slave(J2Ahb.subordinate()) }
+  private val words = sizeBytes / 4
+  val io: Io        = new Io
+  class Io extends Bundle {
+    val bus: Ahb5 = slave(J2Ahb.subordinate())
+  }
   private val endpoint = new J2AhbMemoryEndpoint
   endpoint.io.ahb <> io.bus
   private val port    = endpoint.io.memory

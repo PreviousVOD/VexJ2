@@ -2,6 +2,7 @@ package j2.core
 
 import spinal.core._
 import spinal.lib.misc.pipeline._
+import scala.language.postfixOps
 
 object J2ControlDefaults {
   def ex(): J2ExControl = {
@@ -74,42 +75,46 @@ object J2ControlDefaults {
   * preserves the decoder selection during TAS lock gaps.
   */
 final class J2MemoryRequest extends Bundle {
-  val address, data = UInt(32 bits)
-  val write         = Bool()
-  val size          = J2MemSize()
+  val address: UInt     = UInt(32 bits)
+  val data: UInt        = UInt(32 bits)
+  val write: Bool       = Bool()
+  val size: J2MemSize.C = J2MemSize()
 }
 
 final class J2PipelineState extends Bundle {
-  val maRequest                          = new J2MemoryRequest
-  val exMetadata, maMetadata, wbMetadata = new J2InstructionMetadata
-  val ex                                 = new J2ExControl
-  val exAction                           = new J2ExStallControl
-  val exWriteback                        = new J2WbControl
-  val ma                                 = new J2WbControl
-  val wb                                 = new J2WbControl
-  val exWritebackAction                  = new J2WbStallControl
-  val maAction                           = new J2WbStallControl
-  val wbAction                           = new J2WbStallControl
+  val maRequest: J2MemoryRequest          = new J2MemoryRequest
+  val exMetadata: J2InstructionMetadata   = new J2InstructionMetadata
+  val maMetadata: J2InstructionMetadata   = new J2InstructionMetadata
+  val wbMetadata: J2InstructionMetadata   = new J2InstructionMetadata
+  val ex: J2ExControl                     = new J2ExControl
+  val exAction: J2ExStallControl          = new J2ExStallControl
+  val exWriteback: J2WbControl            = new J2WbControl
+  val ma: J2WbControl                     = new J2WbControl
+  val wb: J2WbControl                     = new J2WbControl
+  val exWritebackAction: J2WbStallControl = new J2WbStallControl
+  val maAction: J2WbStallControl          = new J2WbStallControl
+  val wbAction: J2WbStallControl          = new J2WbStallControl
 }
 
 final class J2Pipeline extends Component {
-  val io = new Bundle {
-    val slot        = in Bool ()
-    val nextIdStall = in Bool ()
+  val io: Io = new Io
+  class Io extends Bundle {
+    val slot: Bool        = in Bool ()
+    val nextIdStall: Bool = in Bool ()
     // Kill the younger writeback paired with EX when a data access faults.
-    val cancelExWriteback = in Bool ()
-    val ex                = in(new J2ExControl)
-    val exStall           = in(new J2ExStallControl)
-    val wb                = in(new J2WbControl)
-    val wbStall           = in(new J2WbStallControl)
-    val memoryRequest     = in(new J2MemoryRequest)
-    val state             = out(new J2PipelineState)
+    val cancelExWriteback: Bool        = in Bool ()
+    val ex: J2ExControl                = in(new J2ExControl)
+    val exStall: J2ExStallControl      = in(new J2ExStallControl)
+    val wb: J2WbControl                = in(new J2WbControl)
+    val wbStall: J2WbStallControl      = in(new J2WbStallControl)
+    val memoryRequest: J2MemoryRequest = in(new J2MemoryRequest)
+    val state: J2PipelineState         = out(new J2PipelineState)
   }
 
   private val metadata = new J2InstructionMetadata
   metadata.pc       := 0
   metadata.resumePc := 0
-  metadata.loadSr := False
+  metadata.loadSr   := False
   private val graph = new J2PipelineLogic(
     io.slot,
     io.nextIdStall,
@@ -140,17 +145,17 @@ final class J2PipelineLogic(
     metadata: J2InstructionMetadata,
     memoryRequest: J2MemoryRequest
 ) extends Area {
-  val EX        = Payload(new J2ExControl)
-  val EX_ACTION = Payload(new J2ExStallControl)
-  val WB        = Payload(new J2WbControl)
-  val WB_ACTION = Payload(new J2WbStallControl)
-  val MEMORY    = Payload(new J2MemoryRequest)
-  val METADATA  = Payload(new J2InstructionMetadata)
-  val stages    = Vector.fill(4)(CtrlLink())
-  val links = stages.zip(stages.tail).map { case (from, to) =>
+  val EX: NamedType[J2ExControl]                 = Payload(new J2ExControl)
+  val EX_ACTION: NamedType[J2ExStallControl]     = Payload(new J2ExStallControl)
+  val WB: NamedType[J2WbControl]                 = Payload(new J2WbControl)
+  val WB_ACTION: NamedType[J2WbStallControl]     = Payload(new J2WbStallControl)
+  val MEMORY: NamedType[J2MemoryRequest]         = Payload(new J2MemoryRequest)
+  val METADATA: NamedType[J2InstructionMetadata] = Payload(new J2InstructionMetadata)
+  val stages: Vector[CtrlLink]                   = Vector.fill(4)(CtrlLink())
+  val links: Vector[StageLink] = stages.zip(stages.tail).map { case (from, to) =>
     StageLink(from.down, to.up).withoutCollapse()
   }
-  val id = stages(0)
+  val id: CtrlLink = stages(0)
   id.up.valid          := True
   id.up(EX)            := ex
   id.up(EX_ACTION)     := exStall
@@ -171,7 +176,7 @@ final class J2PipelineLogic(
     Mux(cancelExWriteback, J2ControlDefaults.wbStall(), stages(1).up(WB_ACTION))
   stages.last.down.ready := advance
 
-  val state = new J2PipelineState
+  val state: J2PipelineState = new J2PipelineState
   state.maRequest         := stages(2).up(MEMORY)
   state.ex                := stages(1).up(EX)
   state.exAction          := stages(1).up(EX_ACTION)
@@ -196,7 +201,7 @@ final class J2PipelineLogic(
       for (stage <- stages.tail) {
         stage.up(WB)                := J2ControlDefaults.wb()
         stage.up(WB_ACTION)         := J2ControlDefaults.wbStall()
-        stage.up(METADATA).loadSr := False
+        stage.up(METADATA).loadSr   := False
         stage.up(METADATA).pc       := 0
         stage.up(METADATA).resumePc := 0
       }
@@ -205,14 +210,15 @@ final class J2PipelineLogic(
 }
 
 final class J2Hazards extends Component {
-  val io = new Bundle {
-    val ex               = in(new J2ExControl)
-    val exStall          = in(new J2ExStallControl)
-    val state            = in(new J2PipelineState)
-    val macStallSense    = in Bool ()
-    val macBusy          = in Bool ()
-    val registerConflict = out Bool ()
-    val macStall         = out Bool ()
+  val io: Io = new Io
+  class Io extends Bundle {
+    val ex: J2ExControl           = in(new J2ExControl)
+    val exStall: J2ExStallControl = in(new J2ExStallControl)
+    val state: J2PipelineState    = in(new J2PipelineState)
+    val macStallSense: Bool       = in Bool ()
+    val macBusy: Bool             = in Bool ()
+    val registerConflict: Bool    = out Bool ()
+    val macStall: Bool            = out Bool ()
   }
 
   private val wbWrite    = io.state.exWritebackAction.regWriteW

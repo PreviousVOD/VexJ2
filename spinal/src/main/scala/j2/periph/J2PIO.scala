@@ -1,17 +1,19 @@
 package j2.periph
 
 import j2.bus.J2Apb
-import j2.bus.apb.Apb4SlaveFactory
+import j2.bus.apb.{Apb4, Apb4SlaveFactory}
 import spinal.core._
 import spinal.lib._
 import spinal.lib.io.TriStateArray
+import scala.language.postfixOps
 
 /** 32-pin GPIO with synchronized input reads and sticky, input-only edge interrupts. */
 final class J2PIO extends Component {
-  val io = new Bundle {
-    val bus       = slave(J2Apb())
-    val gpio      = master(TriStateArray(32))
-    val interrupt = out Bool ()
+  val io: Io = new Io
+  class Io extends Bundle {
+    val bus: Apb4           = slave(J2Apb())
+    val gpio: TriStateArray = master(TriStateArray(32))
+    val interrupt: Bool     = out Bool ()
   }
   private val factory   = Apb4SlaveFactory(io.bus)
   private val enabled   = RegInit(False)

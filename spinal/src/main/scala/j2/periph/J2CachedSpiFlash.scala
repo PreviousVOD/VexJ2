@@ -3,19 +3,20 @@ package j2.periph
 import j2.bus.{J2Ahb, J2Apb, J2ReadCache, J2ReadCacheConfig}
 import spinal.core._
 import spinal.lib._
-import spinal.lib.io.TriStateArray
+import j2.bus.ahb5.Ahb5
+import j2.bus.apb.Apb4
+import scala.language.postfixOps
 
 /** Reusable cached SPI endpoint. The board owns its address map and physical pads. */
 final class J2CachedSpiFlash(config: J2ReadCacheConfig, flashOffset: BigInt = 0) extends Component {
   require(flashOffset >= 0 && flashOffset % config.lineBytes == 0)
   require(flashOffset + config.rangeBytes <= 0x01000000L, "SPI uses 24-bit flash addresses")
-  val io = new Bundle {
-    val bus                   = slave(J2Ahb.subordinate())
-    val control, cacheControl = slave(J2Apb())
-    val spi = new Bundle {
-      val cs, clk = out Bool ()
-      val data    = master(TriStateArray(4))
-    }
+  val io: Io = new Io
+  class Io extends Bundle {
+    val bus: Ahb5           = slave(J2Ahb.subordinate())
+    val control: Apb4       = slave(J2Apb())
+    val cacheControl: Apb4  = slave(J2Apb())
+    val spi: J2SpiFlashPins = new J2SpiFlashPins
   }
   private val cache = new J2ReadCache(config)
   private val flash = new J2SpiFlash(config.lineBytes)

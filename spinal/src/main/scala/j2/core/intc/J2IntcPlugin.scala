@@ -5,19 +5,22 @@ import j2.core._
 import spinal.core._
 import spinal.lib._
 import spinal.lib.misc.plugin.FiberPlugin
+import spinal.core.fiber.Handle
 
 final class J2IntcPlugin(config: J2CoreConfig) extends FiberPlugin with J2InterruptService {
-  val allocation = during build new Area {
-    val event = Stream(new J2Event)
-    val bus   = Apb4(Apb4Config(9, 32))
+  val allocation: Handle[Allocation] = during build new Allocation
+  class Allocation extends Area {
+    val event: Stream[J2Event] = Stream(new J2Event)
+    val bus: Apb4              = Apb4(Apb4Config(9, 32))
   }
-  override def interrupt = allocation.get.event
-  override def registers = allocation.get.bus
+  override def interrupt: Stream[J2Event] = allocation.get.event
+  override def registers: Apb4            = allocation.get.bus
 
-  val logic = during build new Area {
-    val external   = host[J2ExternalService].external
-    val pc         = host[J2ArchitecturalService].architectural
-    val controller = new J2Intc(IntcConfig(config.interruptCount))
+  val logic: Handle[Logic] = during build new Logic
+  class Logic extends Area {
+    val external: J2CoreIo      = host[J2ExternalService].external
+    val pc: J2ArchitecturalPort = host[J2ArchitecturalService].architectural
+    val controller: J2Intc      = new J2Intc(IntcConfig(config.interruptCount))
     controller.io.bus <> registers
     controller.io.requests       := external.interrupts
     controller.io.nmi            := external.nmi
@@ -30,9 +33,9 @@ final class J2IntcPlugin(config: J2CoreConfig) extends FiberPlugin with J2Interr
     controller.io.accept         := interrupt.fire
     // Keep ALU/writeback SR forwarding off the interrupt-to-ROM path.
     // An SR-writing slot defers interrupt acceptance until the new mask commits.
-    val s = host[J2ScheduleService].schedule
-    val m = host[J2MemoryService].memory
-    val srWritePending = (s.state.wbAction.srWriteW && m.readValid) ||
+    val s: J2SchedulePort = host[J2ScheduleService].schedule
+    val m: J2MemoryPort   = host[J2MemoryService].memory
+    val srWritePending: Bool = (s.state.wbAction.srWriteW && m.readValid) ||
       (!m.fault && (s.state.exAction.srSelect === J2SrSelect.ZBUS ||
         s.state.exAction.srSelect === J2SrSelect.WBUS ||
         s.state.exAction.srSelect === J2SrSelect.INT_MASK))

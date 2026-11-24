@@ -2,36 +2,43 @@ package j2.core.udi
 
 import spinal.core._
 import spinal.lib._
+import scala.language.postfixOps
 
 case class J2UdiPins() extends Bundle with IMasterSlave {
-  val tck, tms, tdi, trstN, tdo = Bool()
+  val tck: Bool                 = Bool()
+  val tms: Bool                 = Bool()
+  val tdi: Bool                 = Bool()
+  val trstN: Bool               = Bool()
+  val tdo: Bool                 = Bool()
   override def asMaster(): Unit = { out(tck, tms, tdi, trstN); in(tdo) }
 }
 
 /** Emulation TAP, sampled in the system domain. Each TCK half-period must span >=8 clocks. */
 final class J2UdiTap(idcode: BigInt) extends Component {
-  val io = new Bundle {
-    val pins          = slave(J2UdiPins())
-    val status, data  = in Bits (32 bits)
-    val transferReady = in Bool ()
-    val loaderHeader  = in Bool ()
-    val instruction   = out Bits (16 bits)
-    val command       = master(Flow(Bits(16 bits)))
-    val received      = master(Flow(Bits(32 bits)))
-    val reset         = out Bool ()
+  val io: Io = new Io
+  class Io extends Bundle {
+    val pins: J2UdiPins      = slave(J2UdiPins())
+    val status: Bits         = in Bits (32 bits)
+    val data: Bits           = in Bits (32 bits)
+    val transferReady: Bool  = in Bool ()
+    val loaderHeader: Bool   = in Bool ()
+    val instruction: Bits    = out Bits (16 bits)
+    val command: Flow[Bits]  = master(Flow(Bits(16 bits)))
+    val received: Flow[Bits] = master(Flow(Bits(32 bits)))
+    val reset: Bool          = out Bool ()
   }
-  val tck      = BufferCC(io.pins.tck, init = False)
-  val tms      = BufferCC(io.pins.tms, init = True)
-  val tdi      = BufferCC(io.pins.tdi, init = False)
-  val trstN    = BufferCC(io.pins.trstN, init = False)
-  val previous = RegNext(tck) init False
-  val rise     = tck && !previous
-  val fall     = !tck && previous
+  val tck: Bool      = BufferCC(io.pins.tck, init = False)
+  val tms: Bool      = BufferCC(io.pins.tms, init = True)
+  val tdi: Bool      = BufferCC(io.pins.tdi, init = False)
+  val trstN: Bool    = BufferCC(io.pins.trstN, init = False)
+  val previous: Bool = RegNext(tck) init False
+  val rise: Bool     = tck && !previous
+  val fall: Bool     = !tck && previous
   // Standard 1149.1 state graph, encoded explicitly to make scan tests reproducible.
-  val state = Reg(UInt(4 bits)) init 0
-  val next  = UInt(4 bits)
+  val state: UInt = Reg(UInt(4 bits)) init 0
+  val next: UInt  = UInt(4 bits)
   next := 0
-  val transitions = Seq(
+  val transitions: Seq[(Int, Int)] = Seq(
     (0, 1),
     (2, 1),
     (9, 3),
@@ -51,19 +58,19 @@ final class J2UdiTap(idcode: BigInt) extends Component {
   )
   for ((pair, index) <- transitions.zipWithIndex)
     when(state === index)(next := Mux(tms, U(pair._1, 4 bits), U(pair._2, 4 bits)))
-  val idcodeIr      = B(0xeffd, 16 bits)
-  val ir            = Reg(Bits(16 bits)) init idcodeIr
-  val irShift       = Reg(Bits(16 bits)) init 0
-  val drShift       = Reg(Bits(32 bits)) init 0
-  val bypass        = RegInit(False)
-  val dataPhase     = RegInit(False)
-  val capturedReady = RegInit(False)
-  val capturedHeader = RegInit(False)
-  val count         = Reg(UInt(6 bits)) init 0
-  val isBypass      = ir(15 downto 12) === 15
-  val isIdcode      = ir(15 downto 12) === 14
-  val isStatus      = ir(15 downto 12) === 2
-  val tdo           = RegInit(False)
+  val idcodeIr: Bits       = B(0xeffd, 16 bits)
+  val ir: Bits             = Reg(Bits(16 bits)) init idcodeIr
+  val irShift: Bits        = Reg(Bits(16 bits)) init 0
+  val drShift: Bits        = Reg(Bits(32 bits)) init 0
+  val bypass: Bool         = RegInit(False)
+  val dataPhase: Bool      = RegInit(False)
+  val capturedReady: Bool  = RegInit(False)
+  val capturedHeader: Bool = RegInit(False)
+  val count: UInt          = Reg(UInt(6 bits)) init 0
+  val isBypass: Bool       = ir(15 downto 12) === 15
+  val isIdcode: Bool       = ir(15 downto 12) === 14
+  val isStatus: Bool       = ir(15 downto 12) === 2
+  val tdo: Bool            = RegInit(False)
   io.pins.tdo       := tdo
   io.instruction    := ir
   io.command.valid  := False; io.command.payload  := irShift
@@ -85,16 +92,20 @@ final class J2UdiTap(idcode: BigInt) extends Component {
         }
       }
       is(3) {
-        count         := 0
-        bypass        := False
+        count          := 0
+        bypass         := False
         capturedHeader := io.loaderHeader
-        capturedReady := io.transferReady
+        capturedReady  := io.transferReady
         when(isIdcode) {
           drShift := B(idcode, 32 bits)
         } elsewhen (isStatus) {
           drShift := io.status
         } otherwise {
-          drShift := Mux(dataPhase, io.data, B(0x4a320000L, 32 bits) | io.transferReady.asBits.resize(32))
+          drShift := Mux(
+            dataPhase,
+            io.data,
+            B(0x4a320000L, 32 bits) | io.transferReady.asBits.resize(32)
+          )
         }
       }
       is(4) {
@@ -116,7 +127,7 @@ final class J2UdiTap(idcode: BigInt) extends Component {
     }
   }
   when(io.reset) {
-    state := 0; ir := idcodeIr; dataPhase := False; count := 0
-    io.command.valid := False; io.received.valid := False; tdo := False
+    state            := 0; ir                    := idcodeIr; dataPhase := False; count := 0
+    io.command.valid := False; io.received.valid := False; tdo          := False
   }
 }

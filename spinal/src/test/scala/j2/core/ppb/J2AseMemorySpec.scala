@@ -6,11 +6,16 @@ import j2.periph.J2Ubc
 import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
+import j2.bus.ahb5.Ahb5Master
+import scala.language.postfixOps
 
 class J2AseMemorySpec extends munit.FunSuite {
   test("ASE RAM has BE32 lanes, bounded decode, reset retention and per-core isolation") {
-    val compiled = SimConfig.withVerilator.compile(new Component {
-      val io = new Bundle { val buses = Vec(slave(J2Ahb.manager()), 2) }
+    class Probe extends Component {
+      val io: Io = new Io
+      class Io extends Bundle {
+        val buses: Vec[Ahb5Master] = Vec(slave(J2Ahb.manager()), 2)
+      }
       for (n <- 0 until 2) {
         val fabric = new J2PpbFabric(n, 2)
         val bridge = new J2PpbBridge
@@ -28,7 +33,8 @@ class J2AseMemorySpec extends munit.FunSuite {
           bank.io.data.payload.assignFromBits(B(0, bank.io.data.payload.getBitsWidth bits))
         }
       }
-    })
+    }
+    val compiled = SimConfig.withVerilator.compile(new Probe)
     compiled.doSim { dut =>
       for ((b, n) <- dut.io.buses.zipWithIndex) {
         b.address.HADDR   #= 0; b.address.HTRANS    #= 0; b.address.HWRITE #= false

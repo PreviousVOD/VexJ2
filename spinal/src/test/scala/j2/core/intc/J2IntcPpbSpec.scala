@@ -5,26 +5,30 @@ import j2.core.ppb._
 import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
+import j2.bus.ahb5.Ahb5Master
+import j2.bus.apb.Apb4
+import scala.language.postfixOps
 
 class J2IntcPpbSpec extends munit.FunSuite {
   class Probe extends Component {
-    val io = new Bundle {
-      val bus       = slave(J2Ahb.manager())
-      val candidate = master(Flow(new IntcCandidate))
-      val accept    = in Bool ()
+    val io: Io = new Io
+    class Io extends Bundle {
+      val bus: Ahb5Master                = slave(J2Ahb.manager())
+      val candidate: Flow[IntcCandidate] = master(Flow(new IntcCandidate))
+      val accept: Bool                   = in Bool ()
     }
-    val fabric = new J2PpbFabric
+    val fabric: J2PpbFabric = new J2PpbFabric
     for (bus <- Seq(fabric.io.aseUbc, fabric.io.userUbc)) {
       bus.PREADY := True; bus.PSLVERR := False; bus.PRDATA := 0
     }
-    val intc   = new J2Intc(IntcConfig(6))
-    val bridge = new J2PpbBridge
+    val intc: J2Intc        = new J2Intc(IntcConfig(6))
+    val bridge: J2PpbBridge = new J2PpbBridge
     J2Ahb.connect(io.bus, bridge.io.bus)
     fabric.io.bus <> bridge.io.apb
     // INTC base is 0x100 into a 512-byte boundary: truncating absolute PADDR would
     // swap the control and priority regions. Translate before reducing the width.
-    val source = fabric.io.intc
-    val target = intc.io.bus
+    val source: Apb4 = fabric.io.intc
+    val target: Apb4 = intc.io.bus
     target.PADDR      := (source.PADDR - U(J2Ppb.intc.base, 32 bits)).resized
     target.PSEL       := source.PSEL
     target.PENABLE    := source.PENABLE
@@ -93,11 +97,12 @@ class J2IntcPpbSpec extends munit.FunSuite {
   }
 
   test("two private PPBs keep identical INTC addresses and acceptance independent") {
-    val compiled = SimConfig.withVerilator.compile(new Component {
-      val io = new Bundle {
-        val buses      = Vec(slave(J2Ahb.manager()), 2)
-        val candidates = Vec(master(Flow(new IntcCandidate)), 2)
-        val accept     = in Bits (2 bits)
+    class MultiCoreProbe extends Component {
+      val io: Io = new Io
+      class Io extends Bundle {
+        val buses: Vec[Ahb5Master]               = Vec(slave(J2Ahb.manager()), 2)
+        val candidates: Vec[Flow[IntcCandidate]] = Vec(master(Flow(new IntcCandidate)), 2)
+        val accept: Bits                         = in Bits (2 bits)
       }
       for (n <- 0 until 2) {
         val privatePpb = new Probe
@@ -105,7 +110,8 @@ class J2IntcPpbSpec extends munit.FunSuite {
         io.candidates(n) <> privatePpb.io.candidate
         privatePpb.io.accept := io.accept(n)
       }
-    })
+    }
+    val compiled = SimConfig.withVerilator.compile(new MultiCoreProbe)
     compiled.doSim { dut =>
       dut.clockDomain.clockSim #= false
       dut.io.accept            #= 0

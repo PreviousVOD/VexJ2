@@ -3,13 +3,14 @@ package j2.core.intc
 import j2.bus.apb._
 import spinal.core._
 import spinal.lib._
+import scala.language.postfixOps
 
 final class IntcCandidate extends Bundle {
   // Fixed widths also cover count=0 and count=1 without zero-width source IDs.
-  val source = UInt(8 bits)
-  val vector = UInt(8 bits)
-  val level  = UInt(4 bits)
-  val nmi    = Bool()
+  val source: UInt = UInt(8 bits)
+  val vector: UInt = UInt(8 bits)
+  val level: UInt  = UInt(4 bits)
+  val nmi: Bool    = Bool()
 }
 
 /** Private NVIC-style controls with SH-2 priorities and held-level request inputs. candidate is
@@ -17,13 +18,14 @@ final class IntcCandidate extends Bundle {
   * architectural acceptance, then blocks further acceptance throughout entry.
   */
 final class J2Intc(val config: IntcConfig) extends Component {
-  val io = new Bundle {
-    val bus       = slave(Apb4(Apb4Config(9, 32)))
-    val requests  = in Bits (config.peripheralCount bits)
-    val nmi       = in Bool ()
-    val maskLevel = in UInt (4 bits)
-    val candidate = master(Flow(new IntcCandidate))
-    val accept    = in Bool ()
+  val io: Io = new Io
+  class Io extends Bundle {
+    val bus: Apb4                      = slave(Apb4(Apb4Config(9, 32)))
+    val requests: Bits                 = in Bits (config.peripheralCount bits)
+    val nmi: Bool                      = in Bool ()
+    val maskLevel: UInt                = in UInt (4 bits)
+    val candidate: Flow[IntcCandidate] = master(Flow(new IntcCandidate))
+    val accept: Bool                   = in Bool ()
   }
   private val enabled         = Seq.fill(config.peripheralCount)(RegInit(False))
   private val softwarePending = Seq.fill(config.peripheralCount)(RegInit(False))

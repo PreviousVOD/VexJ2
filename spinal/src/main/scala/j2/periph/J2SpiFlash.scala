@@ -6,19 +6,24 @@ import spinal.lib._
 import j2.bus.apb._
 import spinal.lib.com.spi.ddr.{SpiXdrMaster, SpiXdrMasterCtrl, SpiXdrParameter}
 import spinal.lib.io.TriStateArray
+import scala.language.postfixOps
+
+final class J2SpiFlashPins extends Bundle {
+  val cs: Bool            = out Bool ()
+  val clk: Bool           = out Bool ()
+  val data: TriStateArray = master(TriStateArray(4))
+}
 
 final class J2SpiFlash(lineBytes: Int = 32) extends Component {
   require(isPow2(lineBytes) && lineBytes >= 8)
-  val io = new Bundle {
-    val control              = slave(J2Apb())
-    val xip                  = slave(J2ReadBurst(log2Up(lineBytes / 4)))
-    val readBusy             = in Bool ()
-    val readHold, invalidate = out Bool ()
-    val spi = new Bundle {
-      val cs   = out Bool ()
-      val clk  = out Bool ()
-      val data = master(TriStateArray(4))
-    }
+  val io: Io = new Io
+  class Io extends Bundle {
+    val control: Apb4       = slave(J2Apb())
+    val xip: J2ReadBurst    = slave(J2ReadBurst(log2Up(lineBytes / 4)))
+    val readBusy: Bool      = in Bool ()
+    val readHold: Bool      = out Bool ()
+    val invalidate: Bool    = out Bool ()
+    val spi: J2SpiFlashPins = new J2SpiFlashPins
   }
   private val parameters = SpiXdrMasterCtrl.MemoryMappingParameters(
     SpiXdrMasterCtrl
@@ -47,11 +52,12 @@ final class J2SpiFlash(lineBytes: Int = 32) extends Component {
   controller.io.xip.cmd.address := io.xip.cmd.address(23 downto 0)
   controller.io.xip.cmd.length  := (io.xip.cmd.length ## U(3, 2 bits)).asUInt
   io.xip.cmd.ready              := controller.io.xip.cmd.ready
-  private val byteIndex                   = Reg(UInt(2 bits)) init 0
-  private val assembly                    = Reg(Bits(24 bits)) init 0
-  private val responseValid               = RegInit(False)
-  private val responseData                = Reg(Bits(32 bits)) init 0
-  private val responseLast, responseError = RegInit(False)
+  private val byteIndex     = Reg(UInt(2 bits)) init 0
+  private val assembly      = Reg(Bits(24 bits)) init 0
+  private val responseValid = RegInit(False)
+  private val responseData  = Reg(Bits(32 bits)) init 0
+  private val responseLast  = RegInit(False)
+  private val responseError = RegInit(False)
   io.xip.rsp.valid            := responseValid
   io.xip.rsp.fragment.data    := responseData
   io.xip.rsp.fragment.error   := responseError
@@ -77,7 +83,11 @@ final class J2SpiFlash(lineBytes: Int = 32) extends Component {
   private val controlAllowed = !io.readBusy && !draining
   // A waiting outer APB transfer must still give the controller its own SETUP
   // cycle after the refill drains; never gate PSEL on mid-ACCESS readiness.
-  private object ControlState extends SpinalEnum { val IDLE, SETUP, ACCESS = newElement() }
+  private object ControlState extends SpinalEnum {
+    val IDLE: E   = newElement()
+    val SETUP: E  = newElement()
+    val ACCESS: E = newElement()
+  }
   private val controlState = RegInit(ControlState.IDLE)
   io.readHold               := io.control.PSEL(0)
   controller.io.apb.PADDR   := io.control.PADDR.resized
@@ -118,11 +128,12 @@ final class J2SpiFlash(lineBytes: Int = 32) extends Component {
 
 /** Native APB4 mapping of the SPI controller; no APB3 adapter or RMW. */
 private class Apb4SpiXdrMasterCtrl(p: SpiXdrMasterCtrl.MemoryMappingParameters) extends Component {
-  val io = new Bundle {
-    val apb       = slave(Apb4(Apb4Config(8, 32)))
-    val xip       = slave(SpiXdrMasterCtrl.XipBus(p.xip))
-    val spi       = master(SpiXdrMaster(p.ctrl.spi))
-    val interrupt = out Bool ()
+  val io: Io = new Io
+  class Io extends Bundle {
+    val apb: Apb4                    = slave(Apb4(Apb4Config(8, 32)))
+    val xip: SpiXdrMasterCtrl.XipBus = slave(SpiXdrMasterCtrl.XipBus(p.xip))
+    val spi: SpiXdrMaster            = master(SpiXdrMaster(p.ctrl.spi))
+    val interrupt: Bool              = out Bool ()
   }
   private val ctrl    = SpiXdrMasterCtrl(p.ctrl)
   private val factory = Apb4SlaveFactory(io.apb)

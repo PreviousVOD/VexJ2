@@ -1,13 +1,14 @@
 package j2.core
 
 import spinal.core._
+import scala.language.postfixOps
 
 final class J2Status extends Bundle {
-  val t             = Bool()
-  val s             = Bool()
-  val q             = Bool()
-  val m             = Bool()
-  val interruptMask = UInt(4 bits)
+  val t: Bool             = Bool()
+  val s: Bool             = Bool()
+  val q: Bool             = Bool()
+  val m: Bool             = Bool()
+  val interruptMask: UInt = UInt(4 bits)
 
   def asUInt: UInt = {
     val value = U(0, 32 bits)
@@ -36,31 +37,32 @@ object J2Status {
 }
 
 final class J2Datapath extends Component {
-  val io = new Bundle {
-    val ex              = in(new J2ExControl)
-    val exStall         = in(new J2ExStallControl)
-    val regX            = in UInt (32 bits)
-    val regY            = in UInt (32 bits)
-    val reg0            = in UInt (32 bits)
-    val pc              = in UInt (32 bits)
-    val sr              = in(new J2Status)
-    val mach            = in UInt (32 bits)
-    val macl            = in UInt (32 bits)
-    val wbus            = in UInt (32 bits)
-    val yOverrideEnable = in Bool ()
-    val yOverride       = in UInt (32 bits)
+  val io: Io = new Io
+  class Io extends Bundle {
+    val ex: J2ExControl           = in(new J2ExControl)
+    val exStall: J2ExStallControl = in(new J2ExStallControl)
+    val regX: UInt                = in UInt (32 bits)
+    val regY: UInt                = in UInt (32 bits)
+    val reg0: UInt                = in UInt (32 bits)
+    val pc: UInt                  = in UInt (32 bits)
+    val sr: J2Status              = in(new J2Status)
+    val mach: UInt                = in UInt (32 bits)
+    val macl: UInt                = in UInt (32 bits)
+    val wbus: UInt                = in UInt (32 bits)
+    val yOverrideEnable: Bool     = in Bool ()
+    val yOverride: UInt           = in UInt (32 bits)
 
-    val xbus             = out UInt (32 bits)
-    val ybus             = out UInt (32 bits)
-    val zbus             = out UInt (32 bits)
-    val memoryAddress    = out UInt (32 bits)
-    val memoryWriteData  = out UInt (32 bits)
-    val arithmeticResult = out UInt (33 bits)
-    val logicResult      = out UInt (32 bits)
-    val shiftResult      = out UInt (32 bits)
-    val shiftT           = out Bool ()
-    val arithmeticSr     = out(new J2Status)
-    val logicSr          = out(new J2Status)
+    val xbus: UInt             = out UInt (32 bits)
+    val ybus: UInt             = out UInt (32 bits)
+    val zbus: UInt             = out UInt (32 bits)
+    val memoryAddress: UInt    = out UInt (32 bits)
+    val memoryWriteData: UInt  = out UInt (32 bits)
+    val arithmeticResult: UInt = out UInt (33 bits)
+    val logicResult: UInt      = out UInt (32 bits)
+    val shiftResult: UInt      = out UInt (32 bits)
+    val shiftT: Bool           = out Bool ()
+    val arithmeticSr: J2Status = out(new J2Status)
+    val logicSr: J2Status      = out(new J2Status)
   }
 
   io.xbus := io.ex.xSelect.mux(

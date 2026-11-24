@@ -11,16 +11,19 @@ import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
 import spinal.lib.io.TriStateArray
+import scala.language.postfixOps
 
 class BoardSocSpec extends munit.FunSuite {
   class Probe(board: String, config: J2SocConfig) extends Component {
     setDefinitionName(s"${board.replace('-', '_')}_peripheral_test_${config.sramBytes}")
-    val io = new Bundle {
-      val memory         = master(J2Ahb.subordinate())
-      val uartTx         = out Bool ()
-      val uartRx         = in Bool ()
-      val result, enable = out Bits (8 bits)
-      val gpioInput      = in Bits (32 bits)
+    val io: Io = new Io
+    class Io extends Bundle {
+      val memory: Ahb5    = master(J2Ahb.subordinate())
+      val uartTx: Bool    = out Bool ()
+      val uartRx: Bool    = in Bool ()
+      val result: Bits    = out Bits (8 bits)
+      val enable: Bits    = out Bits (8 bits)
+      val gpioInput: Bits = in Bits (32 bits)
     }
     def connect(
         memory: Ahb5,

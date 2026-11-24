@@ -5,16 +5,24 @@ import j2.bus.J2AddressMap
 import j2.bus.ahb5._
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
+import spinal.core.fiber.Handle
+import scala.language.postfixOps
 
 final class J2MemoryPlugin(masterId: Int = 1) extends FiberPlugin with J2MemoryService {
-  val allocation = during build new Area {
-    val port                           = new J2MemoryPort
-    val wbData, maData                 = RegInit(U(0, 32 bits))
-    val wbValid, maValid               = RegInit(True)
-    val pending, active, locked, fault = RegInit(False)
-    val addressSent                    = RegInit(False)
-    val lockFinished                   = RegInit(False)
-    val faultPc                        = RegInit(U(0, 32 bits))
+  val allocation: Handle[Allocation] = during build new Allocation
+  class Allocation extends Area {
+    val port: J2MemoryPort = new J2MemoryPort
+    val wbData: UInt       = RegInit(U(0, 32 bits))
+    val maData: UInt       = RegInit(U(0, 32 bits))
+    val wbValid: Bool      = RegInit(True)
+    val maValid: Bool      = RegInit(True)
+    val pending: Bool      = RegInit(False)
+    val active: Bool       = RegInit(False)
+    val locked: Bool       = RegInit(False)
+    val fault: Bool        = RegInit(False)
+    val addressSent: Bool  = RegInit(False)
+    val lockFinished: Bool = RegInit(False)
+    val faultPc: UInt      = RegInit(U(0, 32 bits))
     port.read      := wbData
     port.readValid := wbValid
     port.active    := active
@@ -24,27 +32,30 @@ final class J2MemoryPlugin(masterId: Int = 1) extends FiberPlugin with J2MemoryS
   }
   override def memory: J2MemoryPort = allocation.get.port
 
-  val logic = during build new Area {
-    val a     = allocation.get
-    val io    = host[J2CoreBusService].dataBus
-    val s     = host[J2ScheduleService].schedule
-    val e     = host[J2ExecuteService].execute
-    val t     = host[J2TrapService].trap
-    val ma    = s.state.maRequest
-    val ex    = s.state.ex
-    val issue = s.advance && s.state.exAction.memoryIssue && !a.active && !a.fault
-    val misaligned =
+  val logic: Handle[Logic] = during build new Logic
+  class Logic extends Area {
+    val a: Allocation       = allocation.get
+    val io: Ahb5Master      = host[J2CoreBusService].dataBus
+    val s: J2SchedulePort   = host[J2ScheduleService].schedule
+    val e: J2ExecutePort    = host[J2ExecuteService].execute
+    val t: J2TrapPort       = host[J2TrapService].trap
+    val ma: J2MemoryRequest = s.state.maRequest
+    val ex: J2ExControl     = s.state.ex
+    val issue: Bool         = s.advance && s.state.exAction.memoryIssue && !a.active && !a.fault
+    val misaligned: Bool =
       (ex.memorySize === J2MemSize.WORD && e.memoryAddress(0)) ||
         (ex.memorySize === J2MemSize.LONG && e.memoryAddress(1 downto 0) =/= 0)
     a.port.issued := issue
     a.port.entryFault := t.inService && ((a.active && a.addressSent && io.HREADY && io.HRESP) || (issue && misaligned))
 
     io.address.HADDR := ma.address
-    val boot = new Area {
-      val reset              = host[J2ResetService].reset
-      val captured           = RegInit(False)
-      val vectorPc, vectorSp = Reg(UInt(32 bits)) init 0
-      val remaining          = Reg(UInt(2 bits)) init 2
+    val boot: Boot = new Boot
+    class Boot extends Area {
+      val reset: J2ResetPort = host[J2ResetService].reset
+      val captured: Bool     = RegInit(False)
+      val vectorPc: UInt     = Reg(UInt(32 bits)) init 0
+      val vectorSp: UInt     = Reg(UInt(32 bits)) init 0
+      val remaining: UInt    = Reg(UInt(2 bits)) init 2
       // Snapshot once on leaving reset; running writes affect only the next reset.
       when(!captured) {
         vectorPc := reset.vector
@@ -65,7 +76,7 @@ final class J2MemoryPlugin(masterId: Int = 1) extends FiberPlugin with J2MemoryS
     )
     io.address.HBURST := Ahb5Burst.SINGLE
     // Both shared IP and private PPB data accesses are non-cacheable.
-    val deviceAccess =
+    val deviceAccess: Bool =
       J2AddressMap.externalIp.hit(io.address.HADDR) || J2AddressMap.ppb.hit(io.address.HADDR)
     io.address.HPROT     := Mux(deviceAccess, B"0011", B"1011")
     io.address.HMASTER   := masterId
@@ -82,7 +93,7 @@ final class J2MemoryPlugin(masterId: Int = 1) extends FiberPlugin with J2MemoryS
       J2MemSize.LONG -> ma.data.asBits
     )
     when(a.active && !a.addressSent && io.HREADY)(a.addressSent := True)
-    val byte = ma
+    val byte: Bits = ma
       .address(1 downto 0)
       .mux(
         0 -> io.HRDATA(31 downto 24),
@@ -90,8 +101,8 @@ final class J2MemoryPlugin(masterId: Int = 1) extends FiberPlugin with J2MemoryS
         2 -> io.HRDATA(15 downto 8),
         3 -> io.HRDATA(7 downto 0)
       )
-    val word = Mux(ma.address(1), io.HRDATA(15 downto 0), io.HRDATA(31 downto 16))
-    val aligned = ma.size.mux(
+    val word: Bits = Mux(ma.address(1), io.HRDATA(15 downto 0), io.HRDATA(31 downto 16))
+    val aligned: UInt = ma.size.mux(
       J2MemSize.BYTE -> byte.asSInt.resize(32).asUInt,
       J2MemSize.WORD -> word.asSInt.resize(32).asUInt,
       J2MemSize.LONG -> io.HRDATA.asUInt

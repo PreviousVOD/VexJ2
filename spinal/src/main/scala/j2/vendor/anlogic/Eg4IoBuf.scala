@@ -2,22 +2,23 @@ package j2.vendor.anlogic
 
 import spinal.core._
 import spinal.lib.io.TriStateArray
+import scala.language.postfixOps
 
 final class Eg4IoBuf extends BlackBox {
-  val ipad   = in Bool ()
-  val opad   = out Bool ()
-  val bpad   = inout(Analog(Bool()))
-  val rst    = in Bool ()
-  val ce     = in Bool ()
-  val isclk  = in Bool ()
-  val ipclk  = in Bool ()
-  val osclk  = in Bool ()
-  val opclk  = in Bool ()
-  val ts     = in Bool ()
-  val doData = in Bits (4 bits)
+  val ipad: Bool   = in Bool ()
+  val opad: Bool   = out Bool ()
+  val bpad: Bool   = inout(Analog(Bool()))
+  val rst: Bool    = in Bool ()
+  val ce: Bool     = in Bool ()
+  val isclk: Bool  = in Bool ()
+  val ipclk: Bool  = in Bool ()
+  val osclk: Bool  = in Bool ()
+  val opclk: Bool  = in Bool ()
+  val ts: Bool     = in Bool ()
+  val doData: Bits = in Bits (4 bits)
   doData.setName("do")
-  val di  = out Bool ()
-  val diq = out Bits (4 bits)
+  val di: Bool  = out Bool ()
+  val diq: Bits = out Bits (4 bits)
   setDefinitionName("EG_PHY_PAD")
   addGeneric("MODE", "BI")
   addGeneric("TSMUX", "TS")

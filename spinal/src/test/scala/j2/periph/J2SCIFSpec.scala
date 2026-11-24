@@ -3,12 +3,13 @@ package j2.periph
 import spinal.core.sim._
 import scala.collection.mutable.ArrayBuffer
 import scala.language.reflectiveCalls
+import j2.bus.apb.Apb4
 
 class J2SCIFSpec extends munit.FunSuite {
   class Rig(val dut: J2SCIF) {
-    val b      = dut.io.bus
-    var cycles = 0
-    val tx     = ArrayBuffer[Boolean]()
+    val b: Apb4                  = dut.io.bus
+    var cycles: Int              = 0
+    val tx: ArrayBuffer[Boolean] = ArrayBuffer[Boolean]()
     b.PSEL          #= 0; b.PENABLE                   #= false; b.PWRITE #= false; b.PADDR #= 0
     b.PWDATA        #= 0; b.PSTRB                     #= 0; b.PPROT      #= 0
     dut.io.uart.rxd #= true; dut.clockDomain.clockSim #= false

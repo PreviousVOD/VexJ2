@@ -5,20 +5,25 @@ import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
 import scala.collection.mutable
+import spinal.lib.bus.wishbone.Wishbone
+import scala.language.postfixOps
 
 class J2AtomicBusSpec extends munit.FunSuite {
   test("TAS retains arbitration across read-modify-write gaps, bus waits, and reset") {
     class Probe extends Component {
-      val io = new Bundle {
-        val ibus, dbus        = master(J2Wishbone())
-        val competitor        = slave(J2Wishbone())
-        val cpuCycle, cpuLock = out Bool ()
+      val io: Io = new Io
+      class Io extends Bundle {
+        val ibus: Wishbone       = master(J2Wishbone())
+        val dbus: Wishbone       = master(J2Wishbone())
+        val competitor: Wishbone = slave(J2Wishbone())
+        val cpuCycle: Bool       = out Bool ()
+        val cpuLock: Bool        = out Bool ()
       }
-      val cpu = new J2WishboneCoreFixture(exposeDebug = false)
+      val cpu: J2WishboneCoreFixture = new J2WishboneCoreFixture(exposeDebug = false)
       cpu.io.event.valid := False
       cpu.io.event.payload.assignFromBits(B(0, cpu.io.event.payload.getBitsWidth bits))
       io.ibus <> cpu.io.ibus
-      val arbiter = new J2WishboneArbiter(2)
+      val arbiter: J2WishboneArbiter = new J2WishboneArbiter(2)
       arbiter.io.inputs(0) <> cpu.io.dbus
       arbiter.io.inputs(1) <> io.competitor
       io.dbus <> arbiter.io.output

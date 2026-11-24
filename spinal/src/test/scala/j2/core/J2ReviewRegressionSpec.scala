@@ -1,4 +1,5 @@
 package j2.core
+
 import j2.bus._
 import j2.bus.ahb5._
 import spinal.lib.bus.misc.SizeMapping
@@ -6,27 +7,33 @@ import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
 import scala.collection.mutable
+import spinal.lib.bus.wishbone.Wishbone
+import scala.language.postfixOps
 class J2ReviewRegressionSpec extends munit.FunSuite {
   test(
     "AHB TAS releases its domain before fetching and preserves an immediate conditional branch"
   ) {
     class SharedMemory extends Component {
-      val io = new Bundle {
-        val bus                                     = master(J2Wishbone())
-        val pc                                      = out UInt (32 bits)
-        val instructionPending, dataPending, locked = out Bool ()
-        val competitor                              = slave(J2Ahb.manager())
+      val io: Io = new Io
+      class Io extends Bundle {
+        val bus: Wishbone            = master(J2Wishbone())
+        val pc: UInt                 = out UInt (32 bits)
+        val instructionPending: Bool = out Bool ()
+        val dataPending: Bool        = out Bool ()
+        val locked: Bool             = out Bool ()
+        val competitor: Ahb5Master   = slave(J2Ahb.manager())
       }
-      val cpu = new J2Core
+      val cpu: J2Core = new J2Core
       cpu.io.resetRequest := False
       cpu.io.resetVector  := 0
       cpu.io.interrupts   := 0
       cpu.io.nmi          := True
-      val matrix = new Ahb5Interconnect(J2Ahb.config, 3, Seq(SizeMapping(0, 0x1000)))
+      val matrix: Ahb5Interconnect =
+        new Ahb5Interconnect(J2Ahb.config, 3, Seq(SizeMapping(0, 0x1000)))
       matrix.io.managers(0) <> cpu.io.ibus
       matrix.io.managers(1) <> cpu.io.dbus
       matrix.io.managers(2) <> io.competitor
-      val target = new J2AhbToWishbone
+      val target: J2AhbToWishbone = new J2AhbToWishbone
       target.io.ahb <> matrix.io.subordinates(0)
       io.bus <> target.io.wb
       io.pc                 := cpu.io.pc

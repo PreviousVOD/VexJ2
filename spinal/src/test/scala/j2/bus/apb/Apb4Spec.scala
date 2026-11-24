@@ -4,26 +4,28 @@ import j2.bus.ahb5._
 import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
+import scala.language.postfixOps
 
 class Apb4Spec extends munit.FunSuite {
   class Registers extends Component {
-    val io = new Bundle {
-      val bus    = slave(Apb4(Apb4Config(8, 32)))
-      val stall  = in Bool ()
-      val writes = out UInt (8 bits)
+    val io: Io = new Io
+    class Io extends Bundle {
+      val bus: Apb4    = slave(Apb4(Apb4Config(8, 32)))
+      val stall: Bool  = in Bool ()
+      val writes: UInt = out UInt (8 bits)
     }
-    val factory = Apb4SlaveFactory(io.bus)
-    val low     = factory.createReadAndWrite(Bits(16 bits), 0, 0) init (0)
-    val high    = factory.createReadAndWrite(Bits(16 bits), 0, 16) init (0)
-    val w1c     = Reg(Bits(32 bits)) init (BigInt("ffffffff", 16))
-    val w0c     = Reg(Bits(32 bits)) init (BigInt("ffffffff", 16))
-    val w1s     = Reg(Bits(32 bits)) init (0)
-    val w0s     = Reg(Bits(32 bits)) init (0)
+    val factory: Apb4SlaveFactory = Apb4SlaveFactory(io.bus)
+    val low: Bits                 = factory.createReadAndWrite(Bits(16 bits), 0, 0) init (0)
+    val high: Bits                = factory.createReadAndWrite(Bits(16 bits), 0, 16) init (0)
+    val w1c: Bits                 = Reg(Bits(32 bits)) init (BigInt("ffffffff", 16))
+    val w0c: Bits                 = Reg(Bits(32 bits)) init (BigInt("ffffffff", 16))
+    val w1s: Bits                 = Reg(Bits(32 bits)) init (0)
+    val w0s: Bits                 = Reg(Bits(32 bits)) init (0)
     factory.readAndClearOnSet(w1c, 4)
     factory.withOffset(4).withOffset(4).clearOnClear(w0c, 0); factory.read(w0c, 8)
     factory.readAndSetOnSet(w1s, 12)
     factory.withOffset(16).setOnClear(w0s, 0); factory.read(w0s, 16)
-    val count = Reg(UInt(8 bits)) init (0)
+    val count: UInt = Reg(UInt(8 bits)) init (0)
     factory.requireWriteStrobes(20, 3)
     factory.onWrite(20)(count := count + 1)
     factory.read(count, 20)
@@ -96,11 +98,12 @@ class Apb4Spec extends munit.FunSuite {
   }
 
   class BridgeProbe(config: Ahb5Config, wordInvariantBigEndian: Boolean) extends Component {
-    val io = new Bundle {
-      val ahb = slave(Ahb5Master(config))
-      val apb = master(Apb4(Apb4Config(config.addressWidth, config.dataWidth)))
+    val io: Io = new Io
+    class Io extends Bundle {
+      val ahb: Ahb5Master = slave(Ahb5Master(config))
+      val apb: Apb4       = master(Apb4(Apb4Config(config.addressWidth, config.dataWidth)))
     }
-    val bridge = new Ahb5ToApb4Bridge(config, wordInvariantBigEndian)
+    val bridge: Ahb5ToApb4Bridge = new Ahb5ToApb4Bridge(config, wordInvariantBigEndian)
     bridge.io.ahb.address                         := io.ahb.address
     bridge.io.ahb.HWDATA                          := io.ahb.HWDATA
     if (config.writeStrobes) bridge.io.ahb.HWSTRB := io.ahb.HWSTRB

@@ -13,13 +13,15 @@ import spinal.lib.io.TriStateArray
 
 /** Pin-facing contract shared by Wukong SoCs; composition remains board-owned. */
 abstract class J2WukongSocBase extends Component {
-  val io = new Bundle {
-    val memory        = master(J2Ahb.subordinate())
-    val uartRx        = in Bool ()
-    val uartTx        = out Bool ()
-    val gpio          = master(TriStateArray(24))
-    val spiCs, spiClk = out Bool ()
-    val spiData       = master(TriStateArray(4))
+  val io: Io = new Io
+  class Io extends Bundle {
+    val memory: Ahb5           = master(J2Ahb.subordinate())
+    val uartRx: Bool           = in Bool ()
+    val uartTx: Bool           = out Bool ()
+    val gpio: TriStateArray    = master(TriStateArray(24))
+    val spiCs: Bool            = out Bool ()
+    val spiClk: Bool           = out Bool ()
+    val spiData: TriStateArray = master(TriStateArray(4))
   }
 }
 

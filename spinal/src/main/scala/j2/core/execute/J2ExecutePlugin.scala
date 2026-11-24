@@ -3,11 +3,13 @@ package j2.core.execute
 import j2.core._
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
+import spinal.core.fiber.Handle
 
 final class J2ExecutePlugin extends FiberPlugin with J2ExecuteService {
-  val allocation = during build new Area {
-    val port     = new J2ExecutePort
-    val datapath = new J2Datapath
+  val allocation: Handle[Allocation] = during build new Allocation
+  class Allocation extends Area {
+    val port: J2ExecutePort  = new J2ExecutePort
+    val datapath: J2Datapath = new J2Datapath
     port.xbus             := datapath.io.xbus
     port.ybus             := datapath.io.ybus
     port.zbus             := datapath.io.zbus
@@ -20,13 +22,14 @@ final class J2ExecutePlugin extends FiberPlugin with J2ExecuteService {
   }
   override def execute: J2ExecutePort = allocation.get.port
 
-  val logic = during build new Area {
-    val io  = allocation.get.datapath.io
-    val s   = host[J2ScheduleService].schedule
-    val r   = host[J2RegisterService].registers
-    val pc  = host[J2ArchitecturalService].architectural
-    val m   = host[J2MemoryService].memory
-    val mul = host[J2MultiplyService].multiply
+  val logic: Handle[Logic] = during build new Logic
+  class Logic extends Area {
+    val io: J2Datapath#Io       = allocation.get.datapath.io
+    val s: J2SchedulePort       = host[J2ScheduleService].schedule
+    val r: J2RegisterPort       = host[J2RegisterService].registers
+    val pc: J2ArchitecturalPort = host[J2ArchitecturalService].architectural
+    val m: J2MemoryPort         = host[J2MemoryService].memory
+    val mul: J2MultiplyPort     = host[J2MultiplyService].multiply
     io.ex              := s.state.ex
     io.exStall         := s.state.exAction
     io.regX            := r.x

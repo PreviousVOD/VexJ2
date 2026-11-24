@@ -3,6 +3,7 @@ package j2.bus.ahb5
 import spinal.core._
 import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
+import scala.language.postfixOps
 
 /** Per-manager routing. One outstanding request means its captured address also owns the response.
   * Reservation decoding is independent of transfer validity, so an IDLE unlock is never lost.
@@ -11,15 +12,16 @@ private[ahb5] class Ahb5Router(config: Ahb5Config, mappings: Seq[SizeMapping], a
     extends Component {
   require(mappings.nonEmpty)
   require(access.forall(i => i >= 0 && i < mappings.size))
-  val io = new Bundle {
-    val input   = slave(Ahb5Transport(config))
-    val outputs = Vec(master(Ahb5Transport(config)), mappings.size)
+  val io: Io = new Io
+  class Io extends Bundle {
+    val input: Ahb5Transport        = slave(Ahb5Transport(config))
+    val outputs: Vec[Ahb5Transport] = Vec(master(Ahb5Transport(config)), mappings.size)
   }
-  val hits = mappings.zipWithIndex.map { case (mapping, index) =>
+  val hits: Seq[Bool] = mappings.zipWithIndex.map { case (mapping, index) =>
     if (access(index)) mapping.hit(io.input.request.control.HADDR) else False
   }
-  val miss         = !hits.reduce(_ || _)
-  val errorPending = RegInit(False)
+  val miss: Bool         = !hits.reduce(_ || _)
+  val errorPending: Bool = RegInit(False)
   when(io.input.request.fire && miss)(errorPending := True)
   when(io.input.response.fire)(errorPending        := False)
 
@@ -45,9 +47,12 @@ private[ahb5] class Ahb5Router(config: Ahb5Config, mappings: Seq[SizeMapping], a
 
 /** Default subordinate (section 4.2): IDLE/BUSY get OKAY; real accesses get two-cycle ERROR. */
 class Ahb5DefaultSubordinate(config: Ahb5Config) extends Component {
-  val io      = new Bundle { val bus = slave(Ahb5(config)) }
-  val pending = RegInit(False)
-  val second  = RegInit(False)
+  val io: Io = new Io
+  class Io extends Bundle {
+    val bus: Ahb5 = slave(Ahb5(config))
+  }
+  val pending: Bool = RegInit(False)
+  val second: Bool  = RegInit(False)
   io.bus.HREADYOUT := !pending || second
   io.bus.HRESP     := pending
   io.bus.HRDATA    := 0
@@ -71,15 +76,16 @@ class Ahb5Decoder(config: Ahb5Config, mappings: Seq[SizeMapping]) extends Compon
         ) << config.addressWidth) && m.base % 1024 == 0 && m.size % 1024 == 0
     )
   )
-  val io = new Bundle {
-    val input   = slave(Ahb5Master(config))
-    val outputs = Vec(master(Ahb5(config)), mappings.size)
+  val io: Io = new Io
+  class Io extends Bundle {
+    val input: Ahb5Master  = slave(Ahb5Master(config))
+    val outputs: Vec[Ahb5] = Vec(master(Ahb5(config)), mappings.size)
   }
-  val default    = new Ahb5DefaultSubordinate(config)
-  val outputs    = io.outputs.toSeq :+ default.io.bus
-  val hits       = mappings.map(_.hit(io.input.address.HADDR))
-  val selections = hits :+ !hits.reduce(_ || _)
-  val dataSelect = Reg(UInt(log2Up(outputs.size) bits)) init (mappings.size)
+  val default: Ahb5DefaultSubordinate = new Ahb5DefaultSubordinate(config)
+  val outputs: Seq[Ahb5]              = io.outputs.toSeq :+ default.io.bus
+  val hits: Seq[Bool]                 = mappings.map(_.hit(io.input.address.HADDR))
+  val selections: Seq[Bool]           = hits :+ !hits.reduce(_ || _)
+  val dataSelect: UInt                = Reg(UInt(log2Up(outputs.size) bits)) init (mappings.size)
   when(io.input.HREADY)(dataSelect := OHToUInt(selections))
   for ((output, selected) <- outputs.zip(selections)) {
     output.address                         := io.input.address
@@ -106,9 +112,10 @@ class Ahb5SubordinateDecoder(config: Ahb5Config, mappings: Seq[SizeMapping]) ext
         ) << config.addressWidth) && m.base % 1024 == 0 && m.size % 1024 == 0
     )
   )
-  val io = new Bundle {
-    val input   = slave(Ahb5(config))
-    val outputs = Vec(master(Ahb5(config)), mappings.size)
+  val io: Io = new Io
+  class Io extends Bundle {
+    val input: Ahb5        = slave(Ahb5(config))
+    val outputs: Vec[Ahb5] = Vec(master(Ahb5(config)), mappings.size)
   }
   private val default    = new Ahb5DefaultSubordinate(config)
   private val outputs    = io.outputs.toSeq :+ default.io.bus

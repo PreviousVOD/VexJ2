@@ -12,9 +12,9 @@ final case class BoardProfile(values: Map[String, String]) {
     val value = text(key)
     if (value.startsWith("0x")) BigInt(value.drop(2), 16) else BigInt(value)
   }
-  val name    = text("name")
-  val clockHz = number("clockHz").toInt
-  val usePll  = number("usePll") == 1
+  val name: String    = text("name")
+  val clockHz: Int    = number("clockHz").toInt
+  val usePll: Boolean = number("usePll") == 1
   require(number("usePll") == 0 || number("usePll") == 1)
   require(clockHz > 0 && number("clockHz").isValidInt)
   require(text("uartDevice").nonEmpty && number("uartBaud").isValidInt && number("uartBaud") > 0)
@@ -27,9 +27,10 @@ final case class BoardProfile(values: Map[String, String]) {
   require(number("xipBase") >= 0 && number("xipBase") + number("xipBytes") <= (BigInt(1) << 32))
   require(number("memoryBase") % 16 == 0)
   def socConfig(romHex: String): J2SocConfig = J2SocConfig(
-    clockHz             = clockHz,
-    udiIdcode = if (values.contains("udiIdcode")) number("udiIdcode")
-                else j2.core.J2CoreConfig.defaultUdiIdcode,
+    clockHz = clockHz,
+    udiIdcode =
+      if (values.contains("udiIdcode")) number("udiIdcode")
+      else j2.core.J2CoreConfig.defaultUdiIdcode,
     romHex              = romHex,
     xipBase             = number("xipBase"),
     xipBytes            = number("xipBytes"),

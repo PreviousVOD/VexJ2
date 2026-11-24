@@ -4,6 +4,7 @@ import j2.soc.J2SocConfig
 import spinal.core._
 import j2.vendor.xilinx.XilinxIoBuf
 import spinal.lib._
+import scala.language.postfixOps
 
 /** Wukong SoC with a serialized AHB5/CDC bridge to the native MIG interface. */
 final class J2Wukong(
@@ -12,24 +13,36 @@ final class J2Wukong(
     definitionName: String = "j2_wukong_v1"
 ) extends Component {
   setDefinitionName(definitionName)
-  val io = new Bundle {
-    val clk50, reset_n, uart_rx                         = in Bool ()
-    val uart_tx                                         = out Bool ()
-    val led_n                                           = out Bits (2 bits)
-    val gpio                                            = inout(Analog(Bits(24 bits)))
-    val flash_cs_n, flash_clk                           = out Bool ()
-    val flash_dq                                        = inout(Analog(Bits(4 bits)))
-    val ddr3_addr                                       = out Bits (14 bits)
-    val ddr3_ba                                         = out Bits (3 bits)
-    val ddr3_cas_n, ddr3_ras_n, ddr3_reset_n, ddr3_we_n = out Bool ()
-    val ddr3_ck_n, ddr3_ck_p, ddr3_cke, ddr3_odt        = out Bits (1 bits)
-    val ddr3_dm                                         = out Bits (2 bits)
-    val ddr3_dq                                         = inout(Analog(Bits(16 bits)))
-    val ddr3_dqs_n, ddr3_dqs_p                          = inout(Analog(Bits(2 bits)))
+  val io: Io = new Io
+  class Io extends Bundle {
+    val clk50: Bool        = in Bool ()
+    val reset_n: Bool      = in Bool ()
+    val uart_rx: Bool      = in Bool ()
+    val uart_tx: Bool      = out Bool ()
+    val led_n: Bits        = out Bits (2 bits)
+    val gpio: Bits         = inout(Analog(Bits(24 bits)))
+    val flash_cs_n: Bool   = out Bool ()
+    val flash_clk: Bool    = out Bool ()
+    val flash_dq: Bits     = inout(Analog(Bits(4 bits)))
+    val ddr3_addr: Bits    = out Bits (14 bits)
+    val ddr3_ba: Bits      = out Bits (3 bits)
+    val ddr3_cas_n: Bool   = out Bool ()
+    val ddr3_ras_n: Bool   = out Bool ()
+    val ddr3_reset_n: Bool = out Bool ()
+    val ddr3_we_n: Bool    = out Bool ()
+    val ddr3_ck_n: Bits    = out Bits (1 bits)
+    val ddr3_ck_p: Bits    = out Bits (1 bits)
+    val ddr3_cke: Bits     = out Bits (1 bits)
+    val ddr3_odt: Bits     = out Bits (1 bits)
+    val ddr3_dm: Bits      = out Bits (2 bits)
+    val ddr3_dq: Bits      = inout(Analog(Bits(16 bits)))
+    val ddr3_dqs_n: Bits   = inout(Analog(Bits(2 bits)))
+    val ddr3_dqs_p: Bits   = inout(Analog(Bits(2 bits)))
   }
   noIoPrefix()
-  val pll                         = new WukongSocMmcm(config.clockHz)
-  val clockBuffer, feedbackBuffer = new XilinxBufg
+  val pll: WukongSocMmcm         = new WukongSocMmcm(config.clockHz)
+  val clockBuffer: XilinxBufg    = new XilinxBufg
+  val feedbackBuffer: XilinxBufg = new XilinxBufg
   pll.CLKIN1       := io.clk50
   pll.RST          := !io.reset_n
   pll.PWRDWN       := False
@@ -37,8 +50,10 @@ final class J2Wukong(
   pll.CLKFBIN      := feedbackBuffer.O
   clockBuffer.I    := pll.CLKOUT0
 
-  val ddrClocks                            = new WukongDdrMmcm
-  val ddrFeedback, ddrSystem, ddrReference = new XilinxBufg
+  val ddrClocks: WukongDdrMmcm = new WukongDdrMmcm
+  val ddrFeedback: XilinxBufg  = new XilinxBufg
+  val ddrSystem: XilinxBufg    = new XilinxBufg
+  val ddrReference: XilinxBufg = new XilinxBufg
   ddrClocks.CLKIN1  := io.clk50
   ddrClocks.RST     := !io.reset_n
   ddrClocks.PWRDWN  := False
@@ -46,7 +61,7 @@ final class J2Wukong(
   ddrClocks.CLKFBIN := ddrFeedback.O
   ddrSystem.I       := ddrClocks.CLKOUT0
   ddrReference.I    := ddrClocks.CLKOUT1
-  val mig = new WukongMig
+  val mig: WukongMig = new WukongMig
   mig.sys_clk_i := ddrSystem.O; mig.clk_ref_i := ddrReference.O
   // KEY0 resets MIG and both clock generators. Clock loss also resets MIG;
   // calibration readiness must never feed back into MIG's own reset.
@@ -58,7 +73,7 @@ final class J2Wukong(
   io.ddr3_ck_n    := mig.ddr3_ck_n; io.ddr3_ck_p    := mig.ddr3_ck_p
   io.ddr3_cke     := mig.ddr3_cke; io.ddr3_odt      := mig.ddr3_odt; io.ddr3_dm := mig.ddr3_dm
   io.ddr3_dq <> mig.ddr3_dq; io.ddr3_dqs_n <> mig.ddr3_dqs_n; io.ddr3_dqs_p <> mig.ddr3_dqs_p
-  val resetController = new XilinxSystemReset
+  val resetController: XilinxSystemReset = new XilinxSystemReset
   resetController.slowest_sync_clk := clockBuffer.O
   resetController.ext_reset_in     := !io.reset_n
   resetController.mb_debug_sys_rst := False
@@ -66,11 +81,12 @@ final class J2Wukong(
   // but release the auxiliary reset request only after two SoC clock edges.
   // Register readiness in its source domain so the asynchronous reset input
   // cannot glitch when calibration and UI reset change at the same edge.
-  val uiReadiness = new ClockingArea(ClockDomain(mig.ui_clk, mig.ui_clk_sync_rst)) {
-    val ready = RegNext(mig.init_calib_complete) init False
+  val uiReadiness: UiReadiness = new UiReadiness
+  class UiReadiness extends ClockingArea(ClockDomain(mig.ui_clk, mig.ui_clk_sync_rst)) {
+    val ready: Bool = RegNext(mig.init_calib_complete) init False
   }
-  val ddrNotReady = !uiReadiness.ready
-  val ddrReadyReset = ResetCtrl
+  val ddrNotReady: Bool = !uiReadiness.ready
+  val ddrReadyReset: Bool = ResetCtrl
     .asyncAssertSyncDeassert(
       ddrNotReady,
       ClockDomain(clockBuffer.O)
@@ -78,20 +94,20 @@ final class J2Wukong(
     .setName("ddrReadyReset")
   resetController.aux_reset_in := ddrReadyReset
   resetController.dcm_locked   := pll.LOCKED && ddrClocks.LOCKED
-  val domain = ClockDomain(
+  val domain: ClockDomain = ClockDomain(
     clockBuffer.O,
     resetController.peripheral_reset(0),
     frequency = FixedFrequency(config.clockHz Hz)
   )
-  val soc = domain(socFactory(config))
+  val soc: J2WukongSocBase = domain(socFactory(config))
   soc.io.uartRx := io.uart_rx
   io.uart_tx    := soc.io.uartTx
-  val uiClock            = ClockDomain(mig.ui_clk, frequency = FixedFrequency(83333333 Hz))
-  val bridgeResetRequest = Bool()
+  val uiClock: ClockDomain     = ClockDomain(mig.ui_clk, frequency = FixedFrequency(83333333 Hz))
+  val bridgeResetRequest: Bool = Bool()
   bridgeResetRequest := domain.isResetActive
-  val bridgeReset =
+  val bridgeReset: Bool =
     ResetCtrl.asyncAssertSyncDeassert(bridgeResetRequest, uiClock).setName("bridgeReset")
-  val bridge = new J2AhbDdrBridge(
+  val bridge: J2AhbDdrBridge = new J2AhbDdrBridge(
     domain,
     uiClock.copy(reset = bridgeReset),
     config.memoryBase,

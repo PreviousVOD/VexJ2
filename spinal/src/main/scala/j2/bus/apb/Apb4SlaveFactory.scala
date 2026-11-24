@@ -28,6 +28,7 @@ package j2.bus.apb
 import spinal.core._
 import spinal.lib.bus.misc._
 import scala.collection.Seq
+import scala.language.postfixOps
 
 object Apb4SlaveFactory {
   def apply(bus: Apb4): Apb4SlaveFactory = new Apb4SlaveFactory(bus)
@@ -60,19 +61,19 @@ class Apb4SlaveFactory(bus: Apb4) extends BusSlaveFactoryDelayed {
       rejected := True
     }
   }
-  override def readAddress()     = bus.PADDR
-  override def writeAddress()    = bus.PADDR
-  override def writeByteEnable() = bus.PSTRB
-  override def readHalt(): Unit  = bus.PREADY := False
-  override def writeHalt(): Unit = bus.PREADY := False
-  override def busDataWidth      = bus.config.dataWidth
-  override def wordAddressInc    = bus.config.bytes
+  override def readAddress(): UInt     = bus.PADDR
+  override def writeAddress(): UInt    = bus.PADDR
+  override def writeByteEnable(): Bits = bus.PSTRB
+  override def readHalt(): Unit        = bus.PREADY := False
+  override def writeHalt(): Unit       = bus.PREADY := False
+  override def busDataWidth: Int       = bus.config.dataWidth
+  override def wordAddressInc: Int     = bus.config.bytes
 
   // Spinal's generic address wrapper does not forward byte enables, and its
   // W0C/W0S helpers ignore them. Keep these semantics through nested offsets.
   override def withOffset(offset: BigInt): BusSlaveFactoryAddressWrapper =
     new BusSlaveFactoryAddressWrapper(this, offset) {
-      override def writeByteEnable() = Apb4SlaveFactory.this.writeByteEnable()
+      override def writeByteEnable(): Bits = Apb4SlaveFactory.this.writeByteEnable()
       override def withOffset(next: BigInt): BusSlaveFactoryAddressWrapper =
         Apb4SlaveFactory.this.withOffset(offset + next)
       override def clearOnClear[T <: Data](that: T, address: BigInt, bitOffset: Int = 0): T =

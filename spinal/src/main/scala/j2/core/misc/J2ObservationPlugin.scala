@@ -3,9 +3,10 @@ package j2.core.misc
 import j2.core._
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
+import spinal.core.fiber.Handle
 
 final class J2ObservationPlugin(enabled: Boolean) extends FiberPlugin {
-  val logic = during build new Area {
+  val logic: Handle[Area] = during build new Area {
     if (enabled) {
       val io = host[J2ExternalService].external
       val s  = host[J2ScheduleService].schedule

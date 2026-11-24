@@ -5,20 +5,28 @@ import j2.core.ppb.J2Ppb
 import spinal.core._
 import spinal.lib._
 import spinal.lib.misc.plugin.FiberPlugin
+import j2.bus.apb.Apb4
+import spinal.core.fiber.Handle
+import scala.language.postfixOps
 
 /** Internal register number used by the normal register-transfer pipeline in ASE mode. */
 object J2AsePc {
-  val register = 21
+  val register: Int               = 21
   def matches(opcode: UInt): Bool = opcode === M"0000----100-1011"
 }
 
 final class J2DebugPort extends Bundle {
-  val hold, mode, resetHold, wake, restart, reload = Bool()
-  val breakBefore = Bool()
-  val savedPc = UInt(32 bits)
-  val redirect                                     = Flow(UInt(32 bits))
+  val hold: Bool           = Bool()
+  val mode: Bool           = Bool()
+  val resetHold: Bool      = Bool()
+  val wake: Bool           = Bool()
+  val restart: Bool        = Bool()
+  val reload: Bool         = Bool()
+  val breakBefore: Bool    = Bool()
+  val savedPc: UInt        = UInt(32 bits)
+  val redirect: Flow[UInt] = Flow(UInt(32 bits))
   // PC, SR, SP, from least to most significant word. Owners apply this after drain.
-  val swap = Flow(Bits(96 bits))
+  val swap: Flow[Bits] = Flow(Bits(96 bits))
 }
 trait J2DebugService {
   def debug: J2DebugPort
@@ -27,45 +35,57 @@ trait J2DebugService {
 }
 
 /** Hold instruction admission, drain older effects, exchange context and refill fetch. */
-final class J2DebugPlugin(enabled: Boolean, idcode: BigInt) extends FiberPlugin with J2DebugService {
-  val allocation = during build new Area {
-    val port     = new J2DebugPort
-    val external = host[J2ExternalService]
-    val udi      = if (enabled) external.systemClock(new J2Udi(idcode)) else null
+final class J2DebugPlugin(enabled: Boolean, idcode: BigInt)
+    extends FiberPlugin
+    with J2DebugService {
+  val allocation: Handle[Allocation] = during build new Allocation
+  class Allocation extends Area {
+    val port: J2DebugPort           = new J2DebugPort
+    val external: J2ExternalService = host[J2ExternalService]
+    val udi: J2Udi                  = if (enabled) external.systemClock(new J2Udi(idcode)) else null
   }
-  override def debug     = allocation.get.port
-  private def transport  = allocation.get.udi
-  override def aseMemory = if (enabled) transport.io.aseMemory else null
-  override def registers = if (enabled) transport.io.registers else null
-  val logic = during build new Area {
-    val p = debug
+  override def debug: J2DebugPort = allocation.get.port
+  private def transport           = allocation.get.udi
+  override def aseMemory: Apb4    = if (enabled) transport.io.aseMemory else null
+  override def registers: Apb4    = if (enabled) transport.io.registers else null
+  val logic: Handle[Logic]        = during build new Logic
+  class Logic extends Area {
+    val p: J2DebugPort = debug
     if (!enabled) {
       p.breakBefore := False
-      p.savedPc := 0
+      p.savedPc     := 0
       p.hold := False; p.mode := False; p.resetHold := False; p.wake := False; p.reload := False
     }
     p.restart        := False
     p.redirect.valid := False; p.redirect.payload := 0
     p.swap.valid     := False; p.swap.payload     := 0
     if (enabled) {
-      val u                      = transport.io
-      val ext                    = host[J2ExternalService]
-      val d                      = host[J2DecodeService].decode
-      val s                      = host[J2ScheduleService].schedule
-      val t                      = host[J2TrapService].trap
-      val f                      = host[J2FetchService].fetch
-      val m                      = host[J2MemoryService].memory
-      val mul                    = host[J2MultiplyService].multiply
-      val pc                     = host[J2ArchitecturalService].architectural
-      val r                      = host[J2RegisterService].registers
-      val state                  = Reg(UInt(4 bits)) init 0
-      val slots                  = Reg(UInt(3 bits)) init 0
-      val mode, returning, error = RegInit(False)
-      val savedPc, savedSr, savedSp, resumePc, entryPc, entrySp = Reg(UInt(32 bits)) init 0
+      val u         = transport.io
+      val ext       = host[J2ExternalService]
+      val d         = host[J2DecodeService].decode
+      val s         = host[J2ScheduleService].schedule
+      val t         = host[J2TrapService].trap
+      val f         = host[J2FetchService].fetch
+      val m         = host[J2MemoryService].memory
+      val mul       = host[J2MultiplyService].multiply
+      val pc        = host[J2ArchitecturalService].architectural
+      val r         = host[J2RegisterService].registers
+      val state     = Reg(UInt(4 bits)) init 0
+      val slots     = Reg(UInt(3 bits)) init 0
+      val mode      = RegInit(False)
+      val returning = RegInit(False)
+      val error     = RegInit(False)
+      val savedPc   = Reg(UInt(32 bits)) init 0
+      val savedSr   = Reg(UInt(32 bits)) init 0
+      val savedSp   = Reg(UInt(32 bits)) init 0
+      val resumePc  = Reg(UInt(32 bits)) init 0
+      val entryPc   = Reg(UInt(32 bits)) init 0
+      val entrySp   = Reg(UInt(32 bits)) init 0
       // States: idle, drain, read PC/wait, read SP/wait, save R0/wait,
       // swap/redirect, load first opcode, redirect prefetch, wait prefetch, fatal (15).
-      val ubc = host[j2.core.ubc.J2UbcService]
-      val ubcEntry, slotHit = RegInit(False)
+      val ubc      = host[j2.core.ubc.J2UbcService]
+      val ubcEntry = RegInit(False)
+      val slotHit  = RegInit(False)
       val isReturn = mode && f.opcode === 0x004b
       val boundary = d.boundary && !d.delaySlot && !t.inService && !t.internalFault &&
         !t.halted && !f.active
@@ -75,15 +95,15 @@ final class J2DebugPlugin(enabled: Boolean, idcode: BigInt) extends FiberPlugin 
         u.imageValid && !u.resetHold
       // A slot executes with its branch. Stop at the resolved destination on the next boundary.
       when(d.delaySlot && u.imageValid && ubc.aseMatches.before.orR)(slotHit := True)
-      when(t.internalFault || u.resetHold || !u.imageValid)(slotHit := False)
+      when(t.internalFault || u.resetHold || !u.imageValid)(slotHit          := False)
       p.breakBefore := appBoundary && f.legal && ubc.aseBeforePc
       val ubcBreak = p.breakBefore || (appBoundary && slotHit)
       val start = ubcBreak || (idleBoundary && ((u.pending && !mode) || isReturn))
       val target = Mux(returning, savedPc, entryPc)
-      p.hold   := state =/= 0 || start
-      p.mode   := mode; p.resetHold := u.resetHold
-      p.wake   := p.hold || u.pending
-      p.reload := state === 9
+      p.hold        := state =/= 0 || start
+      p.mode        := mode; p.resetHold := u.resetHold
+      p.wake        := p.hold || u.pending
+      p.reload      := state === 9
       u.pins <> ext.external.udi
       u.coreReset    := ext.coreReset
       u.mode         := mode; u.entering   := p.hold; u.error    := error || t.halted
@@ -91,7 +111,7 @@ final class J2DebugPlugin(enabled: Boolean, idcode: BigInt) extends FiberPlugin 
       u.savedPc      := savedPc; u.savedSr := savedSr; u.savedSp := savedSp
       u.access.valid := False
       u.access.payload.offset := 0; u.access.payload.write := False; u.access.payload.data := 0
-      p.savedPc := savedPc
+      p.savedPc               := savedPc
       when(u.contextWrite.valid) {
         switch(u.contextWrite.payload.offset) {
           is(16)(savedPc := u.contextWrite.payload.data.asUInt)
@@ -106,11 +126,11 @@ final class J2DebugPlugin(enabled: Boolean, idcode: BigInt) extends FiberPlugin 
           savedPc := host[J2ExecuteService].execute.zbus
         }
         val srFromRegister = s.state.exMetadata.loadSr && s.state.exAction.srWriteZ && !m.fault
-        val srFromMemory = s.state.wbMetadata.loadSr && s.state.wbAction.srWriteW && m.readValid
+        val srFromMemory   = s.state.wbMetadata.loadSr && s.state.wbAction.srWriteW && m.readValid
         when(srFromRegister || srFromMemory)(savedSr := pc.nextStatus.asUInt)
       }
       when(start) {
-        state := 1; slots := 0; returning := isReturn; resumePc := f.pc
+        state    := 1; slots          := 0; returning := isReturn; resumePc := f.pc
         ubcEntry := ubcBreak; slotHit := False
       }
       when(state === 1) {

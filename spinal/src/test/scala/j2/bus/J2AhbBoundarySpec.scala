@@ -5,15 +5,17 @@ import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
+import spinal.lib.bus.wishbone.Wishbone
 
 class J2AhbBoundarySpec extends munit.FunSuite {
   test("leaf adapter captures write data in its own phase and returns exactly two ERROR cycles") {
     class Probe extends Component {
-      val io = new Bundle {
-        val bus = slave(J2Ahb.manager())
-        val wb  = master(J2Wishbone())
+      val io: Io = new Io
+      class Io extends Bundle {
+        val bus: Ahb5Master = slave(J2Ahb.manager())
+        val wb: Wishbone    = master(J2Wishbone())
       }
-      val bridge = new J2AhbToWishbone
+      val bridge: J2AhbToWishbone = new J2AhbToWishbone
       J2Ahb.connect(io.bus, bridge.io.ahb)
       io.wb <> bridge.io.wb
     }
@@ -79,12 +81,13 @@ class J2AhbBoundarySpec extends munit.FunSuite {
     "peripheral decoder qualifies address selection with HSEL and retains stalled data selection"
   ) {
     class Probe extends Component {
-      val io = new Bundle {
-        val bus      = slave(J2Ahb.manager())
-        val selected = in Bool ()
-        val outputs  = Vec(master(J2Ahb.subordinate()), 2)
+      val io: Io = new Io
+      class Io extends Bundle {
+        val bus: Ahb5Master    = slave(J2Ahb.manager())
+        val selected: Bool     = in Bool ()
+        val outputs: Vec[Ahb5] = Vec(master(J2Ahb.subordinate()), 2)
       }
-      val decoder =
+      val decoder: Ahb5SubordinateDecoder =
         new Ahb5SubordinateDecoder(J2Ahb.config, Seq(SizeMapping(0, 4096), SizeMapping(4096, 4096)))
       J2Ahb.connect(io.bus, decoder.io.input)
       decoder.io.input.HSEL.allowOverride := io.selected

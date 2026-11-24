@@ -29,13 +29,15 @@ class Ahb5Spec extends munit.FunSuite {
     * never the currently visible address. This catches phase-routing mistakes.
     */
   class Rig(val dut: Ahb5Interconnect) {
-    val accepted                      = ArrayBuffer[Beat]()
-    val writes                        = ArrayBuffer[(Beat, BigInt, BigInt)]()
-    val pending                       = Array.fill[Option[Pending]](dut.io.subordinates.size)(None)
-    var waitCycles: Beat => Int       = _ => 2
-    var errors: Beat => Boolean       = _ => false
-    var cycles                        = 0
-    val heldAddress                   = Array.fill[Option[BigInt]](dut.io.subordinates.size)(None)
+    val accepted: ArrayBuffer[Beat]                 = ArrayBuffer[Beat]()
+    val writes: ArrayBuffer[(Beat, BigInt, BigInt)] = ArrayBuffer[(Beat, BigInt, BigInt)]()
+    val pending: Array[Option[Pending]] =
+      Array.fill[Option[Pending]](dut.io.subordinates.size)(None)
+    var waitCycles: Beat => Int = _ => 2
+    var errors: Beat => Boolean = _ => false
+    var cycles: Int             = 0
+    val heldAddress: Array[Option[BigInt]] =
+      Array.fill[Option[BigInt]](dut.io.subordinates.size)(None)
     def readValue(beat: Beat): BigInt = (beat.id << 40) | (beat.port << 24) | beat.address
 
     for ((bus, index) <- dut.io.managers.zipWithIndex) {

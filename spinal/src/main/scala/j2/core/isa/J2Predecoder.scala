@@ -1,9 +1,9 @@
 package j2.core.isa
 
 import j2.core.microcode.J2MicrocodeData
-
 import spinal.core._
 import spinal.lib._
+import scala.language.postfixOps
 
 final case class J2PredecodeEntry(pattern: String, address: Int, name: String) {
   require(pattern.length == 16 && pattern.forall("01nmdi".contains(_)))
@@ -54,12 +54,13 @@ object J2PredecodeEntry {
 }
 
 final class J2Predecoder extends Component {
-  val io = new Bundle {
-    val instruction      = in UInt (16 bits)
-    val address          = out UInt (8 bits)
-    val firstLine        = out UInt (72 bits)
-    val legal            = out Bool ()
-    val delaySlotIllegal = out Bool ()
+  val io: Io = new Io
+  class Io extends Bundle {
+    val instruction: UInt      = in UInt (16 bits)
+    val address: UInt          = out UInt (8 bits)
+    val firstLine: UInt        = out UInt (72 bits)
+    val legal: Bool            = out Bool ()
+    val delaySlotIllegal: Bool = out Bool ()
   }
 
   private val matches = J2PredecodeEntry.entries.map { entry =>

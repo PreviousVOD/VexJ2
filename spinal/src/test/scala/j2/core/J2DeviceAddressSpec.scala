@@ -5,18 +5,22 @@ import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
 import scala.collection.mutable
+import spinal.lib.bus.wishbone.Wishbone
+import scala.language.postfixOps
 
 class J2DeviceAddressSpec extends munit.FunSuite {
   class Probe(interruptCount: Int = 6, resetVector: Long = 0) extends Component {
     def this(interruptCount: Int) = this(interruptCount, 0L)
-    val io = new Bundle {
-      val ibus, dbus         = master(J2Wishbone())
-      val dataProt           = out Bits (4 bits)
-      val dataAddress        = out UInt (32 bits)
-      val instructionProt    = out Bits (4 bits)
-      val instructionAddress = out UInt (32 bits)
+    val io: Io = new Io
+    class Io extends Bundle {
+      val ibus: Wishbone           = master(J2Wishbone())
+      val dbus: Wishbone           = master(J2Wishbone())
+      val dataProt: Bits           = out Bits (4 bits)
+      val dataAddress: UInt        = out UInt (32 bits)
+      val instructionProt: Bits    = out Bits (4 bits)
+      val instructionAddress: UInt = out UInt (32 bits)
     }
-    val cpu = new J2Core(J2CoreConfig(exposeDebug = false, interruptCount = interruptCount))
+    val cpu: J2Core = new J2Core(J2CoreConfig(exposeDebug = false, interruptCount = interruptCount))
     cpu.io.resetRequest   := False
     cpu.io.resetVector    := resetVector
     cpu.io.interrupts     := 0
@@ -25,7 +29,8 @@ class J2DeviceAddressSpec extends munit.FunSuite {
     io.dataAddress        := cpu.io.dbus.address.HADDR
     io.instructionProt    := cpu.io.ibus.address.HPROT
     io.instructionAddress := cpu.io.ibus.address.HADDR
-    val instruction, data = new J2AhbToWishbone
+    val instruction: J2AhbToWishbone = new J2AhbToWishbone
+    val data: J2AhbToWishbone        = new J2AhbToWishbone
     J2Ahb.connect(cpu.io.ibus, instruction.io.ahb)
     J2Ahb.connect(cpu.io.dbus, data.io.ahb)
     io.ibus <> instruction.io.wb

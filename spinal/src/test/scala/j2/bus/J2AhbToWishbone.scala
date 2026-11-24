@@ -3,6 +3,8 @@ package j2.bus
 import j2.bus.ahb5._
 import spinal.core._
 import spinal.lib._
+import spinal.lib.bus.wishbone.Wishbone
+import scala.language.postfixOps
 
 /** Compatibility boundary for existing leaf IP. Address and data are captured in their AHB phases,
   * exactly one classic request is issued, and ERR becomes the required two-cycle ERROR. Reservation
@@ -10,17 +12,24 @@ import spinal.lib._
   * fixtures. No byte swapping or speculative accesses occur here.
   */
 final class J2AhbToWishbone extends Component {
-  val io = new Bundle {
-    val ahb = slave(J2Ahb.subordinate())
-    val wb  = master(J2Wishbone())
+  val io: Io = new Io
+  class Io extends Bundle {
+    val ahb: Ahb5    = slave(J2Ahb.subordinate())
+    val wb: Wishbone = master(J2Wishbone())
   }
-  object State extends SpinalEnum { val IDLE, CAPTURE, ACCESS, RESPONSE, ERROR = newElement() }
-  val state     = RegInit(State.IDLE)
-  val address   = Reg(Ahb5Control(J2Ahb.config))
-  val writeData = Reg(Bits(32 bits))
-  val readData  = Reg(Bits(32 bits))
-  val error     = RegInit(False)
-  val locked    = RegInit(False)
+  object State extends SpinalEnum {
+    val IDLE: E     = newElement()
+    val CAPTURE: E  = newElement()
+    val ACCESS: E   = newElement()
+    val RESPONSE: E = newElement()
+    val ERROR: E    = newElement()
+  }
+  val state: State.C       = RegInit(State.IDLE)
+  val address: Ahb5Control = Reg(Ahb5Control(J2Ahb.config))
+  val writeData: Bits      = Reg(Bits(32 bits))
+  val readData: Bits       = Reg(Bits(32 bits))
+  val error: Bool          = RegInit(False)
+  val locked: Bool         = RegInit(False)
   when(io.ahb.HREADY) {
     when(!io.ahb.address.HMASTLOCK)(locked               := False)
     when(io.ahb.HSEL && io.ahb.address.HMASTLOCK)(locked := True)

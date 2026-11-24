@@ -4,15 +4,20 @@ import j2.core.microcode._
 import j2.core._
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
+import j2.core.udi.J2DebugPort
+import spinal.core.fiber.Handle
+import spinal.lib.Stream
+import scala.language.postfixOps
 
 final class J2DecodePlugin(udiEnabled: Boolean = false) extends FiberPlugin with J2DecodeService {
-  val allocation = during build new Area {
-    val port       = new J2DecodePort
-    val sequencer  = new J2Microsequencer
-    val rom        = new J2MicrocodeRom
-    val table      = new J2MicrocodeTable
-    val romValid   = RegInit(False)
-    val romAddress = RegInit(U(0, 8 bits))
+  val allocation: Handle[Allocation] = during build new Allocation
+  class Allocation extends Area {
+    val port: J2DecodePort          = new J2DecodePort
+    val sequencer: J2Microsequencer = new J2Microsequencer
+    val rom: J2MicrocodeRom         = new J2MicrocodeRom
+    val table: J2MicrocodeTable     = new J2MicrocodeTable
+    val romValid: Bool              = RegInit(False)
+    val romAddress: UInt            = RegInit(U(0, 8 bits))
     port.boundary           := sequencer.io.boundary
     port.control            := table.io.control
     port.operation          := sequencer.io.operation
@@ -30,24 +35,25 @@ final class J2DecodePlugin(udiEnabled: Boolean = false) extends FiberPlugin with
   }
   override def decode: J2DecodePort = allocation.get.port
 
-  val logic = during build new Area {
-    val debug   = host[j2.core.udi.J2DebugService].debug
-    val a       = allocation.get
-    val f       = host[J2FetchService].fetch
-    val s       = host[J2ScheduleService].schedule
-    val pc      = host[J2ArchitecturalService].architectural
-    val t       = host[J2TrapService].trap
-    val mul     = host[J2MultiplyService].multiply
-    val event   = host[J2InterruptService].interrupt
-    val hazards = new J2Hazards
+  val logic: Handle[Logic] = during build new Logic
+  class Logic extends Area {
+    val debug: J2DebugPort      = host[j2.core.udi.J2DebugService].debug
+    val a: Allocation           = allocation.get
+    val f: J2FetchPort          = host[J2FetchService].fetch
+    val s: J2SchedulePort       = host[J2ScheduleService].schedule
+    val pc: J2ArchitecturalPort = host[J2ArchitecturalService].architectural
+    val t: J2TrapPort           = host[J2TrapService].trap
+    val mul: J2MultiplyPort     = host[J2MultiplyService].multiply
+    val event: Stream[J2Event]  = host[J2InterruptService].interrupt
+    val hazards: J2Hazards      = new J2Hazards
     hazards.io.ex            := a.port.control.ex
     hazards.io.exStall       := a.table.io.control.exStall
     hazards.io.state         := s.state
     hazards.io.macStallSense := a.table.io.control.macStallSense
     hazards.io.macBusy       := mul.busy
     a.rom.io.clk             := ClockDomain.current.readClockWire
-    val q = a.sequencer.io
-    val c = a.table.io.control
+    val q: a.sequencer.Io     = a.sequencer.io
+    val c: J2MicrocodeControl = a.table.io.control
     a.rom.io.address := q.prefetchAddress
     a.rom.io.enable  := !a.romValid || a.romAddress =/= q.prefetchAddress
     when(a.rom.io.enable) {
@@ -88,7 +94,7 @@ final class J2DecodePlugin(udiEnabled: Boolean = false) extends FiberPlugin with
     if (udiEnabled) {
       val op = q.operation
       when(debug.mode && !op.system && j2.core.udi.J2AsePc.matches(op.code)) {
-        val gpr = op.code(11 downto 8).resize(5)
+        val gpr   = op.code(11 downto 8).resize(5)
         val saved = U(j2.core.udi.J2AsePc.register, 5 bits)
         a.port.control.ex.regY := Mux(op.code(4), saved, gpr)
         a.port.control.ex.regZ := Mux(op.code(4), gpr, saved)

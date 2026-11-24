@@ -2,11 +2,12 @@ package j2.periph
 
 import spinal.core.sim._
 import scala.language.reflectiveCalls
+import j2.bus.apb.Apb4
 
 class J2CMTSpec extends munit.FunSuite {
   class Rig(val dut: J2CMT) {
-    val b      = dut.io.bus
-    var cycles = 0
+    val b: Apb4     = dut.io.bus
+    var cycles: Int = 0
     b.PSEL                   #= 0; b.PENABLE #= false; b.PWRITE #= false; b.PADDR #= 0
     b.PWDATA                 #= 0; b.PSTRB   #= 0; b.PPROT      #= 0
     dut.clockDomain.clockSim #= false
@@ -84,7 +85,8 @@ class J2CMTSpec extends munit.FunSuite {
         r.word(0, 0)
         // If stopped exactly at compare, hardware still clears on the next tick.
         for (_ <- 0 until divisor) r.tick()
-        val held0 = r.half(4); val held1 = r.half(10)
+        val held0 = r.half(4)
+        val held1 = r.half(10)
         for (_ <- 0 until 1024) r.tick()
         assertEquals(r.half(4), held0); assertEquals(r.half(10), held1)
         r.word(0, 2)

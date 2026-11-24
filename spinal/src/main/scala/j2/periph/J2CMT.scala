@@ -3,15 +3,18 @@ package j2.periph
 import j2.bus.J2Apb
 import spinal.core._
 import spinal.lib._
+import j2.bus.apb.Apb4
+import scala.language.postfixOps
 
 /** SH7124/SH7125 two-channel CMT register layout, packed in BE32 APB words. The enclosing APB clock
   * is PCLK/Pphi. Divided clocks are clock enables only. CMF uses ordinary W0C semantics; reads have
   * no side effects.
   */
 final class J2CMT extends Component {
-  val io = new Bundle {
-    val bus       = slave(J2Apb())
-    val interrupt = out Bits (2 bits)
+  val io: Io = new Io
+  class Io extends Bundle {
+    val bus: Apb4       = slave(J2Apb())
+    val interrupt: Bits = out Bits (2 bits)
   }
   private val start   = Reg(Bits(2 bits)) init (0)
   private val divider = Reg(UInt(9 bits)) init (0)
@@ -43,13 +46,14 @@ final class J2CMT extends Component {
   read(0, start.resize(16))
 
   for (channel <- 0 until 2) {
-    val csrOffset     = if (channel == 0) 2 else 8
-    val cntOffset     = if (channel == 0) 4 else 10
-    val corOffset     = if (channel == 0) 6 else 12
-    val select        = Reg(UInt(2 bits)) init (0)
-    val enabled, flag = RegInit(False)
-    val count         = Reg(UInt(16 bits)) init (0)
-    val compare       = Reg(UInt(16 bits)) init (0xffff)
+    val csrOffset = if (channel == 0) 2 else 8
+    val cntOffset = if (channel == 0) 4 else 10
+    val corOffset = if (channel == 0) 6 else 12
+    val select    = Reg(UInt(2 bits)) init (0)
+    val enabled   = RegInit(False)
+    val flag      = RegInit(False)
+    val count     = Reg(UInt(16 bits)) init (0)
+    val compare   = Reg(UInt(16 bits)) init (0xffff)
     val tick = select.mux(
       0 -> (divider(2 downto 0) === 7),
       1 -> (divider(4 downto 0) === 31),
@@ -70,7 +74,7 @@ final class J2CMT extends Component {
       enabled := data(csrOffset)(6)
       when(!data(csrOffset)(7))(flag := False)
     }
-    when(writing(corOffset))(compare := merge(corOffset, compare))
+    when(writing(corOffset))(compare   := merge(corOffset, compare))
     when(tick && start(channel))(count := count + 1)
     // A byte write suppresses the entire increment, preserving the other byte.
     when(writing(cntOffset))(count := merge(cntOffset, count))

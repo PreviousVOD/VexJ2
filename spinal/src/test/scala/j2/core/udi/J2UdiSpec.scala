@@ -7,21 +7,28 @@ import spinal.core.sim._
 import spinal.lib._
 import scala.collection.mutable
 import scala.concurrent.duration._
+import spinal.lib.bus.wishbone.Wishbone
+import scala.language.postfixOps
 
 class J2UdiSpec extends munit.FunSuite {
-  override val munitTimeout = 2.minutes
+  override val munitTimeout: FiniteDuration = 2.minutes
 
   private val testIdcode = 0xb4a3200fL
 
   class Probe extends Component {
-    val io = new Bundle {
-      val event                = slave(Stream(new J2Event))
-      val pins                 = slave(J2UdiPins())
-      val ibus, dbus           = master(J2Wishbone())
-      val mode, hold           = out Bool ()
-      val pc, savedPc, savedSp = out UInt (32 bits)
+    val io: Io = new Io
+    class Io extends Bundle {
+      val event: Stream[J2Event] = slave(Stream(new J2Event))
+      val pins: J2UdiPins        = slave(J2UdiPins())
+      val ibus: Wishbone         = master(J2Wishbone())
+      val dbus: Wishbone         = master(J2Wishbone())
+      val mode: Bool             = out Bool ()
+      val hold: Bool             = out Bool ()
+      val pc: UInt               = out UInt (32 bits)
+      val savedPc: UInt          = out UInt (32 bits)
+      val savedSp: UInt          = out UInt (32 bits)
     }
-    val cpu = new J2Core(
+    val cpu: J2Core = new J2Core(
       J2CoreConfig(udiEnabled = true, udiIdcode = testIdcode, eventInjection = true)
     )
     cpu.io.resetRequest := False; cpu.io.resetVector := 0
@@ -31,7 +38,8 @@ class J2UdiSpec extends munit.FunSuite {
     io.pc      := cpu.io.pc
     io.mode    := cpu.io.aseMode; io.hold  := cpu.io.aseHold
     io.savedPc := cpu.io.asePc; io.savedSp := cpu.io.aseSp
-    val ib, db = new J2AhbToWishbone
+    val ib: J2AhbToWishbone = new J2AhbToWishbone
+    val db: J2AhbToWishbone = new J2AhbToWishbone
     J2Ahb.connect(cpu.io.ibus, ib.io.ahb); J2Ahb.connect(cpu.io.dbus, db.io.ahb)
     io.ibus <> ib.io.wb; io.dbus <> db.io.wb
   }
@@ -306,8 +314,15 @@ class J2UdiSpec extends munit.FunSuite {
         exchange(0)
       }
       for (r <- 3 to 14) assertEquals(readReg(if (r < 8) r else r + 7), 0x20L + r)
-      for ((index, expected) <- Seq(9 -> special(0)._3, 10 -> special(1)._3,
-             12 -> special(2)._3, 13 -> special(3)._3, 14 -> special(4)._3))
+      for (
+        (index, expected) <- Seq(
+          9 -> special(0)._3,
+          10 -> special(1)._3,
+          12 -> special(2)._3,
+          13 -> special(3)._3,
+          14 -> special(4)._3
+        )
+      )
         assertEquals(readReg(index), expected)
       assertEquals(readReg(8), 0x301L, "ordinary STC.L captures the live application SR on entry")
       assertEquals(readReg(11), dut.io.savedPc.toLong)
@@ -320,8 +335,13 @@ class J2UdiSpec extends munit.FunSuite {
       // Resume at a new PC and let application code publish the edited SR and SP.
       command(15); command(12)
       assertEquals(exchange(0), 0x42524b0cL)
-      code ++= Seq(0x700L -> 0xd10f, 0x702L -> 0x0002, 0x704L -> 0x2102,
-        0x706L -> 0x11f1, 0x708L -> 0x001b)
+      code ++= Seq(
+        0x700L -> 0xd10f,
+        0x702L -> 0x0002,
+        0x704L -> 0x2102,
+        0x706L -> 0x11f1,
+        0x708L -> 0x001b
+      )
       memory(0x740L) = 0x500L
       for ((index, value) <- Seq(11 -> 0x700L, 8 -> 0x201L, 22 -> 0x880L)) {
         exchange((index.toLong << 24) | (5L << 16))
@@ -353,11 +373,11 @@ class J2UdiSpec extends munit.FunSuite {
       // Both saved-PC opcodes take application illegal-instruction vector 4 outside ASE.
       for (opcode <- Seq(0x039b, 0x038b)) {
         command(7); cycles(100)
-        code(0x100L) = opcode
-        code(0x102L) = 0xaffe; code(0x104L) = 9
+        code(0x100L)  = opcode
+        code(0x102L)  = 0xaffe; code(0x104L)   = 9
         memory(0x10L) = 0x700L; memory(0x500L) = 0L
-        code(0x700L) = 0xd10f; code(0x702L) = 0xe055 // destination, marker
-        code(0x704L) = 0x2102; code(0x706L) = 0x001b
+        code(0x700L)  = 0xd10f; code(0x702L)   = 0xe055 // destination, marker
+        code(0x704L)  = 0x2102; code(0x706L)   = 0x001b
         command(8); command(6)
         assertEquals(exchange(9L << 16), 0x42524b0cL)
         cycles(5000)

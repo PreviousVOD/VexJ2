@@ -24,6 +24,11 @@
           block per module headed by a `/* <Name> */` comment (e.g. `/* SDK */`, `/* FreeRTOS */`,
           `/* Board */`), separated by blank lines; project-owned headers last under `/* App */`.
 
+- Code style for Scala
+    - Declare each signal with its own `val` on a separate line. Apply the same rule to SpinalEnum elements.
+    - Import `scala.language.postfixOps` in files that use postfix syntax such as `32 bits`.
+    - Give public fields and methods explicit types, including members of bundles and areas.
+
 ## Primary goal and duty
 
 This is the VexJ2 CPU which is compatible with SuperH SH2 ISA, modelling J2 and VexRiscv. It follows SH-2 pipelining but with a

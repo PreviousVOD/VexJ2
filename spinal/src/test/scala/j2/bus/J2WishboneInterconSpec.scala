@@ -9,15 +9,19 @@ import spinal.lib.bus.wishbone.Wishbone
 class J2WishboneInterconSpec extends munit.FunSuite {
   test("matrix routes masters and locks only data ownership at the selected slave") {
     class MasterEndpoint extends Component {
-      val bus = master(J2Wishbone()).simPublic()
+      val bus: Wishbone = master(J2Wishbone()).simPublic()
     }
     class SlaveEndpoint extends Component {
-      val bus = slave(J2Wishbone()).simPublic()
+      val bus: Wishbone = slave(J2Wishbone()).simPublic()
     }
     class Probe extends Component {
-      val data, other, instruction = new MasterEndpoint
-      val rom, ram, uart           = new SlaveEndpoint
-      val matrix                   = J2WishboneIntercon()
+      val data: MasterEndpoint        = new MasterEndpoint
+      val other: MasterEndpoint       = new MasterEndpoint
+      val instruction: MasterEndpoint = new MasterEndpoint
+      val rom: SlaveEndpoint          = new SlaveEndpoint
+      val ram: SlaveEndpoint          = new SlaveEndpoint
+      val uart: SlaveEndpoint         = new SlaveEndpoint
+      val matrix: J2WishboneIntercon  = J2WishboneIntercon()
       matrix.addSlaves(
         rom.bus -> SizeMapping(0x0000, 0x1000),
         ram.bus -> SizeMapping(0x1000, 0x1000),

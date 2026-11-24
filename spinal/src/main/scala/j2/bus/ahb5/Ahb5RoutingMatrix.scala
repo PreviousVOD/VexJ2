@@ -3,6 +3,7 @@ package j2.bus.ahb5
 import spinal.core._
 import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
+import scala.language.postfixOps
 
 /** Routing-only matrix. Independent manager decoders expose one subordinate-side port per
   * manager/destination. Integrators explicitly attach arbiters or their own system BIUs; no
@@ -17,9 +18,10 @@ final class Ahb5RoutingMatrix(
   require(managerCount > 0 && connections.size == managerCount)
   require(mappings.nonEmpty && !SizeMapping.verifyOverlapping(mappings))
   require(connections.forall(c => c.nonEmpty && c.forall(i => i >= 0 && i < mappings.size)))
-  val io = new Bundle {
-    val managers     = Vec(slave(Ahb5Master(config)), managerCount)
-    val destinations = Vec(Vec(master(Ahb5(config)), managerCount), mappings.size)
+  val io: Io = new Io
+  class Io extends Bundle {
+    val managers: Vec[Ahb5Master]    = Vec(slave(Ahb5Master(config)), managerCount)
+    val destinations: Vec[Vec[Ahb5]] = Vec(Vec(master(Ahb5(config)), managerCount), mappings.size)
   }
   for (manager <- 0 until managerCount) {
     val reachable = connections(manager).toSeq.sorted

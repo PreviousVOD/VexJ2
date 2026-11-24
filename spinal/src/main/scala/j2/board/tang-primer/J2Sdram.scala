@@ -5,12 +5,15 @@ import spinal.core._
 import spinal.lib._
 import spinal.lib.bus.bmb._
 import spinal.lib.memory.sdram.sdr.{BmbSdramCtrl, EG4S20, SdramInterface}
+import j2.bus.ahb5.Ahb5
+import scala.language.postfixOps
 
 /** AHB operations feed the SDRAM controller directly through its native BMB port. */
 final class J2Sdram extends Component {
-  val io = new Bundle {
-    val bus   = slave(J2Ahb.subordinate())
-    val sdram = master(SdramInterface(EG4S20.layout))
+  val io: Io = new Io
+  class Io extends Bundle {
+    val bus: Ahb5             = slave(J2Ahb.subordinate())
+    val sdram: SdramInterface = master(SdramInterface(EG4S20.layout))
   }
   private val endpoint = new J2AhbMemoryEndpoint
   endpoint.io.ahb <> io.bus

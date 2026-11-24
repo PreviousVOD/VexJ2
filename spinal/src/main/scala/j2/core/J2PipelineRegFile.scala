@@ -2,11 +2,12 @@ package j2.core
 
 import spinal.core._
 import spinal.lib._
+import scala.language.postfixOps
 
 final class J2RegisterWrite extends Bundle {
-  val enable  = Bool()
-  val address = UInt(5 bits)
-  val data    = UInt(32 bits)
+  val enable: Bool  = Bool()
+  val address: UInt = UInt(5 bits)
+  val data: UInt    = UInt(32 bits)
 }
 
 object J2RegisterWrite {
@@ -20,18 +21,19 @@ object J2RegisterWrite {
 }
 
 final class J2PipelineRegFile(udiEnabled: Boolean = false) extends Component {
-  val io = new Bundle {
-    val debugSp   = if (udiEnabled) slave(Flow(UInt(32 bits))) else null
-    val sp        = out UInt (32 bits)
-    val slot      = in Bool ()
-    val readX     = in UInt (5 bits)
-    val readY     = in UInt (5 bits)
-    val writeW    = in(new J2RegisterWrite)
-    val writeZ    = in(new J2RegisterWrite)
-    val x         = out UInt (32 bits)
-    val y         = out UInt (32 bits)
-    val r0        = out UInt (32 bits)
-    val writeData = out UInt (32 bits)
+  val io: Io = new Io
+  class Io extends Bundle {
+    val debugSp: Flow[UInt]     = if (udiEnabled) slave(Flow(UInt(32 bits))) else null
+    val sp: UInt                = out UInt (32 bits)
+    val slot: Bool              = in Bool ()
+    val readX: UInt             = in UInt (5 bits)
+    val readY: UInt             = in UInt (5 bits)
+    val writeW: J2RegisterWrite = in(new J2RegisterWrite)
+    val writeZ: J2RegisterWrite = in(new J2RegisterWrite)
+    val x: UInt                 = out UInt (32 bits)
+    val y: UInt                 = out UInt (32 bits)
+    val r0: UInt                = out UInt (32 bits)
+    val writeData: UInt         = out UInt (32 bits)
   }
 
   private val registers = Vec(Reg(UInt(32 bits)) init 0, 21)

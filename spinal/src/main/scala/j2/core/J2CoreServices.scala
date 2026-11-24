@@ -4,6 +4,10 @@ import spinal.core._
 import spinal.lib._
 import j2.bus.J2Ahb
 import j2.core.microcode.J2Operation
+import j2.bus.ahb5.Ahb5Master
+import j2.core.udi.J2UdiPins
+import j2.periph.J2UbcDataAccess
+import scala.language.postfixOps
 
 object J2CoreConfig {
   val defaultUdiIdcode: BigInt = 0x04a3200fL
@@ -37,28 +41,29 @@ final case class J2CoreConfig(
 
 final class J2CoreIo(config: J2CoreConfig) extends Bundle {
   // Identical on every CPU. Board wiring chooses reset holds and vector-table addresses.
-  val aseMode           = if (config.udiEnabled && config.exposeDebug) out Bool () else null
-  val aseHold           = if (config.udiEnabled && config.exposeDebug) out Bool () else null
-  val asePc, aseSp      = if (config.udiEnabled && config.exposeDebug) out UInt (32 bits) else null
-  val udi               = if (config.udiEnabled) slave(j2.core.udi.J2UdiPins()) else null
-  val resetRequest      = in Bool ()
-  val resetVector       = in UInt (32 bits)
-  val ibus              = master(J2Ahb.manager())
-  val dbus              = master(J2Ahb.manager())
-  val interrupts        = in Bits (config.interruptCount bits)
-  val nmi               = in Bool ()
-  val event             = if (config.eventInjection) slave(Stream(new J2Event)) else null
-  val eventAck          = if (config.eventInjection) out Bool () else null
-  val pc                = if (config.exposeDebug) out UInt (32 bits) else null
-  val sr                = if (config.exposeDebug) out UInt (32 bits) else null
-  val sleep             = if (config.exposeDebug) out Bool () else null
-  val retired           = if (config.exposeDebug) out Bool () else null
-  val illegal           = if (config.exposeDebug) out Bool () else null
-  val debugBreak        = if (config.exposeDebug) out Bool () else null
-  val debugState        = if (config.exposeDebug) out UInt (3 bits) else null
-  val debugOpcode       = if (config.exposeDebug) out UInt (16 bits) else null
-  val debugSlotIllegal  = if (config.exposeDebug) out Bool () else null
-  val debugEventPending = if (config.exposeDebug) out Bool () else null
+  val aseMode: Bool      = if (config.udiEnabled && config.exposeDebug) out Bool () else null
+  val aseHold: Bool      = if (config.udiEnabled && config.exposeDebug) out Bool () else null
+  val asePc: UInt        = if (config.udiEnabled && config.exposeDebug) out UInt (32 bits) else null
+  val aseSp: UInt        = if (config.udiEnabled && config.exposeDebug) out UInt (32 bits) else null
+  val udi: J2UdiPins     = if (config.udiEnabled) slave(j2.core.udi.J2UdiPins()) else null
+  val resetRequest: Bool = in Bool ()
+  val resetVector: UInt  = in UInt (32 bits)
+  val ibus: Ahb5Master   = master(J2Ahb.manager())
+  val dbus: Ahb5Master   = master(J2Ahb.manager())
+  val interrupts: Bits   = in Bits (config.interruptCount bits)
+  val nmi: Bool          = in Bool ()
+  val event: Stream[J2Event]  = if (config.eventInjection) slave(Stream(new J2Event)) else null
+  val eventAck: Bool          = if (config.eventInjection) out Bool () else null
+  val pc: UInt                = if (config.exposeDebug) out UInt (32 bits) else null
+  val sr: UInt                = if (config.exposeDebug) out UInt (32 bits) else null
+  val sleep: Bool             = if (config.exposeDebug) out Bool () else null
+  val retired: Bool           = if (config.exposeDebug) out Bool () else null
+  val illegal: Bool           = if (config.exposeDebug) out Bool () else null
+  val debugBreak: Bool        = if (config.exposeDebug) out Bool () else null
+  val debugState: UInt        = if (config.exposeDebug) out UInt (3 bits) else null
+  val debugOpcode: UInt       = if (config.exposeDebug) out UInt (16 bits) else null
+  val debugSlotIllegal: Bool  = if (config.exposeDebug) out Bool () else null
+  val debugEventPending: Bool = if (config.exposeDebug) out Bool () else null
 }
 
 // Services publish wires, never the owning plugin's registers or child components.
@@ -68,8 +73,9 @@ trait J2ExternalService {
   def coreReset: Bool
 }
 final class J2ResetPort extends Bundle {
-  val request, ready = Bool()
-  val vector         = UInt(32 bits)
+  val request: Bool = Bool()
+  val ready: Bool   = Bool()
+  val vector: UInt  = UInt(32 bits)
 }
 trait J2ResetService { def reset: J2ResetPort }
 trait J2CoreBusService {
@@ -91,57 +97,94 @@ trait J2ArchitecturalService { def architectural: J2ArchitecturalPort }
 trait J2TrapService { def trap: J2TrapPort }
 
 final class J2FetchPort extends Bundle {
-  val opcode                                             = UInt(16 bits)
-  val predecodeAddress                                   = UInt(8 bits)
-  val firstLine                                          = UInt(72 bits)
-  val legal, delaySlotIllegal                            = Bool()
-  val pc                                                 = UInt(32 bits)
-  val active, pending, loaded, fault, entryFault, issued = Bool()
-  val faultPc                                            = UInt(32 bits)
+  val opcode: UInt           = UInt(16 bits)
+  val predecodeAddress: UInt = UInt(8 bits)
+  val firstLine: UInt        = UInt(72 bits)
+  val legal: Bool            = Bool()
+  val delaySlotIllegal: Bool = Bool()
+  val pc: UInt               = UInt(32 bits)
+  val active: Bool           = Bool()
+  val pending: Bool          = Bool()
+  val loaded: Bool           = Bool()
+  val fault: Bool            = Bool()
+  val entryFault: Bool       = Bool()
+  val issued: Bool           = Bool()
+  val faultPc: UInt          = UInt(32 bits)
 }
 final class J2MemoryPort extends Bundle {
-  val completed                                    = Flow(j2.periph.J2UbcDataAccess())
-  val read                                         = UInt(32 bits)
-  val readValid, active, fault, entryFault, issued = Bool()
-  val locked                                       = Bool()
-  val faultPc                                      = UInt(32 bits)
+  val completed: Flow[J2UbcDataAccess] = Flow(j2.periph.J2UbcDataAccess())
+  val read: UInt                       = UInt(32 bits)
+  val readValid: Bool                  = Bool()
+  val active: Bool                     = Bool()
+  val fault: Bool                      = Bool()
+  val entryFault: Bool                 = Bool()
+  val issued: Bool                     = Bool()
+  val locked: Bool                     = Bool()
+  val faultPc: UInt                    = UInt(32 bits)
 }
 final class J2DecodePort extends Bundle {
-  val boundary                                                       = Bool()
-  val ready                                                          = Bool()
-  val control                                                        = new J2MicrocodeControl
-  val operation                                                      = new J2Operation
-  val nextIdStall, instructionIssue, instructionAddress, incrementPc = Bool()
-  val eventAck, eventStart, systemStart, maskInterrupt, delaySlot, startInstruction = Bool()
-  val interruptLevel                                                                = UInt(4 bits)
-  val legal, delaySlotIllegal                                                       = Bool()
+  val boundary: Bool              = Bool()
+  val ready: Bool                 = Bool()
+  val control: J2MicrocodeControl = new J2MicrocodeControl
+  val operation: J2Operation      = new J2Operation
+  val nextIdStall: Bool           = Bool()
+  val instructionIssue: Bool      = Bool()
+  val instructionAddress: Bool    = Bool()
+  val incrementPc: Bool           = Bool()
+  val eventAck: Bool              = Bool()
+  val eventStart: Bool            = Bool()
+  val systemStart: Bool           = Bool()
+  val maskInterrupt: Bool         = Bool()
+  val delaySlot: Bool             = Bool()
+  val startInstruction: Bool      = Bool()
+  val interruptLevel: UInt        = UInt(4 bits)
+  val legal: Bool                 = Bool()
+  val delaySlotIllegal: Bool      = Bool()
 }
 final class J2InstructionMetadata extends Bundle {
-  val pc, resumePc = UInt(32 bits)
-  val loadSr = Bool()
+  val pc: UInt       = UInt(32 bits)
+  val resumePc: UInt = UInt(32 bits)
+  val loadSr: Bool   = Bool()
 }
 final class J2SchedulePort extends Bundle {
-  val advance = Bool()
-  val state   = new J2PipelineState
+  val advance: Bool          = Bool()
+  val state: J2PipelineState = new J2PipelineState
 }
 final class J2RegisterPort extends Bundle {
-  val x, y, r0, sp = UInt(32 bits)
+  val x: UInt  = UInt(32 bits)
+  val y: UInt  = UInt(32 bits)
+  val r0: UInt = UInt(32 bits)
+  val sp: UInt = UInt(32 bits)
 }
 final class J2ExecutePort extends Bundle {
-  val xbus, ybus, zbus, memoryAddress, memoryWriteData = UInt(32 bits)
-  val arithmeticResult                                 = UInt(33 bits)
-  val arithmeticSr, logicSr                            = new J2Status
-  val shiftT                                           = Bool()
+  val xbus: UInt             = UInt(32 bits)
+  val ybus: UInt             = UInt(32 bits)
+  val zbus: UInt             = UInt(32 bits)
+  val memoryAddress: UInt    = UInt(32 bits)
+  val memoryWriteData: UInt  = UInt(32 bits)
+  val arithmeticResult: UInt = UInt(33 bits)
+  val arithmeticSr: J2Status = new J2Status
+  val logicSr: J2Status      = new J2Status
+  val shiftT: Bool           = Bool()
 }
 final class J2MultiplyPort extends Bundle {
-  val busy, blocked = Bool()
-  val mach, macl    = UInt(32 bits)
+  val busy: Bool    = Bool()
+  val blocked: Bool = Bool()
+  val mach: UInt    = UInt(32 bits)
+  val macl: UInt    = UInt(32 bits)
 }
 final class J2ArchitecturalPort extends Bundle {
-  val pc, sequentialPc   = UInt(32 bits)
-  val status, nextStatus = new J2Status
-  val metadata           = new J2InstructionMetadata
+  val pc: UInt                        = UInt(32 bits)
+  val sequentialPc: UInt              = UInt(32 bits)
+  val status: J2Status                = new J2Status
+  val nextStatus: J2Status            = new J2Status
+  val metadata: J2InstructionMetadata = new J2InstructionMetadata
 }
 final class J2TrapPort extends Bundle {
-  val sleeping, halted, inService, internalFault, acceptInternal, enterSleep = Bool()
+  val sleeping: Bool       = Bool()
+  val halted: Bool         = Bool()
+  val inService: Bool      = Bool()
+  val internalFault: Bool  = Bool()
+  val acceptInternal: Bool = Bool()
+  val enterSleep: Bool     = Bool()
 }

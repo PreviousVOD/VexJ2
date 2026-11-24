@@ -3,29 +3,31 @@ package j2.core.schedule
 import j2.core._
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
-import spinal.core.fiber.Retainer
+import spinal.core.fiber.{Handle, Retainer, RetainerHold}
 
 /** The builder is the only consumer of this construction-time service. */
 trait J2PipelineService { def buildPipeline(): Unit }
 
 final class J2PipelineBuilderPlugin extends FiberPlugin {
-  val elaborationLock = Retainer()
-  val logic = during build new Area {
+  val elaborationLock: Retainer = Retainer()
+  val logic: Handle[Area] = during build new Area {
     elaborationLock.await()
     host[J2PipelineService].buildPipeline()
   }
 }
 
 final class J2SchedulePlugin extends FiberPlugin with J2ScheduleService with J2PipelineService {
-  val allocation = during build new Area {
-    val port                           = new J2SchedulePort
-    val ready                          = RegInit(False)
-    val advance                        = Bool()
-    val control                        = new J2MicrocodeControl
-    val metadata                       = new J2InstructionMetadata
-    val memoryRequest                  = new J2MemoryRequest
-    val nextIdStall, cancelExWriteback = Bool()
-    val graph = new J2PipelineLogic(
+  val allocation: Handle[Allocation] = during build new Allocation
+  class Allocation extends Area {
+    val port: J2SchedulePort            = new J2SchedulePort
+    val ready: Bool                     = RegInit(False)
+    val advance: Bool                   = Bool()
+    val control: J2MicrocodeControl     = new J2MicrocodeControl
+    val metadata: J2InstructionMetadata = new J2InstructionMetadata
+    val memoryRequest: J2MemoryRequest  = new J2MemoryRequest
+    val nextIdStall: Bool               = Bool()
+    val cancelExWriteback: Bool         = Bool()
+    val graph: J2PipelineLogic = new J2PipelineLogic(
       advance,
       nextIdStall,
       cancelExWriteback,
@@ -42,27 +44,28 @@ final class J2SchedulePlugin extends FiberPlugin with J2ScheduleService with J2P
   override def schedule: J2SchedulePort = allocation.get.port
   override def buildPipeline(): Unit    = allocation.get.graph.build()
 
-  val logic = during setup new Area {
-    val builderLock = host[J2PipelineBuilderPlugin].elaborationLock()
+  val logic: Handle[Logic] = during setup new Logic
+  class Logic extends Area {
+    val builderLock: RetainerHold = host[J2PipelineBuilderPlugin].elaborationLock()
     awaitBuild()
-    val a   = allocation.get
-    val d   = host[J2DecodeService].decode
-    val f   = host[J2FetchService].fetch
-    val mul = host[J2MultiplyService].multiply
-    val m   = host[J2MemoryService].memory
-    val e   = host[J2ExecuteService].execute
-    val pc  = host[J2ArchitecturalService].architectural
-    val t   = host[J2TrapService].trap
+    val a: Allocation           = allocation.get
+    val d: J2DecodePort         = host[J2DecodeService].decode
+    val f: J2FetchPort          = host[J2FetchService].fetch
+    val mul: J2MultiplyPort     = host[J2MultiplyService].multiply
+    val m: J2MemoryPort         = host[J2MemoryService].memory
+    val e: J2ExecutePort        = host[J2ExecuteService].execute
+    val pc: J2ArchitecturalPort = host[J2ArchitecturalService].architectural
+    val t: J2TrapPort           = host[J2TrapService].trap
     a.memoryRequest.address := e.memoryAddress
     a.memoryRequest.data    := e.memoryWriteData
     a.memoryRequest.write   := a.graph.state.ex.memoryWrite
     a.memoryRequest.size    := a.graph.state.ex.memorySize
 // TAS continuation may run while its prefetch is deferred, but the next
     // instruction must wait for that fetch to finish.
-    val reset = host[J2ResetService].reset
+    val reset: J2ResetPort = host[J2ResetService].reset
     // Finish a locked RMW, then stop issuing. Existing I/D responses still drain.
     reset.ready := reset.request && !m.active && !f.active && !m.locked
-    val mayAdvance = !reset.request || m.locked
+    val mayAdvance: Bool = !reset.request || m.locked
     a.advance := a.ready && d.ready && !mul.blocked && !(f.active && d.startInstruction) && mayAdvance
     a.control           := d.control
     a.metadata          := pc.metadata

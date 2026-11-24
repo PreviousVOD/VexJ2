@@ -2,6 +2,7 @@ package j2.bus.ahb5
 
 import spinal.core._
 import spinal.lib._
+import scala.language.postfixOps
 
 /** Destination arbitration and an AHB manager. Bursts retain the selected port, with BUSY inserted
   * while the next beat is buffered. Locks additionally survive burst boundaries. HMASTER is
@@ -9,32 +10,38 @@ import spinal.lib._
   */
 private[ahb5] class Ahb5ArbiterEngine(config: Ahb5Config, inputCount: Int) extends Component {
   require(inputCount > 0)
-  val io = new Bundle {
-    val inputs = Vec(slave(Ahb5Transport(config)), inputCount)
-    val output = master(Ahb5(config))
+  val io: Io = new Io
+  class Io extends Bundle {
+    val inputs: Vec[Ahb5Transport] = Vec(slave(Ahb5Transport(config)), inputCount)
+    val output: Ahb5               = master(Ahb5(config))
   }
-  object State extends SpinalEnum { val IDLE, ADDRESS, DATA, RESPONSE = newElement() }
-  val state       = RegInit(State.IDLE)
-  val owner       = Reg(UInt(Math.max(1, log2Up(inputCount)) bits)) init (0)
-  val lastGrant   = Reg(Bits(inputCount bits)) init (BigInt(1) << (inputCount - 1))
-  val locked      = RegInit(False)
-  val bursting    = RegInit(False)
-  val aborted     = RegInit(False)
-  val remaining   = Reg(UInt(5 bits)) init (0)
-  val request     = Reg(Ahb5Request(config))
-  val response    = Reg(Ahb5Response(config))
-  val lockControl = Reg(Ahb5Control(config))
-  val nextAddress = Reg(UInt(config.addressWidth bits))
+  object State extends SpinalEnum {
+    val IDLE: E     = newElement()
+    val ADDRESS: E  = newElement()
+    val DATA: E     = newElement()
+    val RESPONSE: E = newElement()
+  }
+  val state: State.C           = RegInit(State.IDLE)
+  val owner: UInt              = Reg(UInt(Math.max(1, log2Up(inputCount)) bits)) init (0)
+  val lastGrant: Bits          = Reg(Bits(inputCount bits)) init (BigInt(1) << (inputCount - 1))
+  val locked: Bool             = RegInit(False)
+  val bursting: Bool           = RegInit(False)
+  val aborted: Bool            = RegInit(False)
+  val remaining: UInt          = Reg(UInt(5 bits)) init (0)
+  val request: Ahb5Request     = Reg(Ahb5Request(config))
+  val response: Ahb5Response   = Reg(Ahb5Response(config))
+  val lockControl: Ahb5Control = Reg(Ahb5Control(config))
+  val nextAddress: UInt        = Reg(UInt(config.addressWidth bits))
 
-  val wants = io.inputs.map(p => p.request.valid || p.reservation).asBits()
-  val priority =
+  val wants: Bits = io.inputs.map(p => p.request.valid || p.reservation).asBits()
+  val priority: Bits =
     if (inputCount == 1) lastGrant else lastGrant(inputCount - 2 downto 0) ## lastGrant.msb
-  val proposal = OHMasking.roundRobin(wants, priority)
-  val chosen   = UInt(owner.getWidth bits)
+  val proposal: Bits = OHMasking.roundRobin(wants, priority)
+  val chosen: UInt   = UInt(owner.getWidth bits)
   chosen := OHToUInt(proposal).resized
   when(locked || bursting)(chosen := owner)
-  val selected = if (inputCount == 1) io.inputs.head else io.inputs(chosen)
-  val current = if (inputCount == 1) io.inputs.head else io.inputs(owner)
+  val selected: Ahb5Transport = if (inputCount == 1) io.inputs.head else io.inputs(chosen)
+  val current: Ahb5Transport = if (inputCount == 1) io.inputs.head else io.inputs(owner)
 
   for ((input, index) <- io.inputs.zipWithIndex) {
     input.request.ready := state === State.IDLE && chosen === index &&
@@ -119,9 +126,10 @@ private[ahb5] class Ahb5ArbiterEngine(config: Ahb5Config, inputCount: Int) exten
 /** Standalone AHB arbiter for one destination domain. All inputs use the same clock and reset. */
 class Ahb5Arbiter(config: Ahb5Config, managerCount: Int) extends Component {
   require(managerCount > 0)
-  val io = new Bundle {
-    val managers    = Vec(slave(Ahb5Master(config)), managerCount)
-    val subordinate = master(Ahb5(config))
+  val io: Io = new Io
+  class Io extends Bundle {
+    val managers: Vec[Ahb5Master] = Vec(slave(Ahb5Master(config)), managerCount)
+    val subordinate: Ahb5         = master(Ahb5(config))
   }
   private val engine = new Ahb5ArbiterEngine(config, managerCount)
   for (index <- 0 until managerCount) {
@@ -135,9 +143,10 @@ class Ahb5Arbiter(config: Ahb5Config, managerCount: Int) extends Component {
 /** Arbiter inputs behind AHB decoders, including HSEL and global HREADY. */
 class Ahb5SubordinateArbiter(config: Ahb5Config, managerCount: Int) extends Component {
   require(managerCount > 0)
-  val io = new Bundle {
-    val managers    = Vec(slave(Ahb5(config)), managerCount)
-    val subordinate = master(Ahb5(config))
+  val io: Io = new Io
+  class Io extends Bundle {
+    val managers: Vec[Ahb5] = Vec(slave(Ahb5(config)), managerCount)
+    val subordinate: Ahb5   = master(Ahb5(config))
   }
   private val engine = new Ahb5ArbiterEngine(config, managerCount)
   for (index <- 0 until managerCount) {

@@ -12,16 +12,16 @@ final class J2Core(
   def this(exposeDebug: Boolean = true) =
     this(J2CoreConfig(exposeDebug = exposeDebug))
 
-  val exposeDebug         = config.exposeDebug
-  val io                  = new J2CoreIo(config)
-  private val systemClock = ClockDomain.current
-  private val coreReset   = Bool()
-  val coreClock = systemClock.copy(
+  val exposeDebug: Boolean = config.exposeDebug
+  val io: J2CoreIo         = new J2CoreIo(config)
+  private val systemClock  = ClockDomain.current
+  private val coreReset    = Bool()
+  val coreClock: ClockDomain = systemClock.copy(
     reset  = coreReset,
     config = systemClock.config.copy(resetKind = ASYNC, resetActiveLevel = HIGH)
   )
-  val host = coreClock(new PluginHost)
-  val plugins = coreClock {
+  val host: PluginHost = coreClock(new PluginHost)
+  val plugins: Seq[FiberPlugin] = coreClock {
     pluginFactory(config) :+ new J2ExternalPlugin(io, systemClock, coreReset)
   }
   J2CorePlugins.validate(plugins)

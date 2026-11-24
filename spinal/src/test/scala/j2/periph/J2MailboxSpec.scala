@@ -3,10 +3,12 @@ package j2.periph
 import spinal.core.sim._
 import scala.collection.mutable
 import scala.language.reflectiveCalls
+import j2.bus.apb.Apb4
+import scala.collection.mutable.Queue
 
 class J2MailboxSpec extends munit.FunSuite {
   class Rig(val dut: J2Mailbox) {
-    val b = dut.io.bus
+    val b: Apb4 = dut.io.bus
     b.PSEL                   #= 0
     b.PENABLE                #= false
     b.PWRITE                 #= false
@@ -186,13 +188,13 @@ class J2MailboxSpec extends munit.FunSuite {
       SimConfig.withVerilator.compile(new J2Mailbox(cores, depth)).doSim { dut =>
         val r = new Rig(dut)
         class Bank {
-          val queue     = mutable.Queue.empty[Long]
-          var ie        = false
-          var watermark = 0
-          var pending   = false
-          var overrun   = false
-          def cr: Long  = (depth.toLong << 27) | (watermark << 4) | (if (ie) 1 else 0)
-          def sr: Long  = (queue.size << 4) | (if (pending) 1 else 0) | (if (overrun) 2 else 0)
+          val queue: Queue[Long] = mutable.Queue.empty[Long]
+          var ie: Boolean        = false
+          var watermark: Int     = 0
+          var pending: Boolean   = false
+          var overrun: Boolean   = false
+          def cr: Long           = (depth.toLong << 27) | (watermark << 4) | (if (ie) 1 else 0)
+          def sr: Long = (queue.size << 4) | (if (pending) 1 else 0) | (if (overrun) 2 else 0)
         }
         val banks  = Array.fill(cores)(new Bank)
         val random = new scala.util.Random(0x4d424f58 + depth)

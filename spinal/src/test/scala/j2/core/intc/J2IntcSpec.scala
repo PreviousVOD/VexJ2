@@ -2,10 +2,11 @@ package j2.core.intc
 
 import spinal.core._
 import spinal.core.sim._
+import j2.bus.apb.Apb4
 
 class J2IntcSpec extends munit.FunSuite {
   class Driver(val dut: J2Intc) {
-    val b = dut.io.bus
+    val b: Apb4 = dut.io.bus
     dut.clockDomain.clockSim #= false
     b.PSEL                   #= 0; b.PENABLE #= false; b.PADDR #= 0; b.PWRITE #= false
     b.PWDATA                 #= 0; b.PSTRB   #= 0; b.PPROT     #= 0

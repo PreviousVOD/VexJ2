@@ -5,19 +5,21 @@ import j2.bus.apb._
 import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
+import j2.bus.ahb5.Ahb5Master
 
 class J2PpbSpec extends munit.FunSuite {
   class Probe extends Component {
-    val io = new Bundle {
-      val bus      = slave(J2Ahb.manager())
-      val external = master(J2Ahb.manager())
-      val intc     = master(Apb4(Apb4Config(32, 32)))
+    val io: Io = new Io
+    class Io extends Bundle {
+      val bus: Ahb5Master      = slave(J2Ahb.manager())
+      val external: Ahb5Master = master(J2Ahb.manager())
+      val intc: Apb4           = master(Apb4(Apb4Config(32, 32)))
     }
-    val router = new J2PpbRouter
-    val fabric = new J2PpbFabric
+    val router: J2PpbRouter = new J2PpbRouter
+    val fabric: J2PpbFabric = new J2PpbFabric
     router.io.input <> io.bus
     io.external <> router.io.external
-    val bridge = new J2PpbBridge
+    val bridge: J2PpbBridge = new J2PpbBridge
     bridge.io.bus <> router.io.privateBus
     fabric.io.bus <> bridge.io.apb
     io.intc <> fabric.io.intc

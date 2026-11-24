@@ -5,23 +5,28 @@ import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
 import scala.collection.mutable
+import spinal.lib.bus.wishbone.Wishbone
+import scala.language.postfixOps
 
 class J2ResetPluginSpec extends munit.FunSuite {
   class Probe(primary: Boolean) extends Component {
-    val io = new Bundle {
-      val request    = in Bool ()
-      val vector     = in UInt (32 bits)
-      val inReset    = out Bool ()
-      val ibus, dbus = master(J2Wishbone())
+    val io: Io = new Io
+    class Io extends Bundle {
+      val request: Bool  = in Bool ()
+      val vector: UInt   = in UInt (32 bits)
+      val inReset: Bool  = out Bool ()
+      val ibus: Wishbone = master(J2Wishbone())
+      val dbus: Wishbone = master(J2Wishbone())
     }
-    val cpu = new J2Core(J2CoreConfig(exposeDebug = false))
+    val cpu: J2Core = new J2Core(J2CoreConfig(exposeDebug = false))
     cpu.io.resetRequest := io.request
     cpu.io.resetVector := (if (primary) { U(0, 32 bits) }
                            else { io.vector })
     cpu.io.interrupts := 0
     cpu.io.nmi        := True
     io.inReset        := cpu.coreClock.isResetActive.pull()
-    val instruction, data = new J2AhbToWishbone
+    val instruction: J2AhbToWishbone = new J2AhbToWishbone
+    val data: J2AhbToWishbone        = new J2AhbToWishbone
     J2Ahb.connect(cpu.io.ibus, instruction.io.ahb)
     J2Ahb.connect(cpu.io.dbus, data.io.ahb)
     io.ibus <> instruction.io.wb

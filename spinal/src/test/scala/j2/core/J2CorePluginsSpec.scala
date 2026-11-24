@@ -4,6 +4,7 @@ import j2.core.regfile.J2RegisterPlugin
 import j2.core.ppb.J2PpbPlugin
 import spinal.core._
 import spinal.core.sim._
+import scala.language.postfixOps
 
 class J2CorePluginsSpec extends munit.FunSuite {
   test("observation configurations elaborate through the same composition") {
@@ -70,24 +71,27 @@ class J2CorePluginsSpec extends munit.FunSuite {
 
   test("microstep addresses remain aligned across freeze and selective cancellation") {
     class Probe extends Component {
-      val io = new Bundle {
-        val advance, bubble, cancel = in Bool ()
-        val pc                      = in UInt (32 bits)
-        val state                   = out(new J2PipelineState)
+      val io: Io = new Io
+      class Io extends Bundle {
+        val advance: Bool          = in Bool ()
+        val bubble: Bool           = in Bool ()
+        val cancel: Bool           = in Bool ()
+        val pc: UInt               = in UInt (32 bits)
+        val state: J2PipelineState = out(new J2PipelineState)
       }
-      val metadata = new J2InstructionMetadata
-      metadata.loadSr := False
+      val metadata: J2InstructionMetadata = new J2InstructionMetadata
+      metadata.loadSr   := False
       metadata.pc       := io.pc
       metadata.resumePc := io.pc + 2
-      val exActions = J2ControlDefaults.exStall()
-      val wbActions = J2ControlDefaults.wbStall()
+      val exActions: J2ExStallControl = J2ControlDefaults.exStall()
+      val wbActions: J2WbStallControl = J2ControlDefaults.wbStall()
       exActions.regWriteZ.allowOverride
       wbActions.regWriteW.allowOverride
       exActions.regWriteZ := True
       wbActions.regWriteW := True
-      val request = new J2MemoryRequest
+      val request: J2MemoryRequest = new J2MemoryRequest
       request.assignFromBits(B(0, request.getBitsWidth bits))
-      val graph = new J2PipelineLogic(
+      val graph: J2PipelineLogic = new J2PipelineLogic(
         io.advance,
         io.bubble,
         io.cancel,

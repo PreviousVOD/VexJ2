@@ -6,26 +6,35 @@ import j2.bus.J2AddressMap
 import j2.bus.ahb5._
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
+import j2.core.udi.J2DebugPort
+import spinal.core.fiber.Handle
+import scala.language.postfixOps
 
-final class J2FetchPlugin(masterId: Int = 0, udiEnabled: Boolean = false) extends FiberPlugin with J2FetchService {
-  val allocation = during build new Area {
-    val port          = new J2FetchPort
-    val instruction   = RegInit(U(0, 16 bits))
-    val instructionPc = RegInit(U(0, 32 bits))
-    val next          = RegInit(U(0, 16 bits))
-    val predecoder    = new J2Predecoder
+final class J2FetchPlugin(masterId: Int = 0, udiEnabled: Boolean = false)
+    extends FiberPlugin
+    with J2FetchService {
+  val allocation: Handle[Allocation] = during build new Allocation
+  class Allocation extends Area {
+    val port: J2FetchPort        = new J2FetchPort
+    val instruction: UInt        = RegInit(U(0, 16 bits))
+    val instructionPc: UInt      = RegInit(U(0, 32 bits))
+    val next: UInt               = RegInit(U(0, 16 bits))
+    val predecoder: J2Predecoder = new J2Predecoder
     predecoder.io.instruction := next
-    val predecodeAddress        = RegInit(U(0, 8 bits))
-    val firstLine               = RegInit(U(0, 72 bits))
-    val legal, delaySlotIllegal = RegInit(False)
-    val pending, active         = RegInit(False)
-    val addressSent             = RegInit(False)
-    val address                 = RegInit(U(0, 32 bits))
-    val word                    = RegInit(B(0, 32 bits))
-    val wordAddress             = RegInit(U(0, 30 bits))
-    val wordValid               = RegInit(False)
-    val fault, nextFault        = RegInit(False)
-    val faultPc                 = RegInit(U(0, 32 bits))
+    val predecodeAddress: UInt = RegInit(U(0, 8 bits))
+    val firstLine: UInt        = RegInit(U(0, 72 bits))
+    val legal: Bool            = RegInit(False)
+    val delaySlotIllegal: Bool = RegInit(False)
+    val pending: Bool          = RegInit(False)
+    val active: Bool           = RegInit(False)
+    val addressSent: Bool      = RegInit(False)
+    val address: UInt          = RegInit(U(0, 32 bits))
+    val word: Bits             = RegInit(B(0, 32 bits))
+    val wordAddress: UInt      = RegInit(U(0, 30 bits))
+    val wordValid: Bool        = RegInit(False)
+    val fault: Bool            = RegInit(False)
+    val nextFault: Bool        = RegInit(False)
+    val faultPc: UInt          = RegInit(U(0, 32 bits))
     port.firstLine        := firstLine
     port.opcode           := instruction
     port.predecodeAddress := predecodeAddress
@@ -39,22 +48,23 @@ final class J2FetchPlugin(masterId: Int = 0, udiEnabled: Boolean = false) extend
   }
   override def fetch: J2FetchPort = allocation.get.port
 
-  val logic = during build new Area {
-    val debug   = host[j2.core.udi.J2DebugService].debug
-    val a       = allocation.get
-    val io      = host[J2CoreBusService].instructionBus
-    val d       = host[J2DecodeService].decode
-    val s       = host[J2ScheduleService].schedule
-    val e       = host[J2ExecuteService].execute
-    val pc      = host[J2ArchitecturalService].architectural
-    val t       = host[J2TrapService].trap
-    val memory  = host[J2MemoryService].memory
-    val issue   = s.advance && d.instructionIssue && !a.active && !debug.hold
-    val address = Mux(d.instructionAddress, e.zbus, pc.sequentialPc)
+  val logic: Handle[Logic] = during build new Logic
+  class Logic extends Area {
+    val debug: J2DebugPort      = host[j2.core.udi.J2DebugService].debug
+    val a: Allocation           = allocation.get
+    val io: Ahb5Master          = host[J2CoreBusService].instructionBus
+    val d: J2DecodePort         = host[J2DecodeService].decode
+    val s: J2SchedulePort       = host[J2ScheduleService].schedule
+    val e: J2ExecutePort        = host[J2ExecuteService].execute
+    val pc: J2ArchitecturalPort = host[J2ArchitecturalService].architectural
+    val t: J2TrapPort           = host[J2TrapService].trap
+    val memory: J2MemoryPort    = host[J2MemoryService].memory
+    val issue: Bool             = s.advance && d.instructionIssue && !a.active && !debug.hold
+    val address: UInt           = Mux(d.instructionAddress, e.zbus, pc.sequentialPc)
     // Retain only the unused lower half of a successful sequential word fetch.
     // A redirect always refetches, including a target in the same word; this is
     // a prefetch buffer, not an instruction cache with persistent stale lines.
-    val hit = a.wordValid && address(31 downto 2) === a.wordAddress &&
+    val hit: Bool = a.wordValid && address(31 downto 2) === a.wordAddress &&
       address(1) && !address(0) && !d.instructionAddress
     a.port.loaded := s.advance && a.pending && (!debug.hold || debug.reload)
     a.port.issued := issue && !hit
@@ -66,7 +76,8 @@ final class J2FetchPlugin(masterId: Int = 0, udiEnabled: Boolean = false) extend
     io.address.HSIZE  := 2
     io.address.HBURST := Ahb5Burst.SINGLE
     // Device apertures stay non-cacheable on both CPU ports.
-    val deviceAccess = J2AddressMap.externalIp.hit(a.address) || J2AddressMap.ppb.hit(a.address)
+    val deviceAccess: Bool =
+      J2AddressMap.externalIp.hit(a.address) || J2AddressMap.ppb.hit(a.address)
     io.address.HPROT     := Mux(deviceAccess, B"0010", B"1010")
     io.address.HMASTER   := masterId
     io.address.HMASTLOCK := False
@@ -109,13 +120,13 @@ final class J2FetchPlugin(masterId: Int = 0, udiEnabled: Boolean = false) extend
           // Both ASE PC transfers reuse the single-slot MOV Rm,Rn operation.
           val mov = j2.core.isa.J2PredecodeEntry.find(0x6003).get.address
           when(debug.mode && j2.core.udi.J2AsePc.matches(a.next)) {
-            a.firstLine := U(j2.core.microcode.J2MicrocodeData.entries(mov), 72 bits)
+            a.firstLine        := U(j2.core.microcode.J2MicrocodeData.entries(mov), 72 bits)
             a.predecodeAddress := mov
-            a.legal := True
+            a.legal            := True
             a.delaySlotIllegal := False
           }
         }
-        a.instructionPc    := a.address
+        a.instructionPc := a.address
         when(a.nextFault) {
           a.fault   := True
           a.faultPc := a.address
