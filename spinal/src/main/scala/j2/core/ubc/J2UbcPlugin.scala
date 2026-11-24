@@ -2,7 +2,6 @@ package j2.core.ubc
 
 import j2.bus.apb._
 import j2.core._
-import j2.periph._
 import spinal.core._
 import spinal.lib.misc.plugin.FiberPlugin
 import j2.core.udi.J2DebugPort

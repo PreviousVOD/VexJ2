@@ -2,7 +2,7 @@ package j2.core.ppb
 
 import j2.bus.J2Ahb
 import j2.bus.J2Apb
-import j2.periph.J2Ubc
+import j2.core.ubc.J2Ubc
 import spinal.core._
 import spinal.core.sim._
 import spinal.lib._

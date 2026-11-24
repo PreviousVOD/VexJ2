@@ -37,7 +37,7 @@ generated from the RTL definitions in `J2UbcRegisters` and `J2Ppb`:
 
 ```
 cd spinal
-../tools/local/bin/sbt -batch 'runMain j2.periph.GenerateUbcHeader ../sw/include/j2_ubc_regs.h'
+../tools/local/bin/sbt -batch 'runMain j2.core.ubc.GenerateUbcHeader ../sw/include/j2_ubc_regs.h'
 ```
 
 ## Register map

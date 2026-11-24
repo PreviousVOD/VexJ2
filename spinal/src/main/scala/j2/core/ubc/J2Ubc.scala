@@ -1,4 +1,4 @@
-package j2.periph
+package j2.core.ubc
 
 import j2.bus.apb._
 import spinal.core._

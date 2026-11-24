@@ -1,3 +1,5 @@
+/.idea
+/.vscode
 # repository-local toolchain (built by tools/third_party/build-tools.sh)
 /tools/local/
 /tools/third_party/downloads/
@@ -17,6 +19,7 @@ __pycache__/
 /spinal/project/target/
 /spinal/project/project/
 /spinal/.bsp/
+/spinal/.idea/
 /spinal/simWorkspace/
 /spinal/.metals/
 /spinal/.scala-build/

@@ -1,4 +1,4 @@
-package j2.periph
+package j2.core.ubc
 
 import spinal.core._
 import spinal.core.sim._

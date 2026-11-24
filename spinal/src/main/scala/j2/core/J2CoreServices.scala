@@ -6,7 +6,7 @@ import j2.bus.J2Ahb
 import j2.core.microcode.J2Operation
 import j2.bus.ahb5.Ahb5Master
 import j2.core.udi.J2UdiPins
-import j2.periph.J2UbcDataAccess
+import j2.core.ubc.J2UbcDataAccess
 import scala.language.postfixOps
 
 object J2CoreConfig {
@@ -112,7 +112,7 @@ final class J2FetchPort extends Bundle {
   val faultPc: UInt          = UInt(32 bits)
 }
 final class J2MemoryPort extends Bundle {
-  val completed: Flow[J2UbcDataAccess] = Flow(j2.periph.J2UbcDataAccess())
+  val completed: Flow[J2UbcDataAccess] = Flow(J2UbcDataAccess())
   val read: UInt                       = UInt(32 bits)
   val readValid: Bool                  = Bool()
   val active: Bool                     = Bool()
