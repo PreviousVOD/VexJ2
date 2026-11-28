@@ -22,12 +22,16 @@ class FlowTests(unittest.TestCase):
         root = Path(directory)
         board = root / "fpga/example-board"
         board.mkdir(parents=True)
-        values = dict(board_config.load("tang-primer", {}), name="example-board", vendor=vendor,
-                      generator="example.Generate", top="example_top", part="different-part")
-        for key in ("buildDirectory", "reportDirectory", "rtlDirectory", "clockHzEnv", "usePllEnv"):
-            values.pop(key, None)
+        values = dict(board_config.load("tang-primer", {}), name="example-board")
         (board / "board.properties").write_text("\n".join(f"{k}={v}" for k, v in values.items()))
-        (board / "build.tcl").write_text(f'source [file join $::env(J2_FPGA_TOOLS) {vendor}.tcl]\nfpga_run\n')
+        if vendor == "xilinx":
+            settings = ("set board_part different-part\nset xdc_file {pins [1].xdc}\n"
+                        "set source_files {{first file.v} second.v}\n")
+        else:
+            settings = "set project_file example.al\nset adc_file pins.adc\nset sdc_template clk.sdc.in\n"
+        (board / "build.tcl").write_text(
+            "set generator example.Generate\nset top example_top\n" + settings +
+            f"source [file join $::env(J2_FPGA_TOOLS) {vendor}.tcl]\nfpga_run\n")
         return root, board
 
     def test_new_boards_use_either_vendor_without_registry(self):
@@ -42,6 +46,18 @@ class FlowTests(unittest.TestCase):
                     self.assertIn("example.Generate", output.getvalue())
                     self.assertIn(str(board / "build.tcl"), output.getvalue())
                     self.assertFalse((root / "build").exists(), "dry-run must not produce outputs")
+
+    def test_checked_in_board_flows(self):
+        for board, vendor, generator, top in (
+            ("tang-primer", "anlogic", "TangPrimer", "j2_tang_primer"),
+            ("wukong-v1", "xilinx", "Wukong", "j2_wukong_v1"),
+            ("wukong-v1-quad", "xilinx", "WukongQuad", "j2_wukong_v1_quad"),
+        ):
+            with self.subTest(board=board):
+                flow = fpga.load_flow(board)
+                self.assertEqual((flow["vendor"], flow["generator"], flow["top"]),
+                                 (vendor, "j2.Generate_" + generator, top))
+                self.assertFalse(set(flow) & board_config.load(board, {}).keys())
 
     def test_anlogic_timing_uses_profile_and_handles_bypass(self):
         template = (board_config.ROOT / "fpga/tang-primer/j2_tang_primer.sdc.in").read_text()
@@ -83,7 +99,10 @@ class FlowTests(unittest.TestCase):
             harness = root / "synth.tcl"
             harness.write_text('''
 proc unknown {args} { return {} }
+proc read_verilog {path} { lappend ::read_files [file tail $path] }
 proc synth_design {args} {
+    if {$::read_files ne {{first file.v} second.v}} { error "incorrect RTL sources: $::read_files" }
+    if {[lindex $args end] ne "different-part"} { error "incorrect FPGA part: $args" }
     uplevel 1 {
         if {![info exists board_clock_period]} { error "XDC cannot see board clock" }
     }

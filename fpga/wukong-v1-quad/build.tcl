@@ -1,4 +1,9 @@
-# Wukong owns its IP, clock assumptions and CDC/BRAM qualification.
+set generator j2.Generate_WukongQuad
+set top j2_wukong_v1_quad
+set board_part xc7a100tfgg676-2
+set xdc_file ../wukong-v1/pins.xdc
+set jtag_part xc7a100t*
+
 source [file join $::env(J2_FPGA_TOOLS) xilinx.tcl]
 set physical_board_dir [file normalize [file join [file dirname [info script]] ../wukong-v1]]
 source [file join $physical_board_dir clock_paths.tcl]

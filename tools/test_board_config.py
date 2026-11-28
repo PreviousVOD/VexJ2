@@ -8,7 +8,6 @@ class BoardConfigTests(unittest.TestCase):
     def test_quad_profile_and_firmware_controls(self):
         profile = load("wukong-v1-quad", {})
         self.assertEqual(profile["coreCount"], "4")
-        self.assertEqual(profile["generator"], "j2.Generate_WukongQuad")
         self.assertEqual(profile["clockHz"], "64000000")
         self.assertEqual(profile["interruptSources"].split(",")[-1], "IPC")
         with tempfile.TemporaryDirectory() as tmp:
@@ -55,7 +54,7 @@ class BoardConfigTests(unittest.TestCase):
                     validate(dict(load(board, {}), **{key: value}))
 
     def test_new_board_without_registry(self):
-        profile = dict(load("wukong-v1", {}), name="example-board", part="another-fpga",
+        profile = dict(load("wukong-v1", {}), name="example-board",
                        memoryType="psram", memoryBytes="0x02000000", clockHz="40000000",
                        uartBaud="115200", clockHzEnv="EXAMPLE_CLOCK")
         with tempfile.TemporaryDirectory() as tmp:
@@ -80,7 +79,8 @@ class BoardConfigTests(unittest.TestCase):
                 generate(profile, out)
                 header = out / "rom/board.h"
                 self.assertIn(f'#define J2_CLOCK_HZ {profile["clockHz"]}u', header.read_text())
-                self.assertIn(profile["part"], (out / "board.tcl").read_text())
+                period = 1e9 / int(profile["inputClockHz"])
+                self.assertIn(f"set board_clock_period {period:.6f}", (out / "board.tcl").read_text())
                 stamp = header.stat().st_mtime_ns
                 generate(profile, out)
                 self.assertEqual(header.stat().st_mtime_ns, stamp)

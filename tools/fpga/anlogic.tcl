@@ -1,4 +1,10 @@
 source [file join [file dirname [info script]] common.tcl]
+if {$action eq "describe"} { fpga_describe anlogic project_file adc_file sdc_template }
+set project_file [file join $work [file tail $project_file]]
+set pins_file [file join $work [file tail $adc_file]]
+set timing_file [file join $work [file rootname [file tail $sdc_template]]]
+if {![info exists jtag_cable]} { set jtag_cable 0 }
+
 proc fpga_run {} {
     global action work reports top project_file pins_file timing_file jtag_cable
     if {$action eq "program"} {

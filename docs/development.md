@@ -98,10 +98,11 @@ Both reuse its settings/core generation and select their memory backend locally.
 `j2.Generate_Wukong` always generates the complete DDR3-backed SoC.
 DDR BIST logic lives in test sources for native-interface regression coverage.
 
-Both boards use `fpga/<board>/board.properties`, with the same keys and shared
-`j2.board.BoardProfile` / `tools/board_config.py` loaders. The profile defines the
-FPGA, input/system clocks, PLL selection, UART, flash layout, and external memory
-type/base/size. The loaders check generic numeric/address invariants; board descriptions are
+Each board uses `fpga/<board>/board.properties` with the shared
+`j2.board.BoardProfile` and `tools/board_config.py` loaders. The profile defines
+input and system clocks, PLL selection, UART, flash layout, and external memory
+type, base and size. The board's `build.tcl` selects the FPGA device and build flow.
+The loaders check generic numeric/address invariants; board descriptions are
 trusted inputs, with hardware-specific constraints owned by each board.
 `flashType` selects the Winbond or Micron initialization path in the common
 `sw/bootrom` sources through `J2_FLASH_MICRON`. JEDEC ID is reported at startup;

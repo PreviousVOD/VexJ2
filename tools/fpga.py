@@ -10,13 +10,28 @@ import subprocess
 from board_config import ROOT, generate, load, tcl_quote, write_if_changed
 
 
-def paths(board, profile):
+FPGA_TOOLS = Path(__file__).resolve().parent / "fpga"
+
+
+def load_flow(board):
+    script = ROOT / "fpga" / board / "build.tcl"
+    if not script.is_file():
+        raise ValueError(f"missing board entry point: {script}")
+    env = dict(os.environ, J2_FPGA_ACTION="describe", J2_FPGA_TOOLS=str(FPGA_TOOLS))
+    output = subprocess.check_output(["tclsh", str(script)], env=env).decode("utf-8")
+    *fields, terminator = output.split("\0")
+    if not fields or terminator or len(fields) % 2:
+        raise ValueError(f"invalid flow description from {script}")
+    return dict(zip(fields[::2], fields[1::2]))
+
+
+def paths(board, flow):
     out = ROOT / "build" / board
-    vendor = profile["vendor"]
-    work = ROOT / profile.get("buildDirectory", str(out / ("vivado" if vendor == "xilinx" else "anlogic")))
+    vendor = flow["vendor"]
+    work = ROOT / flow.get("work_dir", out / ("vivado" if vendor == "xilinx" else "anlogic"))
     return dict(root=ROOT, out=out, board_dir=ROOT / "fpga" / board,
-                rtl=ROOT / profile.get("rtlDirectory", str(out / "rtl")),
-                work=work, reports=ROOT / profile.get("reportDirectory", str(work)))
+                rtl=ROOT / flow.get("rtl_dir", out / "rtl"),
+                work=work, reports=ROOT / flow.get("report_dir", work))
 
 
 def render_timing(template, profile):
@@ -42,11 +57,10 @@ class Flow:
     def __init__(self, args):
         self.args = args
         self.profile = load(args.board)
-        self.vendor = self.profile["vendor"]
-        if self.vendor not in ("xilinx", "anlogic"):
-            raise ValueError("vendor must be xilinx or anlogic")
-        self.p = paths(args.board, self.profile)
-        self.top = self.profile["top"]
+        self.flow = load_flow(args.board)
+        self.vendor = self.flow["vendor"]
+        self.p = paths(args.board, self.flow)
+        self.top = self.flow["top"]
         self.script = self.p["board_dir"] / "build.tcl"
         self.config = self.p["out"] / "flow.tcl"
         self.env = dict(os.environ)
@@ -58,25 +72,13 @@ class Flow:
             subprocess.run(list(map(str, command)), cwd=cwd, env=env or self.env, check=True)
 
     def configure(self):
-        if not self.script.is_file():
-            raise ValueError(f"missing board entry point: {self.script}")
         if self.args.dry_run:
             return
         generate(self.profile, self.p["out"])
         for key in ("work", "reports", "rtl"):
             self.p[key].mkdir(parents=True, exist_ok=True)
-        sources = self.profile.get("rtlSources", self.top + ".v").split(",")
-        # Anlogic packages the ADC with any enabled board pin overrides.
-        pin_dir = self.p["work"] if self.vendor == "anlogic" else self.p["board_dir"]
-        values = dict(self.p, top=self.top,
-                      source_files=" ".join(tcl_quote(source) for source in sources),
-                      pins_file=pin_dir / self.profile["pinConstraints"],
-                      project_file=self.p["work"] / self.profile.get("projectFile", "unused.al"),
-                      timing_file=self.p["work"] / Path(self.profile.get("timingTemplate", "unused.sdc.in")).stem,
-                      jtag_part=self.profile.get("jtagPart", "*"),
-                      jtag_cable=self.profile.get("jtagCable", "0"))
         write_if_changed(self.config, "# Generated; board Tcl owns hardware-specific hooks.\n" +
-                         "".join(f"set {key} {tcl_quote(value)}\n" for key, value in values.items()) +
+                         "".join(f"set {key} {tcl_quote(value)}\n" for key, value in self.p.items()) +
                          f"source {tcl_quote(self.p['out'] / 'board.tcl')}\n")
 
     def generate_rtl(self):
@@ -89,7 +91,7 @@ class Flow:
             self.run(["python3", "tools/gen_verilog_rom.py", Path(self.args.rom).resolve(), rom])
         env = dict(self.env, J2_BOARD_PROPERTIES=str(self.p["board_dir"] / "board.properties"),
                    J2_SPINAL_OUT=str(self.p["rtl"]), J2_ROM_HEX=str(rom))
-        self.run([ROOT / "tools/local/bin/sbt", "-batch", "runMain " + self.profile["generator"]],
+        self.run([ROOT / "tools/local/bin/sbt", "-batch", "runMain " + self.flow["generator"]],
                  cwd=ROOT / "spinal", env=env)
 
     def package_anlogic(self):
@@ -98,13 +100,13 @@ class Flow:
         for suffix in ("*.v", "*.bin", "*.mif"):
             for source in self.p["rtl"].glob(suffix):
                 shutil.copy2(source, self.p["work"] / source.name)
-        for key in ("projectFile", "pinConstraints"):
-            source = self.p["board_dir"] / self.profile[key]
+        for key in ("project_file", "adc_file"):
+            source = self.p["board_dir"] / self.flow[key]
             shutil.copy2(source, self.p["work"] / source.name)
-        template = self.p["board_dir"] / self.profile["timingTemplate"]
+        template = self.p["board_dir"] / self.flow["sdc_template"]
         timing = render_timing(template.read_text(), self.profile)
         if self.args.board == "tang-primer" and self.env.get("J2_UDI") == "1":
-            pins = self.p["work"] / self.profile["pinConstraints"]
+            pins = self.p["work"] / Path(self.flow["adc_file"]).name
             udi_pins = self.p["board_dir"] / "udi.adc"
             write_if_changed(pins, pins.read_text() + "\n" + udi_pins.read_text())
             # These inputs feed the system-clock UDI synchronizers.
@@ -127,7 +129,7 @@ class Flow:
                 raise ValueError("run fpga-synth successfully before fpga-impl")
             marker.unlink(missing_ok=True)
         env = dict(self.env, J2_FPGA_CONFIG=str(self.config), J2_FPGA_ACTION=stage,
-                   J2_FPGA_TOOLS=str(ROOT / "tools/fpga"))
+                   J2_FPGA_TOOLS=str(FPGA_TOOLS))
         if stage == "program":
             bitstream = Path(self.args.bitstream).resolve() if self.args.bitstream else self.p["work"] / (self.top + ".bit")
             if not self.args.dry_run:

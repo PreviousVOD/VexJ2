@@ -47,7 +47,6 @@ class BoardProfileSpec extends munit.FunSuite {
   test("new boards load without a board-name registry or hardware whitelist") {
     val values = BoardProfile.load("wukong-v1", Map.empty).values ++ Map(
       "name" -> "example-board",
-      "part" -> "another-fpga",
       "memoryType" -> "psram",
       "memoryBytes" -> "0x02000000",
       "clockHz" -> "40000000",

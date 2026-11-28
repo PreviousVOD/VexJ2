@@ -3,8 +3,9 @@
 reset-sim: fpga-synth
 	mkdir -p build/$(BOARD)/reset_sim
 	rm -f build/$(BOARD)/reset_sim/validation.pass
-	cd build/$(BOARD)/reset_sim && VIVADO_HOME="$(VIVADO_HOME)" bash "$(CURDIR)/tools/run_vivado.sh" \
-		-mode batch -notrace -source "$(CURDIR)/fpga/$(BOARD)/check_reset.tcl" -log driver.log -journal driver.jou
+	cd build/$(BOARD)/reset_sim && J2_FPGA_ACTION=reset-sim J2_FPGA_CONFIG="$(BOARD_OUT)/flow.tcl" \
+		J2_FPGA_TOOLS="$(CURDIR)/tools/fpga" bash "$(CURDIR)/tools/run_vivado.sh" \
+		-mode batch -notrace -source "$(CURDIR)/fpga/$(BOARD)/build.tcl" -log driver.log -journal driver.jou
 	test -s build/$(BOARD)/reset_sim/validation.pass
 
 uart-test:

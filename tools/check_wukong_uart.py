@@ -12,6 +12,7 @@ import time
 import tty
 
 from board_config import ROOT, load
+from fpga import load_flow, paths
 
 
 def main():
@@ -23,7 +24,8 @@ def main():
     device = args.device or profile["uartDevice"]
     out = ROOT / "build/wukong-v1/hardware"
     out.mkdir(parents=True, exist_ok=True)
-    bitstream = ROOT / "build/wukong-v1/vivado/j2_wukong_v1.bit"
+    flow = load_flow("wukong-v1")
+    bitstream = paths("wukong-v1", flow)["work"] / (flow["top"] + ".bit")
     if not (bitstream.parent / "implementation.pass").is_file():
         raise ValueError("run make BOARD=wukong-v1 fpga before hardware validation")
     digest = hashlib.sha256(bitstream.read_bytes()).hexdigest()

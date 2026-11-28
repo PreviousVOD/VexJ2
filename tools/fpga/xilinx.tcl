@@ -1,4 +1,9 @@
 source [file join [file dirname [info script]] common.tcl]
+if {$action eq "describe"} { fpga_describe xilinx }
+set pins_file [file join $board_dir $xdc_file]
+if {![info exists source_files]} { set source_files [list $top.v] }
+if {![info exists jtag_part]} { set jtag_part * }
+
 proc fpga_drc {} {
     set errors [get_drc_violations -quiet -filter {SEVERITY == Error || SEVERITY == "Critical Warning"}]
     if {[llength $errors]} { error "DRC failures: $errors" }

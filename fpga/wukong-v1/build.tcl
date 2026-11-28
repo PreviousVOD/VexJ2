@@ -1,5 +1,14 @@
-# Wukong owns its IP, clock assumptions and CDC/BRAM qualification.
+set generator j2.Generate_Wukong
+set top j2_wukong_v1
+set board_part xc7a100tfgg676-2
+set xdc_file pins.xdc
+set jtag_part xc7a100t*
+
 source [file join $::env(J2_FPGA_TOOLS) xilinx.tcl]
+if {$action eq "reset-sim"} {
+    source [file join $board_dir check_reset.tcl]
+    return
+}
 source [file join [file dirname [info script]] clock_paths.tcl]
 
 proc board_prepare {} {

@@ -173,20 +173,21 @@ def run_suite(args):
     subprocess.run(["git", "archive", "--format=tar.gz", "--output=" + str(out / "source.tar.gz"), "HEAD"],
                    cwd=ROOT, check=True)
     if args.command == "hardware":
-        from fpga import paths
-        board_paths = paths(board, profile)
+        from fpga import load_flow, paths
+        flow = load_flow(board)
+        board_paths = paths(board, flow)
         rtl = board_paths["rtl"]
-        bitstream = board_paths["work"] / (profile["top"] + ".bit")
+        bitstream = board_paths["work"] / (flow["top"] + ".bit")
         report["bitstream_sha256"] = sha(bitstream)
         shutil.copy2(bitstream, out / bitstream.name)
-        if profile["vendor"] == "anlogic":
-            timing = board_paths["reports"] / (profile["top"] + "_timing.txt")
+        if flow["vendor"] == "anlogic":
+            timing = board_paths["reports"] / (flow["top"] + "_timing.txt")
             summaries = re.findall(r"(\d+) errors detected", timing.read_text())
             if not summaries or any(int(x) for x in summaries):
                 raise ValueError("FPGA timing has not passed")
-            reports = [timing, board_paths["reports"] / (profile["top"] + "_area.txt")]
+            reports = [timing, board_paths["reports"] / (flow["top"] + "_area.txt")]
         else:
-            timing = board_paths["work"] / "timing_routed.rpt"
+            timing = board_paths["reports"] / "timing_routed.rpt"
             if not (board_paths["work"] / "implementation.pass").is_file():
                 raise ValueError("FPGA implementation has not passed")
             if "All user specified timing constraints are met." not in timing.read_text():

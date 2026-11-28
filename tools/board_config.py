@@ -133,9 +133,7 @@ def generate(values, out):
                      f'#define J2_FLASH_MICRON {int(values["flashType"] == "micron")}\n' +
                      "".join(f"#define {name} {int(values[key], 0)}{'' if name in ('J2_SRAM_BYTES', 'J2_SCIF_BASE', 'J2_CMT_BASE', 'J2_SPI_CONTROL_BASE', 'J2_XIP_CACHE_CONTROL_BASE') else 'u'}\n" for name, key in definitions.items()))
     generate_interrupt_header(values, out / "include/j2_board_irqs.h")
-    # Quote scalar strings as Tcl data, independent of the chosen FPGA part.
     write_if_changed(out / "board.tcl",
-        f'set board_part {tcl_quote(values["part"])}\n' +
         f'set board_clock_period {1e9 / int(values["inputClockHz"], 0):.6f}\n' +
         f'set board_soc_clock_period {1e9 / int(values["clockHz"], 0):.9f}\n' +
         f'set configuration_slot_bytes {int(values["configurationSlotBytes"], 0)}\n')

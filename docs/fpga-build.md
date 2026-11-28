@@ -27,9 +27,11 @@ select Vivado and its host libraries; `tools/run_vivado.sh` retains the Ubuntu
 
 ## Ownership
 
-Each board owns `fpga/<name>/board.properties` and `build.tcl`. The Python
-launcher `tools/fpga.py` builds the ROM and invokes the configured Scala generator,
-then runs that board's Tcl script using the selected vendor executable.
+Each board's `build.tcl` sets its build variables and sources its vendor's Tcl
+script directly. The launcher runs this entry point under the host's `tclsh` to
+identify the tool and generator, then builds the ROM and RTL and starts the
+vendor tool. `board.properties` supplies the clock, memory map, UART and other
+settings shared by RTL and firmware.
 
 Each Scala board SoC directly instantiates its CPU, memories, buses and
 peripherals. `scifBase`, `cmtBase`, `spiControlBase` and `xipCacheControlBase`
@@ -41,16 +43,32 @@ firmware together after relocating them. Memory sizes and windows continue to
 come from the board profile, while the board SoC owns the actual memory and
 controller choices.
 
-A minimal Anlogic entry point is:
+A Xilinx board selects its part and constraints before loading the Vivado flow.
 
 ```tcl
+set generator j2.Generate_Wukong
+set top j2_wukong_v1
+set board_part xc7a100tfgg676-2
+set xdc_file pins.xdc
+set jtag_part xc7a100t*
+source [file join $::env(J2_FPGA_TOOLS) xilinx.tcl]
+fpga_run
+```
+
+An Anlogic board supplies its TD project, ADC and SDC template.
+
+```tcl
+set generator j2.Generate_TangPrimer
+set top j2_tang_primer
+set project_file j2_tang_primer.al
+set adc_file j2_tang_primer.adc
+set sdc_template j2_tang_primer.sdc.in
 source [file join $::env(J2_FPGA_TOOLS) anlogic.tcl]
 fpga_run
 ```
 
-A Xilinx entry point sources `xilinx.tcl` instead. Both shared flows reside in
-`tools/fpga/` and source `common.tcl` for generated settings and hook dispatch.
-Boards may define these procedures before calling `fpga_run`:
+On the host, the sourced vendor script reports the launch settings and exits.
+In a vendor interpreter, a board can define the following hooks before calling `fpga_run`.
 
 | Hook | Responsibility |
 |---|---|
@@ -64,7 +82,7 @@ constraints in its board directory. These assumptions are not imposed on other
 Xilinx boards. The reset qualification scripts also live
 there. Tang owns its TD project, pin assignments and timing template.
 
-Generated Tcl exposes `root`, `out`, `board_dir`, `rtl`, `work`, `reports`, `top`
+Generated Tcl exposes `root`, `out`, `board_dir`, `rtl`, `work`, `reports`
 and settings from `build/<board>/board.tcl`. Hooks run in the global Tcl context;
 procedures should declare the globals they use. Generated files stay under
 `build/`; source constraints and project templates are copied, not edited.
@@ -75,31 +93,25 @@ Create a directory under `fpga/`, provide its properties, Tcl entry point,
 constraints and a Scala top/generator. No board-name registration is needed in
 `BoardProfile`, `board_config.py`, the Makefile or the vendor flow.
 
-The hardware/firmware fields retain the shared schema described in
-[development](development.md). The FPGA flow uses these additional fields:
+Set `generator` to the Scala `runMain` entry point and `top` to the generated
+module name. Both flows accept optional repository-relative `rtl_dir`,
+`work_dir` and `report_dir` overrides. RTL defaults to `build/<board>/rtl`.
+The working directory defaults to `build/<board>/vivado` or
+`build/<board>/anlogic`, and reports default to the working directory.
 
-| Property | Meaning |
-|---|---|
-| `vendor` | `xilinx` or `anlogic` |
-| `generator` | Scala `runMain` entry point |
-| `top` | Generated RTL top-module name |
-| `part` | Vendor device identifier |
-| `pinConstraints` | Board-relative XDC or ADC file |
-| `rtlSources` | Optional comma-separated RTL filenames; defaults to `<top>.v` |
-| `rtlDirectory` | Optional repository-relative output; defaults to `build/<board>/rtl` |
-| `buildDirectory` | Optional working directory; defaults to `build/<board>/vivado` or `anlogic` |
-| `reportDirectory` | Optional report directory; defaults to the working directory |
-| `projectFile` | Anlogic board-relative `.al` template |
-| `timingTemplate` | Anlogic board-relative `.sdc.in` template |
-| `jtagPart` | Optional Vivado hardware-device match pattern |
-| `jtagCable` | Optional Anlogic cable index; defaults to zero |
+Vivado reads `board_part` and the board-relative `xdc_file`. Set `source_files`
+to a Tcl list for designs with multiple RTL files. The default is `<top>.v`.
+Set `jtag_part` to select a hardware device by part pattern.
 
-The current boards retain their existing output paths through these fields.
+TD reads its device and RTL file list from `project_file`. The launcher stages
+that project and `adc_file` and renders `sdc_template` into the working
+directory. All three paths are board-relative. Set `jtag_cable` to override
+the default cable index of zero.
 Anlogic timing templates substitute `@inputClockPeriod@`, `@clockPeriod@` and
 other property names. `@if usePll@` / `@endif@` conditionally includes PLL timing.
 
 Properties are trusted, version-controlled board descriptions. Shared loaders
-check numeric/address invariants, not board names, part numbers, supported
+check numeric/address invariants, not board names, supported
 memory technologies or board-specific PLL combinations. Hardware implementation
 constraints belong to the corresponding board components and Tcl hooks.
 

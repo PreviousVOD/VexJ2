@@ -1,10 +1,7 @@
-set root [file normalize [file join [file dirname [info script]] .. ..]]
-set out [file join $root build wukong-v1]
-source [file join $out board.tcl]
 create_project -force reset_check [file join $out reset_project] -part $board_part
 set_property target_language Verilog [current_project]
 read_ip [file join $out ip wukong_reset wukong_reset.xci]
-add_files -fileset sim_1 [file join $root fpga wukong-v1 reset_tb.sv]
+add_files -fileset sim_1 [file join $board_dir reset_tb.sv]
 set_property top wukong_reset_tb [get_filesets sim_1]
 set_property generic "SOC_PERIOD_NS=$board_soc_clock_period" [get_filesets sim_1]
 set_property xsim.simulate.runtime all [get_filesets sim_1]

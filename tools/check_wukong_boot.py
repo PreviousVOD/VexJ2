@@ -12,6 +12,7 @@ import termios
 import time
 import tty
 from board_config import ROOT, load
+from fpga import load_flow, paths
 
 
 def validate(image, profile):
@@ -101,7 +102,8 @@ def main():
     info = validate(image, profile)
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=True)
-    bitstream = ROOT / "build" / args.board / "vivado" / (profile["top"] + ".bit")
+    flow = load_flow(args.board)
+    bitstream = paths(args.board, flow)["work"] / (flow["top"] + ".bit")
     if not (bitstream.parent / "implementation.pass").is_file():
         raise ValueError("build and validate the Wukong bitstream first")
     for name in ("results.json", "program.pass"):
