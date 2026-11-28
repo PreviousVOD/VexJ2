@@ -1,5 +1,6 @@
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 BOARD ?= tang-primer
+BOARD_DIR := $(ROOT)/fpga/$(BOARD)
 UPSTREAM := $(ROOT)/third_party/coremark
 CROSS ?= sh-none-elf-
 CC := $(CROSS)gcc
@@ -49,9 +50,7 @@ SIM_OUT := $(SIM_OUT)-debug-$(DEBUG_XIP_BASE)
 LINKFLAGS += -Wl,--defsym=J2_DEBUG_XIP_BASE=$(DEBUG_XIP_BASE)
 endif
 FLAGS := -m2 -mb -O2 -Wall -Wextra -ffreestanding -fno-builtin -fno-lto -nostdlib
-J2_SCIF_BASE := $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get scifBase)
-J2_CMT_BASE := $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get cmtBase)
-DEFINES := -DJ2_SRAM_BYTES=$(J2_SRAM_BYTES) -DJ2_CLOCK_HZ=$(J2_CLOCK_HZ) -DJ2_SCIF_BASE=$(J2_SCIF_BASE) -DJ2_CMT_BASE=$(J2_CMT_BASE) -DITERATIONS=$(ITERATIONS) \
+DEFINES := -DJ2_CLOCK_HZ=$(J2_CLOCK_HZ) -DITERATIONS=$(ITERATIONS) \
   -DTOTAL_DATA_SIZE=2000 -D$(shell echo $(RUN) | tr a-z A-Z)_RUN=1
 ifneq ($(filter sram sdram,$(MEMORY)),)
 DEFINES += -DJ2_COREMARK_$(shell echo $(MEMORY) | tr a-z A-Z)
@@ -60,11 +59,9 @@ ifeq ($(MEMORY),ddr)
 DEFINES += -DJ2_COREMARK_DDR
 endif
 ifeq ($(QUAD),1)
-DEFINES += -DJ2_COREMARK_QUAD -DJ2_UART_BAUD=$(UART_BAUD) \
-  -DJ2_IPC_BASE=$(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get ipcBase) \
-  -DJ2_CORE_CONTROL_BASE=$(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get coreControlBase)
+DEFINES += -DJ2_COREMARK_QUAD -DJ2_UART_BAUD=$(UART_BAUD)
 endif
-CFLAGS := $(FLAGS) $(DEFINES) -I. -I$(UPSTREAM) -I$(ROOT)/sw/include -I$(ROOT)/sw/bootrom \
+CFLAGS := $(FLAGS) $(DEFINES) -I. -I$(UPSTREAM) -I$(BOARD_DIR) -include $(BOARD_DIR)/board.h -I$(ROOT)/sw/include -I$(ROOT)/sw/bootrom \
   '-DJ2_COMPILER_FLAGS="$(FLAGS) $(DEFINES)"'
 SOURCES := core_list_join core_main core_matrix core_state core_util
 OBJS := $(addprefix $(OUT)/,$(addsuffix .o,$(SOURCES))) $(OUT)/core_portme.o $(OUT)/entry.o $(OUT)/uart.o
@@ -116,10 +113,8 @@ $(OUT)/flash.bin: $(OUT)/main.bin $(ROOT)/tools/xip_image.py
 $(OUT)/main.lst: $(OUT)/main.elf
 	$(CROSS)objdump -d $< > $@
 
-$(OBJS) $(SIM_OUT)/sim_entry.o: $(ROOT)/fpga/$(BOARD)/board.properties $(ROOT)/tools/board_config.py
+$(OBJS) $(SIM_OUT)/sim_entry.o: $(ROOT)/fpga/$(BOARD)/board.h $(ROOT)/tools/board_config.py
 
 $(OBJS): $(ROOT)/sw/include/cmt.h $(ROOT)/sw/include/scif.h
 
 $(OBJS): $(ROOT)/sw/include/intc.h $(ROOT)/sw/include/j2_intc_regs.h
-
-include $(ROOT)/sw/board-irqs.mk

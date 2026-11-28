@@ -69,6 +69,7 @@ $(TOOL_SH_GCC): $(TOOLCHAIN_SCRIPT)
 
 spinal-test spinal-generate: $(TOOL_SBT)
 spinal-microcode-verif reference-verif: $(TOOL_VERILATOR)
+$(TESTROM) $(TESTROM16550): fpga/$(BOARD)/board.h
 $(TESTROM) $(TESTROM16550) $(SIMTESTS): | $(TOOL_SH_GCC)
 
 spinal-test: microcode-data
@@ -92,7 +93,8 @@ $(XIP_IMAGE): $(BOARD_OUT)/app-xip/main.bin tools/xip_image.py
 # Let the firmware Makefile check its source, header and compiler-option dependencies.
 .PHONY: check-xip-app
 $(BOARD_OUT)/app-xip/main.bin: check-xip-app | $(TOOL_SH_GCC)
-	$(MAKE) -C sw/xipapp BOARD="$(BOARD)" OUT="$(BOARD_OUT)/app-xip" J2_CLOCK_HZ=$(shell python3 tools/board_config.py $(BOARD) --get clockHz)
+	$(MAKE) -C sw/xipapp BOARD="$(BOARD)" OUT="$(BOARD_OUT)/app-xip" \
+		$(if $(J2_CLOCK_HZ),J2_CLOCK_HZ=$(shell python3 tools/board_config.py $(BOARD) --get clockHz))
 
 spinal-microcode-verif:
 	$(MAKE) -C spinal/verif test

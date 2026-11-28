@@ -10,11 +10,9 @@ with four CPUs, private PPBs and shared memory/peripherals.
 
 ## Board profile
 
-`fpga/wukong-v1/board.properties` is the shared source for the Scala board
-configuration, firmware header and Vivado settings, using the same schema and
-`BoardProfile` / `tools/board_config.py` loaders as Tang Primer.
-`memoryType=ddr3` is checked against the board's MIG implementation; the AHB DDR
-bridge, MIG backend and PHY integration all live in `j2.board.wukong_v1`.
+`J2WukongSoc.config` defines the board's Scala hardware configuration.
+Firmware includes `fpga/wukong-v1/board.h`, and Vivado uses `build.tcl`.
+The AHB DDR bridge, MIG backend and PHY integration live in `j2.board.wukong_v1`.
 The schematic and DDR3
 example used for the pin audit are in `../Wukong/`.
 

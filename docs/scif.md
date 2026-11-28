@@ -1,7 +1,7 @@
 # J2SCIF: SCIF registers with configurable buffering
 
 Each board instantiates `j2.periph.J2SCIF(fifoDepth)` directly. `scifBase` and
-`scifFifoDepth` in `board.properties` select its address and buffering. Both
+`scifFifoDepth` in the board’s Scala SoC config select its address and buffering. Both
 current boards use base `0x40001000` and depth `4`.
 
 The register interface always follows the asynchronous SCIF in the
@@ -189,7 +189,7 @@ python3 tools/scif_validation.py --board tang-primer --fifo-depth 4 \
 For Wukong, select `--board wukong-v1` and
 `build/wukong-v1/vivado/j2_wukong_v1.bit`. A nonzero test depth must match the
 bitstream's `scifFifoDepth`; the application checks the actual storage capacity.
-Omitting `--fifo-depth` uses the board property. The usual `TD_HOME` or `VIVADO_HOME` build environment also selects the
+Omitting `--fifo-depth` uses `J2_SCIF_FIFO_DEPTH` from the board header. The usual `TD_HOME` or `VIVADO_HOME` build environment also selects the
 programmer. Wukong uses the Xilinx hardware manager.
 
 These tests replace the application flash sectors they use. `--backup` saves
@@ -246,8 +246,8 @@ as the standard Tang flow does. No RTL change was needed for hardware validation
 
 Both board profiles now select `scifFifoDepth=4`. They also define
 `spiControlBase=0x40002000` and `xipCacheControlBase=0x40004000`; those values
-configure the board APB mappings and the generated BootROM definitions.
-The XIP application's word/byte cache-invalidation test uses the same property.
+configure the board APB mappings. The firmware uses matching constants from `board.h`.
+The XIP application's word/byte cache-invalidation test uses the same header.
 Relocation tests move both controls to `0x40008000`/`0x40009000`, execute the
 production cache-invalidation function, and verify SPI control access on both
 SoCs, alongside relocated SCIF/CMT and reordered interrupts.

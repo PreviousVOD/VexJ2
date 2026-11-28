@@ -11,6 +11,19 @@ import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
 import spinal.lib.io.TriStateArray
 
+object J2WukongSoc {
+  val config: J2SocConfig = J2SocConfig(
+    clockHz           = 72000000,
+    flashBytes        = 0x02000000L,
+    memoryBytes       = 0x10000000L,
+    interruptSources  = Seq("CMT0", "CMT1", "SCIF_ERI", "SCIF_RXI", "SCIF_TXI", "SCIF_BRI", "PIO"),
+    scifFifoDepth     = 4,
+    xipCacheBytes     = 8192,
+    xipCacheLineBytes = 32,
+    xipCacheWays      = 4
+  )
+}
+
 /** Pin-facing contract shared by Wukong SoCs; composition remains board-owned. */
 abstract class J2WukongSocBase extends Component {
   val io: Io = new Io

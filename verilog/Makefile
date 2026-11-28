@@ -23,7 +23,7 @@ GPIO_PAD_SIM := $(ROOT)/verilog/verif/vendor/anlogic/eg4_iobuf_model.v
 SCALA_SRC := $(shell find $(ROOT)/spinal/src/main/scala -name '*.scala' -type f)
 SPINAL_RESOURCES := $(shell find $(ROOT)/spinal/src/main/resources -type f)
 SPINAL_BUILD := $(ROOT)/spinal/build.sbt $(ROOT)/spinal/project/build.properties \
-	$(ROOT)/spinal/project/plugins.sbt $(ROOT)/fpga/$(BOARD)/board.properties
+	$(ROOT)/spinal/project/plugins.sbt $(ROOT)/fpga/$(BOARD)/board.h
 SOC_SRC := $(TOP) $(SDRAM_SIM) $(GPIO_PAD_SIM)
 TEST_SOC_SRC := $(TEST_TOP) $(SDRAM_SIM) $(GPIO_PAD_SIM)
 

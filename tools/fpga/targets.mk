@@ -1,4 +1,4 @@
-# Board selection is data: fpga/<BOARD>/board.properties + build.tcl.
+# Board selection is data: fpga/<BOARD>/board.h + build.tcl.
 BOARD ?= tang-primer
 VIVADO_HOME ?= /home/imi415/Softwares/Tools/Xilinx/2025.2/Vivado
 export VIVADO_HOME TD_HOME

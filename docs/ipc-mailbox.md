@@ -12,7 +12,7 @@ one SR and one interrupt output per core. Configure `coreCount` and FIFO depth
 at elaboration; defaults are four cores and depth four. The specified level field requires
 `1 <= fifoDepth <= 15` for an exact occupancy count. Messages carry no hardware sender ID.
 
-The quad board uses a single property `ipcBase`, provisionally `0x40008000`, and a 4 KiB aperture.
+The quad SoC defines `ipcBase` and exposes it to firmware as `J2_IPC_BASE`, provisionally `0x40008000`, and a 4 KiB aperture.
 Core N's bank begins at `ipcBase + 0x10*N`. Four cores occupy the first 64 bytes;
 unused banks/offsets read zero and ignore writes. The 0x10 stride is part of the
 register ABI, not a board-dependent setting. Reserve room for up to 32 core banks

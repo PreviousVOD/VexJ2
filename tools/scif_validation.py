@@ -17,7 +17,7 @@ import termios
 import time
 import tty
 
-from board_config import ROOT, generate_interrupt_header, load
+from board_config import ROOT, load
 from check_wukong_boot import Serial, validate
 from isa_validation import validate as validate_isa
 
@@ -53,17 +53,15 @@ def digest(path):
 
 def build_test(profile, depth, out):
     out.mkdir(parents=True, exist_ok=True)
-    generate_interrupt_header(profile, out / "j2_board_irqs.h")
+    board_dir = ROOT / "fpga" / profile["name"]
     prefix = str(ROOT / "tools/local/sh-none-elf/bin/sh-none-elf-")
     elf = out / "main.elf"
     binary = out / "main.bin"
     image = out / "flash.bin"
     subprocess.run([prefix + "gcc", "-m2", "-mb", "-Os", "-Wall", "-Wextra", "-Werror",
-                    "-ffreestanding", "-fno-builtin", "-nostdlib", "-I" + str(out),
+                    "-ffreestanding", "-fno-builtin", "-nostdlib", "-I" + str(board_dir), "-include", str(board_dir / "board.h"),
                     "-I" + str(ROOT / "sw/include"), "-I" + str(ROOT / "sw/bootrom"),
-                    "-DJ2_CLOCK_HZ=" + profile["clockHz"], "-DJ2_UART_BAUD=" + profile["uartBaud"],
-                    "-DJ2_SCIF_BASE=" + profile["scifBase"], "-DJ2_CMT_BASE=" + profile["cmtBase"],
-                    "-DJ2_SRAM_BYTES=" + profile["sramBytes"],
+                    "-DJ2_CLOCK_HZ=" + profile["clockHz"],
                     "-DJ2_SCIF_CAPACITY=" + str(max(1, depth)),
                     "-Wl,--defsym=J2_SRAM_BYTES=" + profile["sramBytes"],
                     "-T", str(ROOT / "sw/xipapp/app.x"),
@@ -100,7 +98,7 @@ def main():
     parser.add_argument("--board", required=True)
     parser.add_argument("--bitstream", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--fifo-depth", type=int, help="bitstream FIFO depth; defaults to board.properties")
+    parser.add_argument("--fifo-depth", type=int, help="bitstream FIFO depth; defaults to board.h")
     parser.add_argument("--image", type=Path)
     parser.add_argument("--upload", action="store_true")
     parser.add_argument("--backup", action="store_true")

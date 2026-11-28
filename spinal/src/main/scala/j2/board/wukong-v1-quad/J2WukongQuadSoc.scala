@@ -1,6 +1,6 @@
 package j2.board.wukong_v1_quad
 
-import j2.board.wukong_v1.J2WukongSocBase
+import j2.board.wukong_v1.{J2WukongSoc, J2WukongSocBase}
 import j2.bus.{J2AddressMap, J2Ahb, J2Apb, J2Biu}
 import j2.bus.ahb5._
 import j2.bus.apb.Apb4Matrix
@@ -13,12 +13,26 @@ import spinal.lib.bus.misc.SizeMapping
 import spinal.lib.io.TriStateArray
 import scala.language.postfixOps
 
+object J2WukongQuadSoc {
+  val config: J2SocConfig = J2WukongSoc.config.copy(
+    clockHz           = 64000000,
+    interruptSources  = J2WukongSoc.config.interruptSources :+ "IPC",
+    xipCacheBytes     = 4096,
+    xipCacheLineBytes = 32,
+    xipCacheWays      = 2
+  )
+  val coreCount: Int          = 4
+  val ipcBase: BigInt         = 0x40008000L
+  val coreControlBase: BigInt = 0x40009000L
+  val ipcFifoDepth: Int       = 4
+}
+
 /** Four independent CPUs sharing Wukong memories and a board-owned peripheral domain. */
 final class J2WukongQuadSoc(
     config: J2SocConfig,
-    ipcBase: BigInt = 0x40008000L,
-    coreControlBase: BigInt = 0x40009000L,
-    ipcFifoDepth: Int = 4
+    ipcBase: BigInt = J2WukongQuadSoc.ipcBase,
+    coreControlBase: BigInt = J2WukongQuadSoc.coreControlBase,
+    ipcFifoDepth: Int = J2WukongQuadSoc.ipcFifoDepth
 ) extends J2WukongSocBase {
   private val romMapping    = SizeMapping(0x00000000L, 0x00008000L)
   private val sramMapping   = SizeMapping(0x00008000L, config.sramBytes)
@@ -44,10 +58,10 @@ final class J2WukongQuadSoc(
   private val peripheralEnd     = apbMappings.map(m => m.base + m.size).max
   private val peripheralMapping = SizeMapping(peripheralStart, peripheralEnd - peripheralStart)
 
-  private val control = new J2CoreControl(4)
-  private val ipc     = new J2Mailbox(4, ipcFifoDepth)
+  private val control = new J2CoreControl(J2WukongQuadSoc.coreCount)
+  private val ipc     = new J2Mailbox(J2WukongQuadSoc.coreCount, ipcFifoDepth)
   // Core reset plugins own local reset sequencing; shared fabric/peripherals retain system reset.
-  val cpus: IndexedSeq[J2Core] = (0 until 4).map { core =>
+  val cpus: IndexedSeq[J2Core] = (0 until J2WukongQuadSoc.coreCount).map { core =>
     val cpu = new J2Core(
       J2CoreConfig(
         exposeDebug         = false,
@@ -55,7 +69,7 @@ final class J2WukongQuadSoc(
         instructionMasterId = core * 2,
         dataMasterId        = core * 2 + 1,
         coreId              = core,
-        coreCount           = 4
+        coreCount           = J2WukongQuadSoc.coreCount
       )
     )
     cpu.setName(s"cpu$core")
@@ -64,8 +78,12 @@ final class J2WukongQuadSoc(
     cpu.io.resetRequest := control.io.resetRequest(core)
     cpu
   }
+  private val managerCount = cpus.size * 2
   require(
-    cpus.flatMap(c => Seq(c.config.instructionMasterId, c.config.dataMasterId)).distinct.size == 8
+    cpus
+      .flatMap(c => Seq(c.config.instructionMasterId, c.config.dataMasterId))
+      .distinct
+      .size == managerCount
   )
   private val rom   = new J2Rom(config.romHex)
   private val sram  = new J2Sram(config.sramBytes)
@@ -75,9 +93,10 @@ final class J2WukongQuadSoc(
   private val flash = new J2CachedSpiFlash(config.xipCache, config.flashOffset)
   private val matrix = new Ahb5RoutingMatrix(
     J2Ahb.config,
-    managerCount = 8,
+    managerCount = managerCount,
     mappings     = Seq(romMapping, sramMapping, flashMapping, memoryMapping, peripheralMapping),
-    connections  = (0 until 8).map(i => if (i % 2 == 0) Set(0, 1, 2, 3) else Set(0, 1, 2, 3, 4))
+    connections =
+      (0 until managerCount).map(i => if (i % 2 == 0) Set(0, 1, 2, 3) else Set(0, 1, 2, 3, 4))
   )
   for ((cpu, core) <- cpus.zipWithIndex) {
     matrix.io.managers(core * 2) <> cpu.io.ibus
@@ -90,12 +109,12 @@ final class J2WukongQuadSoc(
     "externalMemoryBiu" -> io.memory
   )
   for (((name, port), index) <- memories.zipWithIndex) {
-    val biu = new J2Biu(J2Ahb.config, 8)
+    val biu = new J2Biu(J2Ahb.config, managerCount)
     biu.setName(name)
     biu.io.managers <> matrix.io.destinations(index)
     biu.io.subordinate <> port
   }
-  private val peripheralBiu = new J2Biu(J2Ahb.config, 8)
+  private val peripheralBiu = new J2Biu(J2Ahb.config, managerCount)
   peripheralBiu.io.managers <> matrix.io.destinations(4)
   private val peripheralBridge = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
   peripheralBridge.io.ahb <> peripheralBiu.io.subordinate

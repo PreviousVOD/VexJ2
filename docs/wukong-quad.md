@@ -334,8 +334,7 @@ and `build/quad-default-impl.log`. The high-effort bitstream SHA-256 is
 The quad target has subsequently been reduced to **64 MHz**, retaining default
 implementation settings and the existing CPU datapath. Its SoC MMCM uses a
 50 MHz input, multiply by 16 (800 MHz VCO), and divide by 12.5. The separate
-DDR MMCM and 83.333 MHz MIG UI clock are unchanged. Firmware clock constants
-and timing constraints are generated from the quad board profile. The quad
+DDR MMCM and 83.333 MHz MIG UI clock are unchanged. The quad board header defines the firmware clock and supplies it to the timing-constraint generator. The quad
 simulation uses the corresponding 64 MHz / 83.333 MHz clock ratio.
 
 The 64 MHz build passes with **Default / Default / Default** directives:

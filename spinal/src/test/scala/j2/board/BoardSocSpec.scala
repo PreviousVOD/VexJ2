@@ -57,36 +57,46 @@ class BoardSocSpec extends munit.FunSuite {
       val prefix = Paths.get("../tools/local/sh-none-elf/bin/sh-none-elf-").toAbsolutePath.toString
       val out    = Paths.get(s"../build/direct-soc-test/$board/$relocate").toAbsolutePath.normalize
       Files.createDirectories(out)
-      val hex    = out.resolve("main.hex")
-      val values = BoardProfile.load(board, Map.empty).values
-      val profile = BoardProfile(
+      val hex = out.resolve("main.hex")
+      val defaults =
+        if (board == "tang-primer") J2TangPrimerSoc.config(Map.empty) else J2WukongSoc.config
+      val config =
         if (relocate)
-          values ++ Map(
-            "scifBase" -> "0x40006000",
-            "cmtBase" -> "0x40007000",
-            "spiControlBase" -> "0x40008000",
-            "xipCacheControlBase" -> "0x40009000",
-            "sramBytes" -> "65536",
-            "scifFifoDepth" -> "16",
-            "interruptSources" -> "PIO,SCIF_BRI,SCIF_RXI,CMT1,SCIF_TXI,CMT0,SCIF_ERI"
+          defaults.copy(
+            romHex              = hex.toString,
+            scifBase            = 0x40006000,
+            cmtBase             = 0x40007000,
+            spiControlBase      = 0x40008000,
+            xipCacheControlBase = 0x40009000,
+            sramBytes           = 65536,
+            scifFifoDepth       = 16,
+            interruptSources =
+              Seq("PIO", "SCIF_BRI", "SCIF_RXI", "CMT1", "SCIF_TXI", "CMT0", "SCIF_ERI")
           )
-        else values
+        else defaults.copy(romHex = hex.toString)
+      val boardHeader = Paths.get(s"../fpga/$board/board.h").toAbsolutePath.normalize
+      val header      = out.resolve("board.h")
+      val changes =
+        if (relocate)
+          Seq(
+            "J2_SCIF_BASE" -> config.scifBase,
+            "J2_CMT_BASE" -> config.cmtBase,
+            "J2_SPI_CONTROL_BASE" -> config.spiControlBase,
+            "J2_XIP_CACHE_CONTROL_BASE" -> config.xipCacheControlBase,
+            "J2_SCIF_FIFO_DEPTH" -> config.scifFifoDepth,
+            "J2_SRAM_BYTES" -> config.sramBytes
+          ) ++ config.interruptSources.zipWithIndex.map { case (name, index) =>
+            s"J2_IRQ_$name" -> index
+          }
+        else Seq.empty
+      Files.writeString(
+        header,
+        s"""#include "$boardHeader"
+""" +
+          changes.map { case (key, value) => s"#undef $key\n#define $key $value\n" }.mkString
       )
-      val properties = out.resolve("board.properties")
-      Files.writeString(properties, profile.values.map { case (k, v) => s"$k=$v" }.mkString("\n"))
-      assertEquals(
-        Seq(
-          "python3",
-          "-c",
-          "import sys; from pathlib import Path; sys.path.insert(0, '../tools'); from board_config import load_file, generate, generate_interrupt_header; p = load_file(sys.argv[1], {}); generate(p, Path(sys.argv[2]).parent); generate_interrupt_header(p, Path(sys.argv[2]))",
-          properties.toString,
-          out.resolve("j2_board_irqs.h").toString
-        ).!,
-        0
-      )
-      val config = profile.socConfig(hex.toString)
-      val elf    = out.resolve("main.elf").toString
-      val bin    = out.resolve("main.bin").toString
+      val elf = out.resolve("main.elf").toString
+      val bin = out.resolve("main.bin").toString
       assertEquals(
         Seq(
           prefix + "gcc",
@@ -103,9 +113,8 @@ class BoardSocSpec extends munit.FunSuite {
           "-I../sw/include",
           s"-I$out",
           "-I../sw/bootrom",
-          s"-I$out/rom",
           "-include",
-          out.resolve("rom/board.h").toString,
+          header.toString,
           "-DJ2_UART_BAUD=125000",
           s"-Wl,--defsym=J2_SRAM_BYTES=${config.sramBytes}",
           "-T",

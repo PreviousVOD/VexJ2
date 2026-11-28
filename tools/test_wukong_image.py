@@ -16,7 +16,7 @@ class ImageTests(unittest.TestCase):
         cls.temp = tempfile.TemporaryDirectory()
         lib = Path(cls.temp.name) / "image.so"
         subprocess.run(["cc", "-shared", "-fPIC", "-Wall", "-Wextra", "-Werror",
-                        "-I"+str(ROOT/"build/wukong-v1/rom"), str(ROOT/"sw/bootrom/image.c"), "-o", str(lib)], check=True)
+                        "-I"+str(ROOT/"fpga/wukong-v1"), str(ROOT/"sw/bootrom/image.c"), "-o", str(lib)], check=True)
         cls.lib = ctypes.CDLL(str(lib))
         cls.lib.image_valid.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_int]
         cls.lib.image_checksum.argtypes = [ctypes.c_void_p, ctypes.c_uint32]

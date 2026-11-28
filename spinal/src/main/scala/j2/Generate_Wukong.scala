@@ -1,14 +1,12 @@
 package j2
 
-import j2.board.wukong_v1.J2Wukong
-import j2.board.BoardProfile
+import j2.board.wukong_v1.{J2Wukong, J2WukongSoc}
 import j2.vendor.xilinx.XilinxMemoryBackend
 
 object Generate_Wukong extends App {
   require(args.isEmpty, "Generate_Wukong takes no arguments")
-  private val profile = BoardProfile.load("wukong-v1")
   private val socConfig =
-    profile.socConfig(
+    J2WukongSoc.config.copy(romHex =
       sys.env.getOrElse(
         "J2_ROM_HEX",
         sys.env.getOrElse("WUKONG_ROM_HEX", "../build/wukong-v1/rom/boot.hex")

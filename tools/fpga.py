@@ -89,8 +89,7 @@ class Flow:
         if self.args.rom:
             rom = self.p["out"] / "rom/override.hex"
             self.run(["python3", "tools/gen_verilog_rom.py", Path(self.args.rom).resolve(), rom])
-        env = dict(self.env, J2_BOARD_PROPERTIES=str(self.p["board_dir"] / "board.properties"),
-                   J2_SPINAL_OUT=str(self.p["rtl"]), J2_ROM_HEX=str(rom))
+        env = dict(self.env, J2_SPINAL_OUT=str(self.p["rtl"]), J2_ROM_HEX=str(rom))
         self.run([ROOT / "tools/local/bin/sbt", "-batch", "runMain " + self.flow["generator"]],
                  cwd=ROOT / "spinal", env=env)
 
@@ -104,7 +103,7 @@ class Flow:
             source = self.p["board_dir"] / self.flow[key]
             shutil.copy2(source, self.p["work"] / source.name)
         template = self.p["board_dir"] / self.flow["sdc_template"]
-        timing = render_timing(template.read_text(), self.profile)
+        timing = render_timing(template.read_text(), dict(self.profile, usePll=self.flow["use_pll"]))
         if self.args.board == "tang-primer" and self.env.get("J2_UDI") == "1":
             pins = self.p["work"] / Path(self.flow["adc_file"]).name
             udi_pins = self.p["board_dir"] / "udi.adc"

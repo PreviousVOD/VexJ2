@@ -8,10 +8,9 @@ CROSS   ?= $(if $(shell command -v sh-elf-gcc),sh-elf-,sh-none-elf-)
 ENDIAN  := $(if $(findstring sh-none-elf,$(CROSS)),-mb,)
 CC      := $(CROSS)gcc
 BOARD ?= tang-primer
-J2_CLOCK_HZ ?= $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get clockHz)
-J2_SCIF_BASE := $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get scifBase)
+BOARD_DIR := $(ROOT)/fpga/$(BOARD)
 CFLAGS  := -m2 $(ENDIAN) -g -Os -Wall -Wno-builtin-declaration-mismatch \
-           -Wno-implicit-function-declaration -fno-builtin -ffreestanding -DJ2_CLOCK_HZ=$(J2_CLOCK_HZ) -DJ2_SCIF_BASE=$(J2_SCIF_BASE) -I$(ROOT)/sw/include -I$(ROOT)/sw/bootrom -I$(ROOT)/sw/testrom
+           -Wno-implicit-function-declaration -fno-builtin -ffreestanding $(if $(J2_CLOCK_HZ),-DJ2_CLOCK_HZ=$(J2_CLOCK_HZ)) -I$(BOARD_DIR) -include $(BOARD_DIR)/board.h -I$(ROOT)/sw/include -I$(ROOT)/sw/bootrom -I$(ROOT)/sw/testrom
 LDFLAGS := -m2 $(ENDIAN) -nostdlib -T $(SRC)/startup/sh32.x -Wl,-Map,$(OUT)/main.map
 
 UART    ?= uartlite
@@ -65,4 +64,4 @@ clean:
 
 $(OBJS): $(ROOT)/sw/testrom/pio_compat.h $(ROOT)/sw/include/pio.h
 
-$(OBJS): $(ROOT)/fpga/$(BOARD)/board.properties $(ROOT)/tools/board_config.py
+$(OBJS): $(BOARD_DIR)/board.h

@@ -1,4 +1,4 @@
-#include "j2_board_irqs.h"
+#include "board.h"
 
 .section .vect
 .align 2

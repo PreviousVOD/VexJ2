@@ -22,8 +22,8 @@ class FlowTests(unittest.TestCase):
         root = Path(directory)
         board = root / "fpga/example-board"
         board.mkdir(parents=True)
-        values = dict(board_config.load("tang-primer", {}), name="example-board")
-        (board / "board.properties").write_text("\n".join(f"{k}={v}" for k, v in values.items()))
+        header = (board_config.ROOT / "fpga/tang-primer/board.h").read_text()
+        (board / "board.h").write_text(header.replace("tang-primer", "example-board"))
         if vendor == "xilinx":
             settings = ("set board_part different-part\nset xdc_file {pins [1].xdc}\n"
                         "set source_files {{first file.v} second.v}\n")
@@ -62,7 +62,7 @@ class FlowTests(unittest.TestCase):
     def test_anlogic_timing_uses_profile_and_handles_bypass(self):
         template = (board_config.ROOT / "fpga/tang-primer/j2_tang_primer.sdc.in").read_text()
         profile = board_config.load("tang-primer", {})
-        self.assertIn("31.250000", fpga.render_timing(template, profile))
+        self.assertIn("31.250000", fpga.render_timing(template, dict(profile, usePll="1")))
         bypass = fpga.render_timing(template, dict(profile, clockHz="24000000", usePll="0"))
         self.assertNotIn("soc_clk", bypass)
         self.assertIn("41.666667", bypass)

@@ -75,10 +75,9 @@ flowchart LR
 Keep reusable MAC/control logic in `j2.periph`, Xilinx pad/clock-forwarding
 primitives in `j2.vendor.xilinx`, and physical pins, clock domains and interrupt
 wiring in `j2.board.wukong_v1`. Extend only `J2WukongSoc`; Tang's peripheral set
-and the CPU remain unchanged. Propose a board property `ethernetBase=0x40005000`
+and the CPU remain unchanged. Propose a SoC parameter `ethernetBase=0x40005000`
 with a 4 KiB APB window, after checking overlap, and append `ETH` to Wukong's
-`interruptSources`. Generate firmware constants through the existing property
-flow. Register offsets remain a design decision for the implementation stage.
+`interruptSources`. Define the matching address and interrupt in the Wukong firmware header. Register offsets remain a design decision for the implementation stage.
 
 Use a dedicated Ethernet MMCM, preserving the current SoC and DDR clock blocks.
 A 1 GHz VCO divided by eight gives 125 MHz from the 50 MHz oscillator. This would

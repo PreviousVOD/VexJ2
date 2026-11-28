@@ -106,7 +106,7 @@ def main():
     pack_parser.add_argument("output", type=Path)
     upload_parser = subcommands.add_parser("upload")
     upload_parser.add_argument("image", type=Path)
-    upload_parser.add_argument("--device", default=load_board("tang-primer")["uartDevice"])
+    upload_parser.add_argument("--device")
     upload_parser.add_argument("--no-wait", action="store_true",
                                help="upload to a ROM already waiting in J2 loader")
     args = parser.parse_args()
@@ -114,7 +114,7 @@ def main():
     if args.command == "pack":
         pack(args.input, args.output)
     else:
-        upload(args.image, args.device, not args.no_wait)
+        upload(args.image, args.device or load_board("tang-primer")["uartDevice"], not args.no_wait)
 
 
 if __name__ == "__main__":

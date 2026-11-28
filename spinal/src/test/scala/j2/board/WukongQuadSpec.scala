@@ -56,12 +56,11 @@ class WukongQuadSpec extends munit.FunSuite {
   ) {
     val out = Paths.get("../build/quad-boot-test").toAbsolutePath.normalize
     Files.createDirectories(out)
-    val prefix  = Paths.get("../tools/local/sh-none-elf/bin/sh-none-elf-").toAbsolutePath.toString
-    val profile = BoardProfile.load("wukong-v1-quad", Map.empty)
-    assertEquals(Seq("python3", "../tools/board_config.py", "wukong-v1-quad").!, 0)
-    val elf = out.resolve("main.elf").toString
-    val bin = out.resolve("main.bin").toString
-    val hex = out.resolve("main.hex").toString
+    val prefix = Paths.get("../tools/local/sh-none-elf/bin/sh-none-elf-").toAbsolutePath.toString
+    val config = J2WukongQuadSoc.config
+    val elf    = out.resolve("main.elf").toString
+    val bin    = out.resolve("main.bin").toString
+    val hex    = out.resolve("main.hex").toString
     assertEquals(
       Seq(
         prefix + "gcc",
@@ -75,9 +74,9 @@ class WukongQuadSpec extends munit.FunSuite {
         "-fno-builtin",
         "-nostdlib",
         "-I../sw/include",
-        "-I../build/wukong-v1-quad/include",
+        "-I../fpga/wukong-v1-quad",
         "-include",
-        "../build/wukong-v1-quad/rom/board.h",
+        "../fpga/wukong-v1-quad/board.h",
         "-Wl,--defsym=J2_SRAM_BYTES=32768",
         "-T",
         "../sw/bootrom/boot.x",
@@ -91,7 +90,8 @@ class WukongQuadSpec extends munit.FunSuite {
     )
     assertEquals(Seq(prefix + "objcopy", "-O", "binary", elf, bin).!, 0)
     assertEquals(Seq("python3", "../tools/gen_verilog_rom.py", bin, hex).!, 0)
-    val compiled = SimConfig.withVerilator.disableCache.compile(new Probe(profile.socConfig(hex)))
+    val compiled =
+      SimConfig.withVerilator.disableCache.compile(new Probe(config.copy(romHex = hex)))
     for (seed <- Seq(1, 2, 3)) compiled.doSim(seed = seed) { dut =>
       dut.io.clock       #= false
       dut.io.memoryClock #= false
@@ -127,8 +127,8 @@ class WukongQuadSpec extends munit.FunSuite {
   }
 
   test("CoreMark runs on CPU1-3 and CPU0 collects every context CRC") {
-    val profile = BoardProfile.load("wukong-v1-quad", Map.empty)
-    val prefix  = Paths.get("../tools/local/sh-none-elf/bin/sh-none-elf-").toAbsolutePath.toString
+    val config = J2WukongQuadSoc.config
+    val prefix = Paths.get("../tools/local/sh-none-elf/bin/sh-none-elf-").toAbsolutePath.toString
     assertEquals(
       Seq(
         "make",
@@ -138,7 +138,7 @@ class WukongQuadSpec extends munit.FunSuite {
         "QUAD=1",
         "ITERATIONS=1",
         "UART_BAUD=1000000",
-        s"J2_CLOCK_HZ=${profile.clockHz}",
+        s"J2_CLOCK_HZ=${config.clockHz}",
         s"CROSS=$prefix",
         "sim"
       ).!,
@@ -146,14 +146,14 @@ class WukongQuadSpec extends munit.FunSuite {
     )
     val out =
       Paths.get(
-        s"../build/sw/coremark-sim/wukong-v1-quad/${profile.clockHz}/performance-1-quad-uart1000000"
+        s"../build/sw/coremark-sim/wukong-v1-quad/${config.clockHz}/performance-1-quad-uart1000000"
       )
     val hex = out.resolve("main.hex").toString
     assertEquals(
       Seq("python3", "../tools/gen_verilog_rom.py", out.resolve("main.bin").toString, hex).!,
       0
     )
-    SimConfig.withVerilator.compile(new Probe(profile.socConfig(hex))).doSim { dut =>
+    SimConfig.withVerilator.compile(new Probe(config.copy(romHex = hex))).doSim { dut =>
       dut.io.clock       #= false
       dut.io.memoryClock #= false
       dut.io.reset       #= true
@@ -166,7 +166,7 @@ class WukongQuadSpec extends munit.FunSuite {
       dut.io.native.readEnd    #= true
       dut.io.native.readData   #= 0
       val received    = new StringBuilder
-      val uartBitTime = 250L * profile.clockHz / 1000000
+      val uartBitTime = 250L * config.clockHz / 1000000
       fork {
         waitUntil(!dut.io.reset.toBoolean)
         while (true) {

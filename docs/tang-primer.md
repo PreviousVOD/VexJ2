@@ -55,11 +55,10 @@ Use `make BOARD=tang-primer fpga-rtl` for FPGA RTL and `make BOARD=tang-primer s
 simulation wrapper. Common CPU/component generation remains `make spinal-generate`;
 it no longer emits board tops or reads the historical `J2_FPGA` switch.
 
-`fpga/tang-primer/board.properties` uses the same schema and shared loaders as
-Wukong. It supplies the clock, UART, flash and SDRAM window to generation and
-firmware builds. `memoryType=sdram` selects the supported board memory technology;
-the SDRAM controller and PHY live in `j2.board.tang_primer`.
-The common `sw/bootrom` build selects Winbond initialization from `flashType`;
+`J2TangPrimerSoc.config` defines the Tang hardware parameters. The SDRAM controller
+and PHY live in `j2.board.tang_primer`. Firmware includes `fpga/tang-primer/board.h`
+for clock, UART, flash, interrupts and the SDRAM window. The common BootROM uses
+`J2_FLASH_MICRON=0` to select Winbond initialization and uses
 the same XIP-only image validator and UART loader are used on Wukong. Uploads
 use a 256-byte internal-SRAM buffer, verify the payload, and commit the image
 header last. The ROM performs no SDRAM tests or RAM-image copies. Rebuild the ROM/bitstream when using the updated uploader.

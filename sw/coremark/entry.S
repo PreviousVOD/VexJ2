@@ -1,5 +1,5 @@
 #include "cmt.h"
-#include "j2_board_irqs.h"
+#include "board.h"
 
 .section .text.start
 .align 2

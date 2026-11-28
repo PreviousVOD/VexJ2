@@ -1,8 +1,8 @@
 # J2CMT compare match timer
 
 Each board instantiates this peripheral directly. Its base address comes from
-`cmtBase` in `board.properties` (currently `0x40003000` on both boards),
-and the same setting is passed to RTL and firmware builds.
+`cmtBase` in the Scala SoC config (currently `0x40003000` on both boards),
+and firmware uses the matching `J2_CMT_BASE` from its board header.
 
 `j2.periph.J2CMT` follows the SH7124/SH7125 CMT register layout and counter
 behavior (hardware manual section 14).
@@ -56,7 +56,7 @@ IRQs and counter-write collisions. The shared XIP application tests CPU subword
 accesses, CMI0 entry/rearm/SLEEP wake, and channel-1 polling. Boot/loader simulations
 exercise timeout rollover. The reference-core testbench has a matching CMT
 functional model. Each board maps CMI0/CMI1 through its `interruptSources`
-property; the current profiles use INTC sources 0/1 and vectors 64/65. Firmware explicitly enables and prioritizes each source; CoreMark and
+sequence; the current boards use INTC sources 0/1 and vectors 64/65. Firmware explicitly enables and prioritizes each source; CoreMark and
 the CMT0 test use priority 14. The XIP INTC test also services CMT1. See the
 [PPB/INTC architecture](ppb-intc.md).
 

@@ -26,9 +26,9 @@ board-sim: $(BOARD_OUT)/probe-xip/flash.bin bootrom microcode-data $(TOOL_SBT) $
 image-test: bootrom
 	python3 tools/test_wukong_image.py
 
-$(BOARD_OUT)/probe-xip/flash.bin: sw/bootrom/test/probe.S sw/include/scif.h sw/xipapp/app.x fpga/$(BOARD)/board.properties tools/board_config.py tools/xip_image.py | $(TOOL_SH_GCC)
+$(BOARD_OUT)/probe-xip/flash.bin: sw/bootrom/test/probe.S sw/include/scif.h sw/xipapp/app.x fpga/$(BOARD)/board.h tools/xip_image.py | $(TOOL_SH_GCC)
 	mkdir -p build/$(BOARD)/probe-xip
-	$(CROSS)gcc -m2 -mb -nostdlib -Isw/include -DJ2_SCIF_BASE=$(shell python3 tools/board_config.py $(BOARD) --get scifBase) -T sw/xipapp/app.x sw/bootrom/test/probe.S -o build/$(BOARD)/probe-xip/main.elf
+	$(CROSS)gcc -m2 -mb -nostdlib -Isw/include -include fpga/$(BOARD)/board.h -T sw/xipapp/app.x sw/bootrom/test/probe.S -o build/$(BOARD)/probe-xip/main.elf
 	$(CROSS)objcopy -O binary build/$(BOARD)/probe-xip/main.elf build/$(BOARD)/probe-xip/main.bin
 	python3 tools/xip_image.py pack build/$(BOARD)/probe-xip/main.bin build/$(BOARD)/probe-xip/flash.bin
 

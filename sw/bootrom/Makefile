@@ -3,27 +3,28 @@ BOARD ?= tang-primer
 OUT ?= $(ROOT)/build/$(BOARD)/rom
 CROSS ?= sh-none-elf-
 CC := $(CROSS)gcc
-J2_UART_BAUD ?= $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get uartBaud)
+BOARD_DIR := $(ROOT)/fpga/$(BOARD)
 J2_SRAM_BYTES := $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get sramBytes)
 EXTRA_CFLAGS ?=
 CFLAGS := -m2 -mb -Os -Wall -Wextra -ffreestanding -fno-builtin -nostdlib \
-  -I$(ROOT)/sw/include -I$(OUT) -include $(OUT)/board.h -DJ2_UART_BAUD=$(J2_UART_BAUD) $(EXTRA_CFLAGS)
+  -I$(ROOT)/sw/include -I$(BOARD_DIR) -include $(BOARD_DIR)/board.h \
+  $(if $(J2_CLOCK_HZ),-DJ2_BOARD_CLOCK_OVERRIDE=$(J2_CLOCK_HZ)) $(if $(J2_UART_BAUD),-DJ2_UART_BAUD=$(J2_UART_BAUD)) $(EXTRA_CFLAGS)
 OBJS := $(addprefix $(OUT)/,entry.o main.o uart.o flash.o image.o loader.o)
 
-.PHONY: all board-config
+.PHONY: all
 all: $(OUT)/boot.hex $(OUT)/main.lst
 
-board-config:
-	python3 $(ROOT)/tools/board_config.py $(BOARD)
+# Rebuild a reused output directory when its board, clock or UART overrides change.
+.PHONY: FORCE
+$(OUT)/build-config: FORCE
+	@mkdir -p $(@D)
+	@printf '%s\n' '$(CC)' '$(CFLAGS)' > $@.tmp
+	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
+$(OBJS): $(OUT)/build-config
 
-$(OUT)/board.h: board-config
-	@mkdir -p $(OUT)
-	@if [ "$(OUT)" != "$(ROOT)/build/$(BOARD)/rom" ]; then cmp -s $(ROOT)/build/$(BOARD)/rom/board.h $@ || cp $(ROOT)/build/$(BOARD)/rom/board.h $@; fi
-	@test -s $@
-
-$(OUT)/%.o: %.c $(OUT)/board.h $(wildcard *.h) Makefile
+$(OUT)/%.o: %.c $(BOARD_DIR)/board.h $(wildcard *.h) Makefile
 	$(CC) $(CFLAGS) -c $< -o $@
-$(OUT)/%.o: %.S $(OUT)/board.h Makefile
+$(OUT)/%.o: %.S $(BOARD_DIR)/board.h Makefile
 	$(CC) $(CFLAGS) -c $< -o $@
 $(OUT)/main.elf: $(OBJS) boot.x Makefile
 	$(CC) -m2 -mb -nostdlib -Wl,--defsym=J2_SRAM_BYTES=$(J2_SRAM_BYTES) -T boot.x -Wl,-Map,$(OUT)/main.map $(OBJS) -lgcc -o $@

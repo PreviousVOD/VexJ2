@@ -40,7 +40,7 @@ def check_sources():
 def environment_hashes(board="tang-primer"):
     files = list((ROOT / "spinal/src/main/scala/j2/periph").glob("*.scala"))
     files += list((ROOT / "spinal/src/main/scala/j2/board").rglob("*.scala"))
-    files += [ROOT / f"fpga/{board}/board.properties", ROOT / "tools/board_config.py"]
+    files += [ROOT / f"fpga/{board}/board.h", ROOT / "tools/board_config.py"]
     files += list((ROOT / "verilog/verif").glob("*_model.v"))
     files += list((ROOT / "third_party/qspiflash/bench/cpp").glob("flashsim.*"))
     files += [ROOT / "sw/bootrom/Makefile", ROOT / "sw/bootrom/uart.c"]

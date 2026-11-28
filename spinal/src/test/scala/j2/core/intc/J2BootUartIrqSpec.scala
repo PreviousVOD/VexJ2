@@ -57,7 +57,7 @@ class J2BootUartIrqSpec extends munit.FunSuite {
       val out = Paths.get(s"../build/boot-uart-stress/$depth-$interrupts").toAbsolutePath.normalize
       Files.createDirectories(out)
       Files.writeString(
-        out.resolve("j2_board_irqs.h"),
+        out.resolve("board.h"),
         "#define J2_INTC_SOURCE_COUNT 6\n#define J2_IRQ_SCIF_ERI 2\n#define J2_IRQ_SCIF_RXI 3\n#define J2_VECTOR_SCIF_ERI 66\n#define J2_VECTOR_SCIF_RXI 67\n#define J2_IRQ_SCIF_BRI 5\n#define J2_VECTOR_SCIF_BRI 69\n"
       )
       val prefix = Paths.get("../tools/local/sh-none-elf/bin/sh-none-elf-").toAbsolutePath.toString

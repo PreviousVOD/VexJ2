@@ -1,3 +1,5 @@
+set use_pll 1
+if {[info exists ::env(J2_USE_PLL)]} { set use_pll $::env(J2_USE_PLL) }
 set generator j2.Generate_TangPrimer
 set top j2_tang_primer
 set project_file j2_tang_primer.al

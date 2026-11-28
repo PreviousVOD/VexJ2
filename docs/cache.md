@@ -10,7 +10,7 @@ know the flash protocol or physical offset.
 ## Geometry
 
 Set `xipCacheBytes` (total data capacity), `xipCacheLineBytes`, and `xipCacheWays` in
-`J2SocConfig` or the board's `board.properties`. Wukong V1 uses 8 KiB and four
+the board’s Scala `J2SocConfig`. Wukong V1 uses 8 KiB and four
 ways. Tang Primer and Wukong Quad use the SoC defaults of 4 KiB and two ways.
 All three have 32-byte lines and 64 sets. The number of sets is
 `xipCacheBytes / (xipCacheLineBytes * xipCacheWays)`.

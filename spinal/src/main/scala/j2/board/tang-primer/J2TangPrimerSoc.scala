@@ -12,6 +12,26 @@ import spinal.lib.bus.misc.SizeMapping
 import spinal.lib.io.TriStateArray
 import j2.core.udi.J2UdiPins
 
+object J2TangPrimerSoc {
+  def config(environment: Map[String, String] = sys.env): J2SocConfig = J2SocConfig(
+    clockHz = environment.get("J2_CLOCK_HZ").fold(32000000)(s => Integer.decode(s).intValue),
+    udiIdcode = environment
+      .get("J2_UDI_IDCODE")
+      .fold(J2CoreConfig.defaultUdiIdcode)(s => BigInt(java.lang.Long.decode(s).longValue)),
+    interruptSources  = Seq("CMT0", "CMT1", "SCIF_ERI", "SCIF_RXI", "SCIF_TXI", "SCIF_BRI", "PIO"),
+    scifFifoDepth     = 4,
+    xipCacheBytes     = 4096,
+    xipCacheLineBytes = 32,
+    xipCacheWays      = 2
+  )
+
+  def usePll(environment: Map[String, String] = sys.env): Boolean = {
+    val setting = environment.getOrElse("J2_USE_PLL", "1")
+    require(setting == "0" || setting == "1", "J2_USE_PLL must be 0 or 1")
+    setting == "1"
+  }
+}
+
 /** Complete tang-primer SoC. Memory and peripheral composition are owned by this board. */
 final class J2TangPrimerSoc(config: J2SocConfig, udiEnabled: Boolean = false) extends Component {
   val io: Io = new Io

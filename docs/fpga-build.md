@@ -30,18 +30,10 @@ select Vivado and its host libraries; `tools/run_vivado.sh` retains the Ubuntu
 Each board's `build.tcl` sets its build variables and sources its vendor's Tcl
 script directly. The launcher runs this entry point under the host's `tclsh` to
 identify the tool and generator, then builds the ROM and RTL and starts the
-vendor tool. `board.properties` supplies the clock, memory map, UART and other
-settings shared by RTL and firmware.
-
-Each Scala board SoC directly instantiates its CPU, memories, buses and
-peripherals. `scifBase`, `cmtBase`, `spiControlBase` and `xipCacheControlBase`
-configure the boot SCIF, CMT, SPI controller and XIP cache control addresses in
-both RTL and firmware. Current boards use `0x40001000`, `0x40003000`,
-`0x40002000` and `0x40004000`, respectively. `scifFifoDepth=4` selects four-byte
-TX/RX FIFOs on both boards. These peripherals occupy aligned 4 KiB windows. Rebuild RTL and
-firmware together after relocating them. Memory sizes and windows continue to
-come from the board profile, while the board SoC owns the actual memory and
-controller choices.
+vendor tool. The board Scala SoC configures its CPU, buses, memories, cache and
+peripherals. Its `board.h` provides the corresponding software interface to
+firmware and host tools. Update both when changing a software-visible address,
+clock or interrupt, then run `j2.board.BoardConfigSpec` to check agreement.
 
 A Xilinx board selects its part and constraints before loading the Vivado flow.
 
@@ -89,9 +81,9 @@ procedures should declare the globals they use. Generated files stay under
 
 ## Adding a board
 
-Create a directory under `fpga/`, provide its properties, Tcl entry point,
-constraints and a Scala top/generator. No board-name registration is needed in
-`BoardProfile`, `board_config.py`, the Makefile or the vendor flow.
+Add the firmware's `board.h`, the vendor Tcl entry point and constraints under
+`fpga/<board>/`. Define the hardware parameters in the Scala SoC and register
+the board's header and config in `BoardConfigSpec` for validation.
 
 Set `generator` to the Scala `runMain` entry point and `top` to the generated
 module name. Both flows accept optional repository-relative `rtl_dir`,
@@ -108,31 +100,21 @@ that project and `adc_file` and renders `sdc_template` into the working
 directory. All three paths are board-relative. Set `jtag_cable` to override
 the default cable index of zero.
 Anlogic timing templates substitute `@inputClockPeriod@`, `@clockPeriod@` and
-other property names. `@if usePll@` / `@endif@` conditionally includes PLL timing.
-
-Properties are trusted, version-controlled board descriptions. Shared loaders
-check numeric/address invariants, not board names, supported
-memory technologies or board-specific PLL combinations. Hardware implementation
-constraints belong to the corresponding board components and Tcl hooks.
-
-Environment overrides are opt-in properties: `clockHzEnv=J2_CLOCK_HZ` maps the
-named environment variable to `clockHz`. Tang declares its legacy clock/PLL
-overrides; Wukong does not, so recursive Make environments cannot change its
-clock. The launcher supplies `J2_BOARD_PROPERTIES`, `J2_ROM_HEX` and
-`J2_SPINAL_OUT` to the generator. `BoardProfile.load` uses the explicit profile
-path when supplied, allowing a new generator or reuse of a compatible top.
+board header values. `@if usePll@` / `@endif@` includes the PLL clock when the
+Anlogic board enables it. Tang supports clock and PLL diagnostics through
+`J2_CLOCK_HZ` and `J2_USE_PLL`. The launcher supplies `J2_ROM_HEX` and
+`J2_SPINAL_OUT` to the Scala generator.
 
 Use `make BOARD=<board> fpga-rtl`, `fpga-synth`, `fpga` or `fpga-program` for
 the selected FPGA flow. `bootrom` and `xip-app` build firmware under
-`build/<board>/rom` and `build/<board>/app-xip`. `board-config` generates the
-board configuration files. `board-sim` runs the Tang flash/SDRAM simulator,
+`build/<board>/rom` and `build/<board>/app-xip`. `board-config` writes clock periods and the flash configuration-slot size to
+`build/<board>/board.tcl`. `board-sim` runs the Tang flash/SDRAM simulator,
 the Wukong boot simulation, or the Wukong Quad SoC tests. A board can supply
 simulation and validation recipes in an optional `fpga/<board>/targets.mk`.
 
-The board also owns its INTC request map through `interruptSources` (ordered
-names). Its SoC wires those names to peripheral requests; the firmware build
-emits `j2_board_irqs.h` into its output directory. A board interrupt-map change
-requires rebuilding both RTL and firmware. Generic INTC register offsets stay
+The SoC's ordered `interruptSources` list wires peripheral requests to INTC
+inputs. The board header defines their source indices and CPU vector numbers.
+Rebuild RTL and firmware after changing the interrupt map. Generic INTC register offsets stay
 in `sw/include/j2_intc_regs.h`.
 
 `scifFifoDepth` selects SCIF buffering per board (0–255). Zero retains one holding

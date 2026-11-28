@@ -110,7 +110,7 @@ integrations must synchronize asynchronous sources and retain short events.
 
 Board SoCs own source wiring and ordering. Both current profiles list CMT0,
 CMT1, SCIF_ERI, SCIF_RXI, SCIF_TXI, SCIF_BRI and PIO. PIO uses vector 70 in the
-default maps; its peripheral owns edge sensing and W1C pending flags. Generated `j2_board_irqs.h`
+default maps; its peripheral owns edge sensing and W1C pending flags. The board’s `board.h`
 provides source indices and vector constants; do not hard-code that order in
 portable drivers. `sw/include/intc.h` supplies reset, enable/disable and
 priority helpers, using register definitions generated from `IntcRegisters`.
@@ -122,9 +122,7 @@ CoreMark use CMT0 at priority 14. Production BootROM polls the SCIF FIFO and
 does not enable UART RX interrupts. The optional RX ISR driver and its vector
 startup live under `sw/bootrom/test/` for interrupt regressions.
 
-The INTC is generated as part of each core. Board profiles select the ordered
-interrupt sources, and `tools/board_config.py` emits the corresponding firmware
-source/vector definitions.
+The INTC is generated as part of each core. The board SoC selects the ordered interrupt sources. Its firmware header defines the corresponding indices and vectors.
 
 ## Validation
 

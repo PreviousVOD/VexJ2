@@ -98,28 +98,25 @@ Both reuse its settings/core generation and select their memory backend locally.
 `j2.Generate_Wukong` always generates the complete DDR3-backed SoC.
 DDR BIST logic lives in test sources for native-interface regression coverage.
 
-Each board uses `fpga/<board>/board.properties` with the shared
-`j2.board.BoardProfile` and `tools/board_config.py` loaders. The profile defines
-input and system clocks, PLL selection, UART, flash layout, and external memory
-type, base and size. The board's `build.tcl` selects the FPGA device and build flow.
-The loaders check generic numeric/address invariants; board descriptions are
-trusted inputs, with hardware-specific constraints owned by each board.
-`flashType` selects the Winbond or Micron initialization path in the common
-`sw/bootrom` sources through `J2_FLASH_MICRON`. JEDEC ID is reported at startup;
-the selected protocol comes from the board profile, not runtime autodetection.
-Both profiles set `sramBytes=0x00008000` (32 KiB) by default. The value controls
-the on-chip SRAM depth and AHB window beginning at `0x00008000`, and is exported
-as `J2_SRAM_BYTES` for boot/application stacks and CoreMark's linker layout.
+Each board defines its CPU and SoC parameters in the companion object of its
+Scala SoC class. Its firmware includes `fpga/<board>/board.h` directly from C
+and assembly. The header defines clocks, UART, flash layout, memory and peripheral
+addresses, and interrupt numbers. `BoardConfigSpec` compiles assertions against
+each header to check these values against the hardware. Cache geometry and core
+debug settings live in Scala. The board's `build.tcl` selects its FPGA flow.
+
+`J2_FLASH_MICRON` selects the flash initialization code in the common BootROM.
+Each board provides 32 KiB of internal SRAM at `0x00008000`. The firmware uses
+`J2_SRAM_BYTES` for boot/application stacks and CoreMark's linker layout.
 Sizes must be powers of two, at least 4 KiB, and must not overlap other windows.
 FPGA BRAM capacity still limits what can be implemented. The supplied ISA app
 uses fixed scratch addresses through `0x0000b000`, so it needs at least 16 KiB;
 the legacy ROM regressions retain their original 32 KiB SRAM assumption.
 The board wrappers own SDRAM/DDR controllers; each board SoC routes a generic AHB
 memory window and the core has no knowledge of physical memory technology.
-Run `python3 tools/board_config.py tang-primer` or `... wukong-v1` to generate
-`build/<board>/rom/board.h` and `build/<board>/board.tcl`.
-Optional `<field>Env` properties declare environment overrides in both loaders.
-Tang declares `J2_CLOCK_HZ` / `J2_USE_PLL`; Wukong does not inherit these overrides.
+Run `make BOARD=<board> board-config` to generate `build/<board>/board.tcl`
+with the clock periods and configuration-slot size. Tang supports diagnostic
+`J2_CLOCK_HZ`, `J2_USE_PLL` and `J2_UDI_IDCODE` overrides.
 Both ROMs are built with `make -C sw/bootrom BOARD=<board>` and written to
 `build/<board>/rom/`. They share image validation, XIP boot and the UART loader. The ROM initializes
 its own data/BSS and uses only internal SRAM for a 256-byte upload buffer. It

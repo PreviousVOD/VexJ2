@@ -59,7 +59,7 @@ edge, so an edge coincident with configuration writes uses the old DIR/ICR.
 A new event wins over a simultaneous W1C. Reads do not arm clearing.
 
 Each board appends `PIO` to its default interrupt map: source 6, vector 70.
-Firmware uses generated `J2_IRQ_PIO` / `J2_VECTOR_PIO`, sets an INTC priority and
+Firmware uses the board header’s `J2_IRQ_PIO` / `J2_VECTOR_PIO`, sets an INTC priority and
 enable, configures input modes, clears stale ISR bits and enables CR.IE.
 INTC acceptance does not acknowledge PIO: the ISR must clear the peripheral
 flag. `sw/include/pio.h` defines the register interface.

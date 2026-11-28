@@ -58,37 +58,32 @@ BIU domains, peripheral instances and interrupt wiring. Changes to one board's
 memory or peripheral architecture do not require changing another board's SoC.
 `J2SocConfig` is configuration data, not a hardware composition.
 
-The `scifBase`, `cmtBase`, `spiControlBase` and `xipCacheControlBase` entries in
-each `board.properties` select the boot peripheral addresses. Both current
-profiles retain `0x40001000`, `0x40003000`, `0x40002000` and `0x40004000`,
-respectively.
+Each board Scala SoC configures `scifBase`, `cmtBase`, `spiControlBase` and
+`xipCacheControlBase`. Current addresses are `0x40001000`, `0x40003000`,
+`0x40002000` and `0x40004000`, respectively.
 The current peripheral IP uses aligned 4 KiB windows. Overlapping board APB
 mappings are rejected, and these control windows cannot overlap private PPB. Each board's
 BIU window encloses its APB targets; unmapped addresses return bus errors.
 
-`BoardProfile` passes the addresses to RTL. The firmware property loader emits
-assembly-safe `J2_SCIF_BASE`, `J2_CMT_BASE`, `J2_SPI_CONTROL_BASE` and
-`J2_XIP_CACHE_CONTROL_BASE` definitions for BootROM; application
-and CoreMark builds read the same properties. C and assembly drivers use these
-macros. Standalone architectural fixtures retain legacy default addresses when
-no board settings are supplied. Rebuild both RTL and firmware after changing
-an address.
+Each board's `board.h` defines the corresponding `J2_SCIF_BASE`, `J2_CMT_BASE`,
+`J2_SPI_CONTROL_BASE` and `J2_XIP_CACHE_CONTROL_BASE` macros for C and assembly.
+Rebuild RTL and firmware after changing an address. `BoardConfigSpec` checks the
+header against the Scala config used for elaboration.
 
-Each board's `interruptSources` property lists the source names in INTC index
+Each board's `interruptSources` sequence lists the source names in INTC index
 order. Its SoC connects these names to its own peripheral request signals and
 sizes the CPU's private INTC accordingly. Elaboration rejects missing, duplicate
 or unknown connections. There is no shared SoC interrupt list.
 
 Both single-core profiles use `CMT0,CMT1,SCIF_ERI,SCIF_RXI,SCIF_TXI,SCIF_BRI,PIO` (sources
-0–6, vectors 64–70), preserving their existing numbering. The firmware build
-generates `j2_board_irqs.h` from the selected profile for both C and assembly.
+0–6, vectors 64–70), preserving their existing numbering. C and assembly include the selected board’s `board.h` for IRQ and vector constants.
 BootROM, application and CoreMark vector tables use those definitions, while
 `j2_intc_regs.h` contains only the reusable controller's register definitions.
 Quad Wukong adds `IPC`; shared peripheral requests reach every private INTC,
 while each core receives only its own mailbox bank's IPC request.
 Rebuild RTL and firmware together after changing the board's interrupt map.
 Adding a peripheral means defining its physical request connection in that
-board's SoC and adding its name to that board's properties.
+board’s SoC and adding the matching IRQ and vector constants to its header.
 FPGA generation and simulation instantiate the same board-specific SoC.
 
 ## Bus matrix
@@ -209,7 +204,7 @@ drive pins directly. Flash protocol setup differs between
 [Wukong's SF3](wukong-v1.md#integration-boundary).
 
 The shared XIP read cache defaults to 4 KiB, 32-byte lines and two ways (64 sets).
-Set `xipCacheBytes`, `xipCacheLineBytes` and `xipCacheWays` in the SoC config or board profile.
+Set `xipCacheBytes`, `xipCacheLineBytes` and `xipCacheWays` in the board’s Scala SoC config.
 The reusable `J2ReadCache` module sits between the XIP AHB arbiter and
 the SPI controller, using a generic word-burst refill interface.
 `J2ReadCacheConfig` sets capacity, line size, way count, base address and mapped range; the

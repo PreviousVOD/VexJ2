@@ -1,5 +1,7 @@
 source [file join [file dirname [info script]] common.tcl]
-if {$action eq "describe"} { fpga_describe anlogic project_file adc_file sdc_template }
+if {![info exists use_pll]} { set use_pll 1 }
+if {$use_pll ni {0 1}} { error "use_pll must be 0 or 1" }
+if {$action eq "describe"} { fpga_describe anlogic project_file adc_file sdc_template use_pll }
 set project_file [file join $work [file tail $project_file]]
 set pins_file [file join $work [file tail $adc_file]]
 set timing_file [file join $work [file rootname [file tail $sdc_template]]]
