@@ -33,8 +33,3 @@ final class WukongSocFixture(config: J2SocConfig) extends Component {
   bridge.io.bus <> soc.io.memory; bridge.io.native <> io.native
   bridge.io.calibrated := !io.reset
 }
-
-/** Compatibility entry point; make wukong-sim builds the isolated boot fixtures. */
-object WukongSmokeSim extends App {
-  WukongBootSim.main(args)
-}

@@ -59,9 +59,8 @@ MMCMs belong to the board clock file.
 - `reference/`: original VHDL/VHM sources for simulator cross-reference.
 - `docs/isa/j2_isa.csv`: ISA instruction and micro-step specification.
 
-Legacy Wishbone buses, adapters and reference memory/cache fixtures live only
-under `spinal/src/test/scala/j2/`. They support historical regression tests and
-CPU test harnesses; production sources and generated SoCs contain no Wishbone.
+CPU test harnesses use Wishbone adapters under `spinal/src/test/scala/j2/` for
+architectural fault injection and bus stimulus.
 Native memory regressions are `J2NativeMemorySpec`, `J2AhbDdrBridgeSpec` and
 `J2AhbReadCacheSpec`; see [the memory-path reference](ahb-memory.md).
 

@@ -117,7 +117,7 @@ J2_CLOCK_HZ=32000000 J2_USE_PLL=1 make verilog-fpga
 `J2_USE_PLL=0 J2_CLOCK_HZ=24000000` selects the 24 MHz input directly for diagnosis.
 Rebuild clock-dependent firmware when changing the frequency. UART divisors
 and simulation baud timing derive from `J2_CLOCK_HZ`; the FPGA SDC is generated
-with the same value. `spinal-fpga` remains a compatibility alias.
+with the same value.
 
 ## Programming and application upload
 

@@ -40,8 +40,8 @@ export CROSS
 export PATH := $(TOOLS_PREFIX)/bin:$(TOOLS_PREFIX)/sh-none-elf/bin:$(PATH)
 
 .PHONY: all toolchain toolchain-sbt toolchain-verilator toolchain-sh \
-	spinal-test spinal-generate spinal-clean spinal-verif spinal-microcode-verif spinal-hw-sim \
-	reference-verif spinal-fpga spinal-program sw td-vhdl \
+	spinal-test spinal-generate spinal-clean spinal-microcode-verif \
+	reference-verif sw td-vhdl \
 	microcode-data microcode-mif verilog-hw-sim verilog-fpga verilog-program \
 	xip-hw-sim xip-upload fpga-clock-test
 
@@ -98,7 +98,7 @@ $(TOOL_SH_GCC): $(TOOLCHAIN_SCRIPT)
 	$(TOOLCHAIN_SCRIPT) sh-toolchain
 
 spinal-test spinal-generate tang-generate tang-sim-generate: $(TOOL_SBT)
-spinal-verif spinal-microcode-verif verilog-hw-sim xip-hw-sim reference-verif fpga-clock-test: $(TOOL_VERILATOR)
+spinal-microcode-verif verilog-hw-sim xip-hw-sim reference-verif fpga-clock-test: $(TOOL_VERILATOR)
 $(TESTROM) $(TESTROM16550) $(SIMTESTS) $(BOOTROM) $(XIPAPP): | $(TOOL_SH_GCC)
 
 spinal-test: microcode-data
@@ -138,8 +138,6 @@ wukong-synth:
 wukong-bitstream:
 	$(MAKE) BOARD=wukong-v1 fpga
 
-wukong-sim: wukong-boot-sim
-
 wukong-reset-sim: wukong-synth
 	mkdir -p build/wukong-v1/reset_sim
 	rm -f build/wukong-v1/reset_sim/validation.pass
@@ -153,13 +151,8 @@ wukong-program:
 wukong-uart:
 	VIVADO_HOME="$(VIVADO_HOME)" python3 tools/check_wukong_uart.py
 
-spinal-verif:
-	$(MAKE) -C spinal/verif test
-
 spinal-microcode-verif:
-	$(MAKE) -C spinal/verif microcode-test
-
-spinal-hw-sim: verilog-hw-sim
+	$(MAKE) -C spinal/verif test
 
 spinal-clean:
 	rm -rf $(SPINAL_OUT) $(SPINAL_DIR)/target $(SPINAL_DIR)/project/target
@@ -204,15 +197,11 @@ reference-verif: $(REF_SIM) $(TESTROM) $(CURDIR)/build/sw/simtests/rte.bin
 	$(REF_SIM) $(TESTROM) --quiet --expect "CPU tests passed" --expect "GDB Stub" --max-cycles 3000000
 	$(REF_SIM) $(CURDIR)/build/sw/simtests/rte.bin --quiet
 
-spinal-fpga: verilog-fpga
-
 # Run after generating FPGA RTL (make verilog-fpga). This uses the vendor PLL
 # model; the normal SoC simulation deliberately bypasses that primitive.
 fpga-clock-test:
 	python3 tools/check_fpga_clock.py --rtl build/spinal/verilog-fpga/j2_tang_primer.v \
 		$(if $(TD_HOME),--td-home "$(TD_HOME)") --clock-hz "$(J2_CLOCK_HZ)"
-
-spinal-program: verilog-program
 
 verilog-hw-sim: $(TESTROM16550)
 	$(MAKE) -C verilog test
@@ -254,12 +243,12 @@ wukong-bridge-sim: $(TOOL_SBT) $(TOOL_VERILATOR)
 
 # The simulation firmware changes only baud and host-response timeouts, keeping
 # FPGA and simulated ROMs in separate output trees.
-.PHONY: wukong-apps wukong-boot-sim wukong-image-test
+.PHONY: wukong-apps wukong-image-test
 wukong-apps: $(TOOL_SH_GCC)
 	$(MAKE) -C sw/xipapp BOARD=wukong-v1 J2_CLOCK_HZ=$(WUKONG_CLOCK_HZ) OUT=$(CURDIR)/build/wukong-v1/app-xip
 	python3 tools/xip_image.py pack build/wukong-v1/app-xip/main.bin build/wukong-v1/app-xip/flash.bin
 
-wukong-boot-sim: wukong-probes wukong-rom microcode-data $(TOOL_SBT) $(TOOL_VERILATOR)
+wukong-sim: wukong-probes wukong-rom microcode-data $(TOOL_SBT) $(TOOL_VERILATOR)
 	$(MAKE) -C sw/bootrom BOARD=wukong-v1 OUT=$(CURDIR)/build/wukong-v1/rom-sim J2_UART_BAUD=1125000 EXTRA_CFLAGS='-DBOOT_WAIT_US=1000 -DRECEIVE_WAIT_US=10000'
 	$(MAKE) -C sw/xipapp BOARD=wukong-v1 J2_CLOCK_HZ=$(WUKONG_CLOCK_HZ) OUT=$(CURDIR)/build/wukong-v1/app-sim-xip J2_UART_BAUD=1125000
 	python3 tools/xip_image.py pack build/wukong-v1/app-sim-xip/main.bin build/wukong-v1/app-sim-xip/flash.bin

@@ -4,18 +4,33 @@ import spinal.core.sim._
 import scala.collection.mutable.ArrayBuffer
 
 class J2AhbReadCacheSpec extends munit.FunSuite {
+  test("cache configuration rejects invalid geometry and unsafe refill windows") {
+    intercept[IllegalArgumentException](J2ReadCacheConfig(cacheBytes = 192))
+    intercept[IllegalArgumentException](J2ReadCacheConfig(lineBytes = 24))
+    intercept[IllegalArgumentException](J2ReadCacheConfig(cacheBytes = 64, lineBytes = 32))
+    intercept[IllegalArgumentException](J2ReadCacheConfig(baseAddress = -32))
+    intercept[IllegalArgumentException](J2ReadCacheConfig(baseAddress = 1, rangeBytes = 32))
+    intercept[IllegalArgumentException](J2ReadCacheConfig(rangeBytes = 0))
+    intercept[IllegalArgumentException](J2ReadCacheConfig(rangeBytes = 33))
+    intercept[IllegalArgumentException](
+      J2ReadCacheConfig(baseAddress = 0xffffffe0L, rangeBytes = 64)
+    )
+  }
+
   for (
     config <- Seq(
       J2ReadCacheConfig(4096, 32, 0x10000000L, 0x20000000L),
       J2ReadCacheConfig(256, 16, 0xfffffc00L, 1024),
       J2ReadCacheConfig(128, 8, 0x40000008L, 24),
+      J2ReadCacheConfig(256, 32, 0xffffffe0L, 32),
+      J2ReadCacheConfig(256, 32, 0x12000100L, 96),
       J2ReadCacheConfig(128, 64, 0x1000, 4096, ways = 1),
       J2ReadCacheConfig(256, 32, 0x1000, 4096, ways = 4),
       J2ReadCacheConfig(256, 16, 0x1000, 4096, ways = 8)
     )
   )
     test(
-      s"native AHB cache ${config.cacheBytes}/${config.lineBytes}/${config.ways}: refills, LRU, invalidation and errors"
+      s"native AHB cache ${config.cacheBytes}/${config.lineBytes}/${config.ways} at ${config.baseAddress.toString(16)}: refills, LRU, invalidation and errors"
     ) {
       SimConfig.withVerilator.compile(new J2ReadCache(config)).doSim { dut =>
         val bus     = dut.io.bus
@@ -132,6 +147,12 @@ class J2AhbReadCacheSpec extends munit.FunSuite {
           (0 until ways).foreach(i => read(conflict(i)))
           assertEquals(commands.size, afterFlush + ways)
         }
+        if (config.rangeBytes > 0x10000000L) {
+          read(base)
+          val before = commands.size
+          read(base + 0x10000000L)
+          assertEquals(commands.size, before + 1, "high address bits must participate in the tag")
+        }
         flush(); salt ^= 0x11
         for (i <- 0 until config.lineBytes) read(base + i)
         val before = commands.size
@@ -174,6 +195,18 @@ class J2AhbReadCacheSpec extends munit.FunSuite {
         }
         dut.io.hold #= false
         assertEquals(master.finish(), value(base))
+        // The cache and refill backend share reset. An interrupted fill must miss again.
+        flush()
+        master.start(base)
+        for (_ <- 0 until 20 if pending.isEmpty) master.tick()
+        assert(pending.isDefined, "refill command did not start before reset")
+        dut.clockDomain.assertReset()
+        pending = None; waiting = None; readyWait = 0
+        refill.rsp.valid #= false; refill.cmd.ready #= false
+        master.init(); edge(); edge(); dut.clockDomain.deassertReset(); sleep(1)
+        val afterReset = commands.size
+        read(base)
+        assertEquals(commands.size, afterReset + 1)
         // An unselected next address cannot cancel an accepted refill. The driver
         // changes HSEL/HTRANS/address immediately after every accepted request.
         assert(!dut.io.busy.toBoolean)

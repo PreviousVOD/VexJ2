@@ -49,9 +49,8 @@ writeback operation: this cache never holds dirty data.
 ## Validation
 
 `J2AhbReadCacheSpec` covers AHB ownership, legal access lanes, refill failures,
-waits, invalidation and command retention. `J2ReadCacheSpec` retains reference
-fixture coverage across multiple capacities and line sizes, including LRU and
-refill cancellation at its legacy adapter boundary. SPI and SoC tests cover
+waits, invalidation, reset during refill, command retention and replacement across
+multiple capacities, line sizes and way counts. SPI and SoC tests cover
 control/refill serialization and XIP execution. Benchmark comparisons belong
 in [CoreMark](coremark.md); simulator throughput and FPGA clock frequency are
 separate measurements.

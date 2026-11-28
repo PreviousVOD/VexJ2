@@ -92,7 +92,7 @@ Vivado's ROMs in block RAM. The vendor hint is documented in AMD's
 
 `MemoryBackendSpec` checks backend isolation, EG4 dimensions and every emitted
 72-bit initialization word, retained writable-memory inference, Xilinx hints,
-and rejection of asynchronous ROM mapping. `J2RomSpec` checks every address
+and rejection of asynchronous ROM mapping. `J2NativeMemorySpec` checks every address
 in the 32 KiB window for zero, sparse and full images, synchronous data timing,
 acknowledgments and ignored writes. The existing microcode tests cover read
 enable holds and instruction continuation alignment.

@@ -14,15 +14,13 @@ SPINAL_BUILD := $(SPINAL_DIR)/build.sbt $(SPINAL_DIR)/project/build.properties \
 HARNESS_HEADERS := $(REF_COMMON)/sysmodel.h
 REFSRC := $(ROOT)/reference/soc_top/components/cpu/cpu2j0_pkg.vhd
 
-.PHONY: all generate rom test microcode-test clean
+.PHONY: all generate rom test clean
 
 all: $(MICRO_BUILD)/VJ2Core
 
 rom: $(TESTROM) $(SIMTESTS)
 
-test: microcode-test
-
-microcode-test: $(MICRO_BUILD)/VJ2Core $(TESTROM) $(SIMTESTS)
+test: $(MICRO_BUILD)/VJ2Core $(TESTROM) $(SIMTESTS)
 	cd $(MICRO_BUILD) && ./VJ2Core $(TESTROM) --expect "CPU tests passed" --max-cycles 8000000 --quiet
 	cd $(MICRO_BUILD) && ./VJ2Core $(ROOT)/build/sw/simtests/rte.bin --max-cycles 2000000 --quiet
 	cd $(MICRO_BUILD) && ./VJ2Core $(ROOT)/build/sw/simtests/interrupts.bin --max-cycles 2000000 --quiet

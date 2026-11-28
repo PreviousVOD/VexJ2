@@ -1,31 +1,30 @@
 package j2.periph
 
-import j2.bus.{J2WishboneReadCache, J2ReadCacheConfig, J2Wishbone}
+import j2.bus.{AhbMemoryDriver, J2Ahb, J2Apb, J2ReadCache, J2ReadCacheConfig}
+import j2.bus.ahb5.Ahb5
+import j2.bus.apb.Apb4
 import spinal.lib._
 import spinal.core._
 import spinal.core.sim._
 import scala.collection.mutable.ArrayBuffer
-import spinal.lib.bus.wishbone.Wishbone
 import scala.language.postfixOps
 
 class J2CachedFlashFixture(baseAddress: BigInt = 0x10000000L) extends Component {
   val io: Io = new Io
   class Io extends Bundle {
-    val control: Wishbone      = slave(J2Wishbone())
-    val cacheControl: Wishbone = slave(J2Wishbone())
-    val xip: Wishbone          = slave(J2Wishbone())
-    val pauseRefill: Bool      = in Bool ()
-    val spi: J2SpiFlashPins    = new J2SpiFlashPins
+    val control: Apb4       = slave(J2Apb())
+    val cacheControl: Apb4  = slave(J2Apb())
+    val xip: Ahb5           = slave(J2Ahb.subordinate())
+    val pauseRefill: Bool   = in Bool ()
+    val spi: J2SpiFlashPins = new J2SpiFlashPins
   }
-  private val cache = new J2WishboneReadCache(
+  private val cache = new J2ReadCache(
     J2ReadCacheConfig(baseAddress = baseAddress, rangeBytes = 0x100000)
   )
   private val flash = new J2SpiFlash
   io.xip <> cache.io.bus
   io.cacheControl <> cache.io.control
-  val controlBridge: J2WishboneToApb = new J2WishboneToApb(j2.bus.J2Apb.config)
-  io.control <> controlBridge.io.input
-  controlBridge.io.output <> flash.io.control
+  io.control <> flash.io.control
   flash.io.xip.cmd.valid      := cache.io.refill.cmd.valid
   flash.io.xip.cmd.address    := cache.io.refill.cmd.address - U(baseAddress, 32 bits)
   flash.io.xip.cmd.length     := cache.io.refill.cmd.length
@@ -40,17 +39,42 @@ class J2CachedFlashFixture(baseAddress: BigInt = 0x10000000L) extends Component 
 }
 
 class J2SpiFlashSpec extends munit.FunSuite {
+  private def idle(bus: Apb4): Unit = {
+    bus.PSEL  #= 0; bus.PENABLE #= false; bus.PWRITE #= false
+    bus.PADDR #= 0; bus.PWDATA  #= 0; bus.PSTRB      #= 0; bus.PPROT #= 0
+  }
+
+  private def startApb(
+      bus: Apb4,
+      tick: () => Unit,
+      address: Int,
+      write: Boolean,
+      data: Long,
+      mask: Int
+  ): Unit = {
+    bus.PADDR #= address; bus.PWRITE                #= write; bus.PWDATA #= data
+    bus.PSTRB #= (if (write) mask else 0); bus.PSEL #= 1; bus.PENABLE    #= false
+    tick()
+    bus.PENABLE #= true
+    sleep(1)
+  }
+
+  private def finishApb(bus: Apb4, tick: () => Unit, error: Boolean = false): Long = {
+    var cycles = 0
+    while (!bus.PREADY.toBoolean && cycles < 100) { tick(); cycles += 1 }
+    assert(cycles < 100, "APB transfer timed out")
+    assertEquals(bus.PSLVERR.toBoolean, error)
+    val result = bus.PRDATA.toLong
+    tick()
+    idle(bus)
+    tick()
+    result
+  }
+
   test("mode-0 flash changes MISO on falling edges without shifting JEDEC ID") {
     SimConfig.withVerilator.compile(new J2CachedFlashFixture).doSim { dut =>
-      for (bus <- Seq(dut.io.control, dut.io.cacheControl, dut.io.xip)) {
-        bus.CYC      #= false
-        bus.STB      #= false
-        bus.WE       #= false
-        bus.ADR      #= 0
-        bus.DAT_MOSI #= 0
-        bus.SEL      #= 15
-        bus.LOCK     #= false
-      }
+      idle(dut.io.control)
+      idle(dut.io.cacheControl)
       dut.io.spi.data.read     #= 0xf
       dut.io.pauseRefill       #= false
       dut.clockDomain.clockSim #= false
@@ -86,31 +110,16 @@ class J2SpiFlashSpec extends munit.FunSuite {
         sleep(5)
         flashPins()
       }
+      val xip = new AhbMemoryDriver(dut.io.xip, () => tick())
+      xip.init()
       dut.clockDomain.assertReset()
       for (_ <- 0 until 4) tick()
       dut.clockDomain.deassertReset()
       tick()
 
       def access(write: Boolean, value: Int = 0, mask: Int = 15, error: Boolean = false): Long = {
-        dut.io.control.CYC      #= true
-        dut.io.control.STB      #= true
-        dut.io.control.WE       #= write
-        dut.io.control.SEL      #= mask
-        dut.io.control.DAT_MOSI #= value
-        sleep(1)
-        var waitCycles = 0
-        while (!dut.io.control.ACK.toBoolean && !dut.io.control.ERR.toBoolean && waitCycles < 100) {
-          tick()
-          waitCycles += 1
-        }
-        assert(waitCycles < 100, "SPI control bus stalled")
-        assertEquals(dut.io.control.ERR.toBoolean, error)
-        val result = dut.io.control.DAT_MISO.toLong
-        tick()
-        dut.io.control.CYC #= false
-        dut.io.control.STB #= false
-        tick()
-        result
+        startApb(dut.io.control, () => tick(), 0, write, value, mask)
+        finishApb(dut.io.control, () => tick(), error)
       }
       access(true, 0x881, mask = 0) // Empty writes must not enqueue commands.
       access(true, 0x881, mask = 1, error  = true)
@@ -135,10 +144,8 @@ class J2SpiFlashSpec extends munit.FunSuite {
       s"quad refills at ${baseAddress.toHexString}: ways, control serialization and invalidation"
     ) {
       SimConfig.withVerilator.compile(new J2CachedFlashFixture(baseAddress)).doSim { dut =>
-        for (bus <- Seq(dut.io.control, dut.io.cacheControl, dut.io.xip)) {
-          bus.CYC #= false; bus.STB  #= false; bus.WE #= false
-          bus.ADR #= 0; bus.DAT_MOSI #= 0; bus.SEL    #= 15; bus.LOCK #= false
-        }
+        idle(dut.io.control)
+        idle(dut.io.cacheControl)
         dut.io.spi.data.read     #= 15
         dut.io.pauseRefill       #= false
         dut.clockDomain.clockSim #= false
@@ -185,6 +192,8 @@ class J2SpiFlashSpec extends munit.FunSuite {
           dut.clockDomain.clockSim #= true; sleep(5); pins()
           sleep(1)
         }
+        val xip = new AhbMemoryDriver(dut.io.xip, () => tick())
+        xip.init()
         dut.clockDomain.assertReset()
         for (_ <- 0 until 4) tick()
         dut.clockDomain.deassertReset()
@@ -193,19 +202,13 @@ class J2SpiFlashSpec extends munit.FunSuite {
         def mapped(a: Long): Long = a - 0x10000000L + baseAddress
         def read(a: Long, pauseCycles: Int = 0): Unit = {
           dut.io.pauseRefill #= (pauseCycles > 0)
-          dut.io.xip.ADR     #= mapped(a); dut.io.xip.CYC #= true; dut.io.xip.STB #= true
-          sleep(1)
-          var cycles = 0
-          while (!dut.io.xip.ACK.toBoolean && cycles < 1500) {
-            tick(); cycles += 1
-            if (cycles <= pauseCycles)
-              assert(!dut.io.xip.ACK.toBoolean, "response escaped backpressure")
-            if (cycles == pauseCycles) dut.io.pauseRefill #= false
+          xip.start(mapped(a), size = 0)
+          for (_ <- 0 until pauseCycles) {
+            xip.tick()
+            assert(!dut.io.xip.HREADYOUT.toBoolean, "response escaped backpressure")
           }
-          assert(cycles < 1500)
-          assertEquals(dut.io.xip.DAT_MISO.toLong, expected(a))
-          tick()
-          dut.io.xip.CYC #= false; dut.io.xip.STB #= false
+          dut.io.pauseRefill #= false
+          assertEquals(xip.finish().toLong, expected(a))
           for (_ <- 0 until 12) tick()
         }
         read(0x1000001c)
@@ -216,35 +219,24 @@ class J2SpiFlashSpec extends munit.FunSuite {
         assertEquals(reads.toSeq, Seq(0L, 0x800L))
 
         // Start a control write while a miss is already on the serial bus.
-        dut.io.xip.ADR #= mapped(0x10000100); dut.io.xip.CYC #= true; dut.io.xip.STB #= true
+        xip.start(mapped(0x10000100))
         var cycles = 0
-        while (dut.io.spi.cs.toBoolean && cycles < 100) { tick(); cycles += 1 }
+        while (dut.io.spi.cs.toBoolean && cycles < 100) { xip.tick(); cycles += 1 }
         assert(!dut.io.spi.cs.toBoolean)
-        dut.io.control.ADR      #= 0x44
-        dut.io.control.DAT_MOSI #= 0x02ff01ebL
-        dut.io.control.WE       #= true; dut.io.control.CYC #= true; dut.io.control.STB #= true
-        var dataDone    = false
-        var controlDone = false
+        startApb(dut.io.control, () => xip.tick(), 0x44, true, 0x02ff01ebL, 15)
         cycles = 0
-        while (!controlDone && cycles < 1500) {
-          sleep(1)
-          val dataAck    = dut.io.xip.ACK.toBoolean
-          val controlAck = dut.io.control.ACK.toBoolean
-          if (dataAck) assertEquals(dut.io.xip.DAT_MISO.toLong, expected(0x100))
-          if (controlAck) {
-            assert(dataDone, "control write overtook the refill")
-            assert(dut.io.spi.cs.toBoolean, "control changed configuration before CS release")
-          }
-          tick()
-          if (dataAck) {
-            dut.io.xip.CYC #= false; dut.io.xip.STB #= false; dataDone = true
-          }
-          if (controlAck) {
-            dut.io.control.CYC #= false; dut.io.control.STB #= false; controlDone = true
-          }
+        while (!dut.io.xip.HREADYOUT.toBoolean && cycles < 1500) {
+          assert(!dut.io.control.PREADY.toBoolean, "control write overtook the refill")
+          xip.tick()
           cycles += 1
         }
-        assert(controlDone)
+        assert(cycles < 1500)
+        assert(!dut.io.control.PREADY.toBoolean)
+        assertEquals(xip.finish().toLong, expected(0x100))
+        while (!dut.io.control.PREADY.toBoolean && cycles < 1500) { xip.tick(); cycles += 1 }
+        assert(cycles < 1500)
+        assert(dut.io.spi.cs.toBoolean, "control changed configuration before CS release")
+        finishApb(dut.io.control, () => xip.tick())
         salt = 0x5a // Model a flash update via the control path.
         for (_ <- 0 until 3) tick()
         val before = reads.size
@@ -258,27 +250,15 @@ class J2SpiFlashSpec extends munit.FunSuite {
         read(0x10000140, pauseCycles = 500)
 
         // Explicit software invalidation also reaches the cache in front of XIP.
-        dut.io.cacheControl.CYC #= true; dut.io.cacheControl.STB      #= true
-        dut.io.cacheControl.WE  #= true; dut.io.cacheControl.DAT_MOSI #= 1
-        sleep(1)
-        assert(dut.io.cacheControl.ACK.toBoolean)
-        tick()
-        dut.io.cacheControl.CYC #= false; dut.io.cacheControl.STB #= false
-        tick()
+        startApb(dut.io.cacheControl, () => tick(), 0, true, 1, 15)
+        finishApb(dut.io.cacheControl, () => tick())
         salt ^= 0x25
         val beforeExplicit = reads.size
         read(0x10000100)
         assertEquals(reads.size, beforeExplicit + 1)
 
-        dut.io.control.WE  #= false; dut.io.control.ADR #= 4
-        dut.io.control.CYC #= true; dut.io.control.STB  #= true
-        sleep(1)
-        cycles = 0
-        while (!dut.io.control.ACK.toBoolean && cycles < 100) { tick(); cycles += 1 }
-        assert(cycles < 100)
-        tick()
-        dut.io.control.CYC #= false; dut.io.control.STB #= false
-        for (_ <- 0 until 3) tick()
+        startApb(dut.io.control, () => tick(), 4, false, 0, 0)
+        finishApb(dut.io.control, () => tick())
         val beforeStatus = reads.size
         read(0x10000100)
         assertEquals(reads.size, beforeStatus, "control reads must not invalidate")

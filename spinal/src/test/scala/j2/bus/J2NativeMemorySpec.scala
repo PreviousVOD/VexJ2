@@ -83,10 +83,16 @@ class J2NativeMemorySpec extends munit.FunSuite {
     }
   }
 
-  test("native ROM retains its full window, synchronous response and ignored writes") {
-    val file = Files.createTempFile("ahb-rom-", ".hex")
-    val contents =
-      Vector.tabulate(8192)(i => if (i == 0 || i == 8191) BigInt(0x12345678L + i) else BigInt(0))
+  for (
+    (name, image) <- Seq(
+      "zero" -> Map.empty[Int, BigInt],
+      "one word" -> Map(0 -> BigInt("12345678", 16)),
+      "partial" -> Map(0 -> BigInt("89abcdef", 16), 256 -> BigInt(1), 299 -> BigInt(2)),
+      "full window" -> Map(0 -> BigInt(1), 8191 -> BigInt("fedcba98", 16))
+    )
+  ) test(s"native ROM with $name image retains its full window and ignores writes") {
+    val file     = Files.createTempFile("ahb-rom-", ".hex")
+    val contents = Vector.tabulate(8192)(i => image.getOrElse(i, BigInt(0)))
     Files.writeString(file, contents.map(w => f"$w%08x\n").mkString)
     try
       SimConfig.withVerilator.compile(new J2Rom(file.toString)).doSim { dut =>
