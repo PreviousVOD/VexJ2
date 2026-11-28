@@ -11,6 +11,7 @@ import scala.language.postfixOps
   */
 final class J2WishboneReadCache(val config: J2ReadCacheConfig = J2ReadCacheConfig())
     extends Component {
+  require(config.ways == 2, "the legacy Wishbone reference models a two-way cache")
   private val cacheBytes   = config.cacheBytes
   private val lineBytes    = config.lineBytes
   private val sets         = cacheBytes / (2 * lineBytes)

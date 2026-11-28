@@ -49,7 +49,7 @@ gaps. Memory leaves neither release nor reinterpret those reservations.
   matrix decodes the complete window before address narrowing. Both CPU ports
   can access the four byte banks. Reset preserves the stored bytes.
   See [ASE memory and UBC](ubc.md) for its reset and access contract.
-- The cache retains its two ways, configurable geometry, synchronous arrays,
+- The cache has configurable capacity, line size and way count, synchronous arrays,
   full-line publication and APB invalidate register. An accepted request stays
   pending through invalidation/refill retries. Short, long or errored refills
   are drained and rejected without publishing a valid line.

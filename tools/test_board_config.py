@@ -28,6 +28,20 @@ class BoardConfigTests(unittest.TestCase):
         for profile in (tang, wukong):
             self.assertEqual(profile["scifFifoDepth"], "4")
 
+    def test_xip_cache_geometry(self):
+        profile = load("wukong-v1", {})
+        keys = ("xipCacheBytes", "xipCacheLineBytes", "xipCacheWays")
+        self.assertEqual([profile[k] for k in keys], ["8192", "32", "4"])
+        legacy = validate({k: v for k, v in profile.items() if k not in keys})
+        self.assertEqual([legacy[k] for k in keys], ["4096", "32", "2"])
+        for ways in (1, 2, 4, 8):
+            validate(dict(profile, xipCacheWays=str(ways), xipCacheLineBytes="64"))
+        for changes in ({"xipCacheWays": "0"}, {"xipCacheWays": "3"}, {"xipCacheWays": "256"},
+                        {"xipCacheLineBytes": "4"}, {"xipCacheBytes": "0x100000000"},
+                        {"xipBase": "0x10000020", "xipCacheLineBytes": "64"}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                validate(dict(profile, **changes))
+
     def test_override_isolation_and_bypass(self):
         env = dict(J2_CLOCK_HZ="24000000", J2_USE_PLL="0")
         self.assertEqual(load("tang-primer", env)["clockHz"], "24000000")

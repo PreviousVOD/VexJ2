@@ -11,6 +11,19 @@ class BoardProfileSpec extends munit.FunSuite {
     assertEquals(tang.socConfig("").scifFifoDepth, 4)
     assertEquals(wukong.socConfig("").scifFifoDepth, 4)
   }
+  test("XIP cache geometry follows the board profile and defaults for older profiles") {
+    val profile  = BoardProfile.load("tang-primer", Map.empty)
+    val keys     = Seq("xipCacheBytes", "xipCacheLineBytes", "xipCacheWays")
+    val defaults = BoardProfile(profile.values -- keys).socConfig("").xipCache
+    assertEquals((defaults.cacheBytes, defaults.lineBytes, defaults.ways), (4096, 32, 2))
+    val custom = BoardProfile(profile.values ++ keys.zip(Seq("8192", "64", "4"))).socConfig("")
+    val cache  = custom.xipCache
+    assertEquals((cache.cacheBytes, cache.lineBytes, cache.ways, cache.sets), (8192, 64, 4, 32))
+    assertEquals((cache.baseAddress, cache.rangeBytes), (custom.xipBase, custom.xipBytes))
+    for (ways <- Seq(0, 3, 128))
+      intercept[IllegalArgumentException](custom.copy(xipCacheWays = ways))
+    intercept[IllegalArgumentException](custom.copy(flashOffset = 32))
+  }
   test("Tang UDI IDCODE is fixed by the build profile") {
     val board = BoardProfile.load("tang-primer", Map.empty)
     assertEquals(board.socConfig("").udiIdcode, BigInt(0x04a3200fL))

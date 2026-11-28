@@ -2,17 +2,20 @@ package j2.bus
 
 import spinal.core._
 import spinal.lib._
+import spinal.lib.misc.Plru
 import scala.language.postfixOps
 
 case class J2ReadCacheConfig(
     cacheBytes: Int = 4096,
     lineBytes: Int = 32,
     baseAddress: BigInt = 0,
-    rangeBytes: BigInt = BigInt(1) << 32
+    rangeBytes: BigInt = BigInt(1) << 32,
+    ways: Int = 2
 ) {
   require(isPow2(lineBytes) && lineBytes >= 8, "line size must be a power of two, at least 8 bytes")
+  require(ways > 0 && isPow2(ways), "way count must be a positive power of two")
   require(
-    isPow2(cacheBytes) && cacheBytes.toLong >= 4L * lineBytes,
+    isPow2(cacheBytes) && cacheBytes.toLong >= 2L * ways * lineBytes,
     "capacity must be a power of two with at least two sets"
   )
   require(
@@ -23,18 +26,23 @@ case class J2ReadCacheConfig(
     baseAddress % lineBytes == 0 && rangeBytes % lineBytes == 0,
     "cache window boundaries must be line aligned"
   )
+  val sets: Int          = cacheBytes / lineBytes / ways
   val endAddress: BigInt = baseAddress + rangeBytes // exclusive; may equal 2^32
 }
 
-/** Blocking, read-only, two-way cache with a target-independent word-burst refill port. A line is
-  * published only after its complete refill. Accepted commands are irrevocable; the response
-  * remains valid until consumed.
+object J2ReadCacheConfig {
+  val default: J2ReadCacheConfig = J2ReadCacheConfig()
+}
+
+/** Blocking, read-only, set-associative cache with a target-independent word-burst refill port. A
+  * line is published only after its complete refill. Accepted commands are irrevocable; the
+  * response remains valid until consumed.
   */
 final class J2ReadCacheEngine(val config: J2ReadCacheConfig = J2ReadCacheConfig())
     extends Component {
-  private val cacheBytes   = config.cacheBytes
+  private val ways         = config.ways
   private val lineBytes    = config.lineBytes
-  private val sets         = cacheBytes / (2 * lineBytes)
+  private val sets         = config.sets
   private val offsetBits   = log2Up(lineBytes)
   private val wordsPerLine = lineBytes / 4
   private val wordBits     = log2Up(wordsPerLine)
@@ -60,17 +68,15 @@ final class J2ReadCacheEngine(val config: J2ReadCacheConfig = J2ReadCacheConfig(
   private val state       = RegInit(State.IDLE)
   private val address     = Reg(UInt(32 bits)) init 0
   private val invalidated = RegInit(False)
-  private val victim      = RegInit(False)
+  private val victim      = if (ways == 1) U(0, 1 bits) else Reg(UInt(log2Up(ways) bits)) init 0
   private val wordIndex   = Reg(UInt(wordBits bits)) init 0
   private val overflow    = RegInit(False)
   private val refillError = RegInit(False)
   private val result      = Reg(Bits(32 bits)) init 0
-  private val valid       = Vector.fill(2)(Vec.fill(sets)(RegInit(False)))
-  // With two ways one bit is exact LRU: it names the next victim.
-  private val lru        = Vec.fill(sets)(RegInit(False))
-  private val tags       = Vector.fill(2)(Mem(UInt(tagBits bits), sets))
-  private val words      = Vector.fill(2)(Mem(Bits(32 bits), sets * wordsPerLine))
-  private val invalidate = io.invalidate
+  private val valid       = Vector.fill(ways)(Vec.fill(sets)(RegInit(False)))
+  private val tags        = Vector.fill(ways)(Mem(UInt(tagBits bits), sets))
+  private val words       = Vector.fill(ways)(Mem(Bits(32 bits), sets * wordsPerLine))
+  private val invalidate  = io.invalidate
   // Use 33 bits so the exclusive upper bound 2^32 cannot wrap to zero.
   private val inRange = io.bus.cmd.address.resize(33) >= U(config.baseAddress, 33 bits) &&
     io.bus.cmd.address.resize(33) < U(config.endAddress, 33 bits)
@@ -82,12 +88,28 @@ final class J2ReadCacheEngine(val config: J2ReadCacheConfig = J2ReadCacheConfig(
     tags.map(_.readSync(io.bus.cmd.address(offsetBits + setBits - 1 downto offsetBits), accept))
   private val readWords =
     words.map(_.readSync(io.bus.cmd.address(offsetBits + setBits - 1 downto 2), accept))
-  private val hits     = Vec((0 until 2).map(i => valid(i)(set) && readTags(i) === tag))
-  private val hitWay   = hits(1)
-  private val complete = state === State.REFILL && io.refill.rsp.fire && io.refill.rsp.last
+  private val validWays = Vec(valid.map(_(set))).asBits
+  private val hits      = Vec(readTags.indices.map(i => validWays(i) && readTags(i) === tag)).asBits
+  private val hit       = hits.orR && !invalidated
+  private val lookup    = state === State.LOOKUP && !invalidate
+  private val complete  = state === State.REFILL && io.refill.rsp.fire && io.refill.rsp.last
   private val goodFill =
     complete && wordIndex === wordsPerLine - 1 && !overflow && !refillError && !io.refill.rsp.fragment.error &&
       !invalidated && !invalidate
+
+  // Prefer an empty way. A full set uses tree pseudo-LRU (exact LRU for two ways).
+  private val chosen =
+    if (ways == 1) victim
+    else {
+      val plru    = Plru(ways, withEntriesValid = false)
+      val history = Vec.fill(sets)(Reg(Bits((ways - 1) bits)) init 0)
+      plru.io.context.state.assignFromBits(history(set))
+      plru.io.update.id := Mux(goodFill, victim, OHToUInt(hits))
+      when((lookup && hit) || goodFill)(history(set) := plru.io.update.state.asBits)
+      val next = Mux(validWays.andR, plru.io.evict.id, OHToUInt(OHMasking.first(~validWays)))
+      when(lookup && !hit)(victim                    := next)
+      next
+    }
 
   io.busy               := state =/= State.IDLE
   io.bus.rsp.valid      := (state === State.RESPONSE && !invalidate) || state === State.ERROR
@@ -98,14 +120,16 @@ final class J2ReadCacheEngine(val config: J2ReadCacheConfig = J2ReadCacheConfig(
   io.refill.cmd.length  := wordsPerLine - 1
   io.refill.rsp.ready   := state === State.REFILL
 
-  for (way <- 0 until 2) {
+  for (way <- 0 until ways) {
+    when(lookup && !hit && chosen === way)(valid(way)(set) := False)
+    when(goodFill && victim === way)(valid(way)(set)       := True)
     words(way).write(
       address = (set ## wordIndex).asUInt,
       data    = io.refill.rsp.fragment.data,
       enable = state === State.REFILL && io.refill.rsp.fire &&
-        !overflow && victim === Bool(way == 1)
+        !overflow && victim === way
     )
-    tags(way).write(set, tag, goodFill && victim === Bool(way == 1))
+    tags(way).write(set, tag, goodFill && victim === way)
   }
 
   switch(state) {
@@ -118,14 +142,10 @@ final class J2ReadCacheEngine(val config: J2ReadCacheConfig = J2ReadCacheConfig(
     }
     is(State.LOOKUP) {
       when(!invalidate) {
-        when(hits.orR && !invalidated) {
-          result   := Mux(hitWay, readWords(1), readWords(0))
-          lru(set) := !hitWay
-          state    := State.RESPONSE
+        when(hit) {
+          result := (if (ways == 1) readWords.head else MuxOH(hits, readWords))
+          state  := State.RESPONSE
         } otherwise {
-          val chosen = Mux(!valid(0)(set), False, Mux(!valid(1)(set), True, lru(set)))
-          victim := chosen
-          when(chosen)(valid(1)(set) := False) otherwise { valid(0)(set) := False }
           invalidated := False
           wordIndex   := 0
           overflow    := False
@@ -153,11 +173,7 @@ final class J2ReadCacheEngine(val config: J2ReadCacheConfig = J2ReadCacheConfig(
             wordIndex =/= wordsPerLine - 1 || overflow || refillError || io.refill.rsp.fragment.error
           )(state := State.ERROR)
             .elsewhen(invalidated || invalidate)(state := State.LOOKUP)
-            .otherwise {
-              when(victim)(valid(1)(set) := True) otherwise { valid(0)(set) := True }
-              lru(set) := !victim
-              state    := State.RESPONSE
-            }
+            .otherwise(state := State.RESPONSE)
         }
       }
     }

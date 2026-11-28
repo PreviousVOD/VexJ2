@@ -30,6 +30,7 @@ object WukongBootSim extends App {
         dut.io.spiData.write,
         dut.io.spiData.writeEnable,
         dut.io.spiData.read,
+        lineBytes     = config.xipCacheLineBytes,
         initiallyQuad = scenario == "warm-xip" || scenario == "upload-xip",
         erased        = true
       )

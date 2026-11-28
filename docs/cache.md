@@ -3,21 +3,26 @@
 [SoC reference](soc.md#spi-xip-and-read-cache) · [Native AHB memory paths](ahb-memory.md)
 
 `J2ReadCache` combines an AHB5 endpoint, APB4 control and `J2ReadCacheEngine`.
-The engine is a blocking, read-only, two-way cache with a generic word-burst
+The engine is a blocking, read-only, set-associative cache with a generic word-burst
 refill port. `J2CachedSpiFlash` connects it to SPI; the engine itself does not
 know the flash protocol or physical offset.
 
 ## Geometry
 
-`J2ReadCacheConfig` sets capacity, line size, base address and address range.
-Capacity and line size must be powers of two; lines are at least eight bytes
-and capacity contains at least two sets. Window boundaries must be line
-aligned and fit the 32-bit address space. The default SoCs use 4 KiB with
-32-byte lines: 64 sets, two ways and eight words per line.
+Set `xipCacheBytes` (total data capacity), `xipCacheLineBytes`, and `xipCacheWays` in
+`J2SocConfig` or the board's `board.properties`. Wukong V1 uses 8 KiB and four
+ways. Tang Primer and Wukong Quad use the SoC defaults of 4 KiB and two ways.
+All three have 32-byte lines and 64 sets. The number of sets is
+`xipCacheBytes / (xipCacheLineBytes * xipCacheWays)`.
+Each setting must be a positive power of two, with at least eight bytes per line
+and at least two sets. The XIP base, window size and physical flash offset must
+be line aligned. The standalone `J2ReadCacheConfig` uses `cacheBytes`,
+`lineBytes` and `ways` for the same geometry.
 
 Tag and data arrays use synchronous reads. Valid bits reset independently of
-the RAM contents. Each set has one exact LRU bit; invalid ways are preferred
-before evicting the least recently used valid way. Instruction and data reads
+the RAM contents. One way gives a direct-mapped cache. Associative caches fill
+an invalid way first. Full sets use exact LRU with two ways and tree pseudo-LRU
+with four or more ways. Instruction and data reads
 share the same cache through the upstream XIP arbiter.
 
 ## Transactions and invalidation

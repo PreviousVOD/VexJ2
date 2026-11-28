@@ -1,6 +1,6 @@
 package j2.soc
 
-import j2.bus.J2AddressMap
+import j2.bus.{J2AddressMap, J2ReadCacheConfig}
 
 final case class J2SocConfig(
     clockHz: Int = 32000000,
@@ -19,7 +19,10 @@ final case class J2SocConfig(
     scifFifoDepth: Int = 0,
     spiControlBase: BigInt = 0x40002000L,
     xipCacheControlBase: BigInt = 0x40004000L,
-    udiIdcode: BigInt = j2.core.J2CoreConfig.defaultUdiIdcode
+    udiIdcode: BigInt = j2.core.J2CoreConfig.defaultUdiIdcode,
+    xipCacheBytes: Int = J2ReadCacheConfig.default.cacheBytes,
+    xipCacheLineBytes: Int = J2ReadCacheConfig.default.lineBytes,
+    xipCacheWays: Int = J2ReadCacheConfig.default.ways
 ) {
   require(interruptSources.size <= 192, "SH-2 INTC supports at most 192 sources")
   require(interruptSources.distinct.size == interruptSources.size, "duplicate interrupt source")
@@ -46,7 +49,17 @@ final case class J2SocConfig(
     "SRAM overlaps external memory"
   )
   require(uartBaud > 0 && clockHz / uartBaud >= 32)
-  require(flashOffset >= 0 && flashOffset % 32 == 0)
+  val xipCache: J2ReadCacheConfig = J2ReadCacheConfig(
+    cacheBytes  = xipCacheBytes,
+    lineBytes   = xipCacheLineBytes,
+    ways        = xipCacheWays,
+    baseAddress = xipBase,
+    rangeBytes  = xipBytes
+  )
+  require(
+    flashOffset >= 0 && flashOffset % xipCacheLineBytes == 0,
+    "flash offset must be cache-line aligned"
+  )
   require(xipBytes > 0 && flashOffset + xipBytes <= flashBytes)
   require(flashOffset + xipBytes <= 0x01000000L, "SPI backend uses 24-bit flash addresses")
   require(memoryBase >= 0 && memoryBytes > 0 && memoryBase + memoryBytes <= (BigInt(1) << 32))

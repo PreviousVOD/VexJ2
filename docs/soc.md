@@ -208,15 +208,16 @@ drive pins directly. Flash protocol setup differs between
 [Tang Primer's Winbond device](tang-primer.md#application-flash) and
 [Wukong's SF3](wukong-v1.md#integration-boundary).
 
-A shared 4 KiB, two-way XIP read cache uses 64 sets, 32-byte lines and exact LRU
-replacement. The reusable `J2ReadCache` module sits between the XIP AHB arbiter and
+The shared XIP read cache defaults to 4 KiB, 32-byte lines and two ways (64 sets).
+Set `xipCacheBytes`, `xipCacheLineBytes` and `xipCacheWays` in the SoC config or board profile.
+The reusable `J2ReadCache` module sits between the XIP AHB arbiter and
 the SPI controller, using a generic word-burst refill interface.
-`J2ReadCacheConfig` sets capacity, line size, base address and mapped range; the
+`J2ReadCacheConfig` sets capacity, line size, way count, base address and mapped range; the
 board uses its profile's XIP base/range for both the AHB mapping and cache configuration. Misses refill a
 complete line in one quad-SPI transaction; hits serve both instruction and data
 reads from synchronous RAM. Reset and accepted
 flash-control writes invalidate all lines. Control accesses wait for an active
-refill and CS release. Writing `1` to `xipCacheControlBase` explicitly invalidates both
+refill and CS release. Writing `1` to `xipCacheControlBase` explicitly invalidates all
 ways; reads return busy in bit 1 and zero in other bits. See the
 [cache architecture and validation](cache.md).
 

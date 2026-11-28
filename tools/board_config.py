@@ -36,6 +36,15 @@ def validate(values):
     number = lambda key: int(values[key], 0)
     if not 0 <= number("scifFifoDepth") <= 255:
         raise ValueError("SCIF FIFO depth must be 0–255")
+    for key, default in (("xipCacheBytes", "4096"), ("xipCacheLineBytes", "32"), ("xipCacheWays", "2")):
+        values.setdefault(key, default)
+    capacity, line, ways = (number(k) for k in ("xipCacheBytes", "xipCacheLineBytes", "xipCacheWays"))
+    if any(n <= 0 or n >= 1 << 31 or n & (n - 1) for n in (capacity, line, ways)):
+        raise ValueError("XIP cache capacity, line size and way count must be positive powers of two")
+    if line < 8 or capacity < 2 * line * ways:
+        raise ValueError("XIP cache requires lines of at least 8 bytes and at least two sets")
+    if any(number(k) % line for k in ("xipBase", "xipBytes", "flashOffset")):
+        raise ValueError("XIP window and flash offset must be cache-line aligned")
     clock = number("clockHz")
     pll = number("usePll")
     if not 0 < clock < (1 << 31) or pll not in (0, 1):

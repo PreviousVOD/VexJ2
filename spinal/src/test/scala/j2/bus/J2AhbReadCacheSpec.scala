@@ -8,11 +8,14 @@ class J2AhbReadCacheSpec extends munit.FunSuite {
     config <- Seq(
       J2ReadCacheConfig(4096, 32, 0x10000000L, 0x20000000L),
       J2ReadCacheConfig(256, 16, 0xfffffc00L, 1024),
-      J2ReadCacheConfig(128, 8, 0x40000008L, 24)
+      J2ReadCacheConfig(128, 8, 0x40000008L, 24),
+      J2ReadCacheConfig(128, 64, 0x1000, 4096, ways = 1),
+      J2ReadCacheConfig(256, 32, 0x1000, 4096, ways = 4),
+      J2ReadCacheConfig(256, 16, 0x1000, 4096, ways = 8)
     )
   )
     test(
-      s"native AHB cache ${config.cacheBytes}/${config.lineBytes}: refills, LRU, invalidation and errors"
+      s"native AHB cache ${config.cacheBytes}/${config.lineBytes}/${config.ways}: refills, LRU, invalidation and errors"
     ) {
       SimConfig.withVerilator.compile(new J2ReadCache(config)).doSim { dut =>
         val bus     = dut.io.bus
@@ -105,12 +108,29 @@ class J2AhbReadCacheSpec extends munit.FunSuite {
         for (i <- 0 until config.lineBytes) read(base + i)
         assertEquals(commands.size, 1)
         if (config.rangeBytes > config.cacheBytes * 2) {
-          val stride = config.cacheBytes / 2
-          read(base + stride); read(base)
-          val before = commands.size
-          read(base + 2 * stride); read(base); read(base + 2 * stride)
-          assertEquals(commands.size, before + 1)
-          read(base + stride); assertEquals(commands.size, before + 2)
+          val ways                     = config.ways
+          val stride                   = config.cacheBytes / ways
+          def conflict(i: Int): BigInt = base + i * stride
+          val before                   = commands.size
+          // The base line is already resident. All ways in this set must coexist.
+          (1 until ways).foreach(i => read(conflict(i)))
+          (0 until ways).foreach(i => read(conflict(i)))
+          assertEquals(commands.size, before + ways - 1)
+          read(base + config.lineBytes) // Independent set.
+          read(base) // Protect the left subtree when choosing a victim.
+          read(conflict(ways))
+          val afterMiss = commands.size
+          assertEquals(afterMiss, before + ways + 1)
+          val evicted = ways / 2
+          (0 to ways).filterNot(_ == evicted).foreach(i => read(conflict(i)))
+          read(base + config.lineBytes)
+          assertEquals(commands.size, afterMiss)
+          read(conflict(evicted))
+          assertEquals(commands.size, afterMiss + 1)
+          flush()
+          val afterFlush = commands.size
+          (0 until ways).foreach(i => read(conflict(i)))
+          assertEquals(commands.size, afterFlush + ways)
         }
         flush(); salt ^= 0x11
         for (i <- 0 until config.lineBytes) read(base + i)

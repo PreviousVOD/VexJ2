@@ -1,7 +1,7 @@
 package j2.board.wukong_v1_quad
 
 import j2.board.wukong_v1.J2WukongSocBase
-import j2.bus.{J2AddressMap, J2Ahb, J2Apb, J2Biu, J2ReadCacheConfig}
+import j2.bus.{J2AddressMap, J2Ahb, J2Apb, J2Biu}
 import j2.bus.ahb5._
 import j2.bus.apb.Apb4Matrix
 import j2.core.{J2CoreConfig, J2Core}
@@ -67,20 +67,12 @@ final class J2WukongQuadSoc(
   require(
     cpus.flatMap(c => Seq(c.config.instructionMasterId, c.config.dataMasterId)).distinct.size == 8
   )
-  private val rom  = new J2Rom(config.romHex)
-  private val sram = new J2Sram(config.sramBytes)
-  private val uart = new J2SCIF(config.scifFifoDepth)
-  private val cmt  = new J2CMT
-  private val pio  = new J2PIO
-  private val flash = new J2CachedSpiFlash(
-    J2ReadCacheConfig(
-      cacheBytes  = 4096,
-      lineBytes   = 32,
-      baseAddress = config.xipBase,
-      rangeBytes  = config.xipBytes
-    ),
-    config.flashOffset
-  )
+  private val rom   = new J2Rom(config.romHex)
+  private val sram  = new J2Sram(config.sramBytes)
+  private val uart  = new J2SCIF(config.scifFifoDepth)
+  private val cmt   = new J2CMT
+  private val pio   = new J2PIO
+  private val flash = new J2CachedSpiFlash(config.xipCache, config.flashOffset)
   private val matrix = new Ahb5RoutingMatrix(
     J2Ahb.config,
     managerCount = 8,

@@ -3,6 +3,7 @@ package j2.board
 import java.nio.file.{Files, Paths}
 import java.util.Properties
 import j2.soc.J2SocConfig
+import j2.bus.J2ReadCacheConfig
 
 /** Common board.properties schema; vendor clock/pin implementations stay board-specific. */
 final case class BoardProfile(values: Map[String, String]) {
@@ -12,6 +13,13 @@ final case class BoardProfile(values: Map[String, String]) {
     val value = text(key)
     if (value.startsWith("0x")) BigInt(value.drop(2), 16) else BigInt(value)
   }
+  private def optionalInt(key: String, default: Int): Int =
+    if (values.contains(key)) {
+      val value = number(key)
+      require(value.isValidInt, s"$key must fit in an Int")
+      value.toInt
+    } else default
+
   val name: String    = text("name")
   val clockHz: Int    = number("clockHz").toInt
   val usePll: Boolean = number("usePll") == 1
@@ -32,6 +40,9 @@ final case class BoardProfile(values: Map[String, String]) {
       if (values.contains("udiIdcode")) number("udiIdcode")
       else j2.core.J2CoreConfig.defaultUdiIdcode,
     romHex              = romHex,
+    xipCacheBytes       = optionalInt("xipCacheBytes", J2ReadCacheConfig.default.cacheBytes),
+    xipCacheLineBytes   = optionalInt("xipCacheLineBytes", J2ReadCacheConfig.default.lineBytes),
+    xipCacheWays        = optionalInt("xipCacheWays", J2ReadCacheConfig.default.ways),
     xipBase             = number("xipBase"),
     xipBytes            = number("xipBytes"),
     flashOffset         = number("flashOffset"),

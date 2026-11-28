@@ -14,6 +14,7 @@ final class Sf3Model(
     writePins: Bits,
     enablePins: Bits,
     readPins: Bits,
+    lineBytes: Int,
     initiallyQuad: Boolean,
     erased: Boolean = false
 ) {
@@ -78,7 +79,7 @@ final class Sf3Model(
         case 0xaf => assert(width == 4); quadIds += 1
         case 0xeb =>
           assert(width == 4 && vcr == 0x8b)
-          assert(clocks == 2 + 6 + 8 + 64, s"quad burst clocks: $clocks")
+          assert(clocks == 2 + 6 + 8 + 2 * lineBytes, s"quad burst clocks: $clocks")
           quadReads += address
         case 0x03 | 0x9f | 0x65 | 0x85 => ()
         // Quad ID probe while the flash is still in single-SPI protocol.
