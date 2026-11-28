@@ -110,9 +110,12 @@ clock. The launcher supplies `J2_BOARD_PROPERTIES`, `J2_ROM_HEX` and
 `J2_SPINAL_OUT` to the generator. `BoardProfile.load` uses the explicit profile
 path when supplied, allowing a new generator or reuse of a compatible top.
 
-Existing commands such as `verilog-fpga`, `wukong-synth` and `wukong-bitstream`
-remain Make aliases for the common launcher. Use these targets or
-`tools/fpga.py` directly; obsolete vendor shell wrappers have been removed.
+Use `make BOARD=<board> fpga-rtl`, `fpga-synth`, `fpga` or `fpga-program` for
+the selected FPGA flow. `bootrom` and `xip-app` build firmware under
+`build/<board>/rom` and `build/<board>/app-xip`. `board-config` generates the
+board configuration files. `board-sim` runs the Tang flash/SDRAM simulator,
+the Wukong boot simulation, or the Wukong Quad SoC tests. A board can supply
+simulation and validation recipes in an optional `fpga/<board>/targets.mk`.
 
 The board also owns its INTC request map through `interruptSources` (ordered
 names). Its SoC wires those names to peripheral requests; the firmware build

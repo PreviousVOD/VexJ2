@@ -9,12 +9,12 @@ all ten ASE commands, fault recovery, live BREAK and instruction breakpoints.
 ## Tang build and wiring
 
 Run `make udi-sim` for the pin-level CPU simulation, `make ase-monitor` for the
-ASE monitor, and `make tang-udi` for the routed 32 MHz Tang image.
+ASE monitor, and `make BOARD=tang-primer fpga-udi` for the routed 32 MHz Tang image.
 Set `TD_HOME` to the installed Tang Dynasty directory for the FPGA build.
-`J2_UDI=1 make verilog-fpga` is the equivalent unbundled FPGA build.
+`J2_UDI=1 make BOARD=tang-primer fpga` is the equivalent unbundled FPGA build.
 None of these targets programs hardware. Ordinary Tang builds leave UDI disabled.
 
-`make tang-udi` copies the bitstream, timing/resource reports and ASE
+`make BOARD=tang-primer fpga-udi` copies the bitstream, timing/resource reports and ASE
 monitor into `build/udi/tang-primer/`. It also uses the normal Tang build directories;
 use the bundled bitstream when ordinary builds have subsequently overwritten them.
 
@@ -67,7 +67,7 @@ returns `0xEFFD` and scans shift LSB first. Capture-DR under IDCODE loads the
 32-bit value from `J2CoreConfig.udiIdcode`. Tang uses the board property
 `udiIdcode`, default `0x04A3200F` (project-local part `0x4A32`, manufacturer
 code `0x07` in bits 11:1). Override the value at build time with
-`J2_UDI_IDCODE=0x14A3200F make tang-udi`. The value is fixed
+`J2_UDI_IDCODE=0x14A3200F make BOARD=tang-primer fpga-udi`. The value is fixed
 in the generated RTL. Bit 0 must be one and OpenOCD reserves `0xFFFFFFFF` as
 its end-of-chain marker.
 Four-bit commands, eight-bit TI scans and full 16-bit scans are supported. For

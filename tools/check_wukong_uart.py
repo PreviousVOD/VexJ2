@@ -25,7 +25,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     bitstream = ROOT / "build/wukong-v1/vivado/j2_wukong_v1.bit"
     if not (bitstream.parent / "implementation.pass").is_file():
-        raise ValueError("run make wukong-bitstream before hardware validation")
+        raise ValueError("run make BOARD=wukong-v1 fpga before hardware validation")
     digest = hashlib.sha256(bitstream.read_bytes()).hexdigest()
     for name in ("results.json", "program.pass"):
         (out / name).unlink(missing_ok=True)

@@ -51,7 +51,7 @@ microcode map to `EG_LOGIC_BRAM` in the 32K pool, with MIF files generated from
 their initialized contents. SRAM retains TD inference into 9K BRAMs. Simulation
 uses native memories. See [memory backends](memory-inference.md).
 
-Use `make tang-generate` for FPGA RTL and `make tang-sim-generate` for the
+Use `make BOARD=tang-primer fpga-rtl` for FPGA RTL and `make BOARD=tang-primer sim-rtl` for the
 simulation wrapper. Common CPU/component generation remains `make spinal-generate`;
 it no longer emits board tops or reads the historical `J2_FPGA` switch.
 
@@ -111,7 +111,7 @@ The default SoC frequency is 32 MHz using internal VCO feedback,
 Override generation parameters with:
 
 ```sh
-J2_CLOCK_HZ=32000000 J2_USE_PLL=1 make verilog-fpga
+J2_CLOCK_HZ=32000000 J2_USE_PLL=1 make BOARD=tang-primer fpga
 ```
 
 `J2_USE_PLL=0 J2_CLOCK_HZ=24000000` selects the 24 MHz input directly for diagnosis.
@@ -121,15 +121,15 @@ with the same value.
 
 ## Programming and application upload
 
-Program volatile FPGA configuration and listen at 19,200 baud:
+After building the bitstream with `make BOARD=tang-primer fpga`, program it into volatile FPGA memory and listen at 19,200 baud:
 
 ```sh
-make verilog-program
+make BOARD=tang-primer fpga-program
 stty -F /dev/ttyACM0 19200 raw -echo
 cat /dev/ttyACM0
 ```
 
-`verilog-program` writes only volatile FPGA configuration SRAM, never external
+`fpga-program` writes only volatile FPGA configuration SRAM, never external
 configuration flash. To upload the application after a fresh boot banner:
 
 ```sh
@@ -139,7 +139,7 @@ make xip-upload
 If the ROM is already waiting at `J2 loader`, use:
 
 ```sh
-tools/xip_image.py upload build/sw/xipapp/flash.bin --no-wait
+tools/xip_image.py upload build/tang-primer/app-xip/flash.bin --no-wait
 ```
 
 Rebuild applications against the current SCIF register map before upload. An

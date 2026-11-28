@@ -156,7 +156,7 @@ requires the `APB4 subword tests passed` marker. Wukong runs the same applicatio
 make spinal-test
 make -C verilog xip-sim-build
 python3 tools/isa_validation.py sim --output build/apb4-validation --timeout 300
-make wukong-sim
+make BOARD=wukong-v1 board-sim
 ```
 
 See [SCIF](scif.md) for current board validation and FIFO/error tests.

@@ -191,20 +191,19 @@ Both boards now build these shared ROM sources, selecting their flash protocol f
 ## Build and validation
 
 The reusable entry point is `make BOARD=wukong-v1 fpga`; the board-owned
-`fpga/wukong-v1/build.tcl` sources the common Xilinx flow. Existing Wukong targets
-remain aliases. See [FPGA build flows](fpga-build.md).
+`fpga/wukong-v1/build.tcl` sources the common Xilinx flow. See [FPGA build flows](fpga-build.md).
 
 ```sh
-make wukong-generate  # common ROM configured for Wukong and board RTL
-make wukong-bridge-sim # CDC, byte masks, LOCK, aborts, timeouts and reset
-make wukong-sim       # boot/upload/ISA regression with isolated fast-UART simulation images
-make wukong-image-test # exact firmware parser and host validation boundaries
-make wukong-apps      # packaged XIP ISA test application
-make wukong-boot-hw   # backup SF3 sectors, upload and warm-boot the XIP application
-make wukong-synth     # Vivado synthesis, pins, DRC and memory-inference checks
-make wukong-reset-sim # XSim with the generated vendor reset IP
-make wukong-bitstream # place/route, timing gates and volatile configuration image
-make wukong-uart      # volatile JTAG + platform checks and read-only loader UART probe
+make BOARD=wukong-v1 fpga-rtl   # common ROM configured for Wukong and board RTL
+make BOARD=wukong-v1 bridge-sim # CDC, byte masks, LOCK, aborts, timeouts and reset
+make BOARD=wukong-v1 board-sim  # boot/upload/ISA regression with isolated fast-UART simulation images
+make BOARD=wukong-v1 image-test # exact firmware parser and host validation boundaries
+make BOARD=wukong-v1 xip-app    # packaged XIP ISA test application
+make BOARD=wukong-v1 boot-hw    # backup SF3 sectors, upload and warm-boot the XIP application
+make BOARD=wukong-v1 fpga-synth # Vivado synthesis, pins, DRC and memory-inference checks
+make BOARD=wukong-v1 reset-sim  # XSim with the generated vendor reset IP
+make BOARD=wukong-v1 fpga       # place/route, timing gates and volatile configuration image
+make BOARD=wukong-v1 uart-test  # volatile JTAG + platform checks and read-only loader UART probe
 make isa-sim          # shared CPU and existing Tang SoC regression
 ```
 
@@ -233,7 +232,7 @@ SHA-256 and UART transcript under `build/wukong-v1/hardware`.
 For an explicitly selected implemented image:
 
 ```sh
-make wukong-program WUKONG_BITSTREAM=/absolute/path/to/validated.bit
+make BOARD=wukong-v1 fpga-program BITSTREAM=/absolute/path/to/validated.bit
 ```
 
 Both programming helpers configure volatile FPGA SRAM only. They do not write
@@ -249,7 +248,7 @@ checks cold startup, calibration hold, brief readiness loss, clock-lock loss and
 button reset, including synchronous release with the documented UNISIM
 primitive propagation delays.
 
-`make wukong-sim` uses isolated 1.125 Mbaud firmware and checks XIP, warm-XIP,
+`make BOARD=wukong-v1 board-sim` uses isolated 1.125 Mbaud firmware and checks XIP, warm-XIP,
 UART-upload and bad-checksum recovery scenarios. Production UART stays at
 19,200 baud. Current SCIF FIFO and boot/upload hardware results are recorded
 in [SCIF](scif.md); those results identify the tested images and profiles.
@@ -259,7 +258,7 @@ in [SCIF](scif.md); those results identify the tested images and profiles.
 Build the shared XIP application and program it into the separate SF3:
 
 ```sh
-make wukong-apps
+make BOARD=wukong-v1 xip-app
 python3 tools/check_wukong_boot.py --upload --image build/wukong-v1/app-xip/flash.bin --output build/wukong-v1/boot/xip-upload
 python3 tools/check_wukong_boot.py --image build/wukong-v1/app-xip/flash.bin --output build/wukong-v1/boot/xip-warm
 ```
@@ -277,10 +276,10 @@ CPU SoC with DDR3. The board build generates MIG from `mig.prj`. Native DDR
 BIST logic is a simulation fixture; hardware validation uses the full SoC.
 
 ```sh
-make wukong-ddr-sim        # native interface, backpressure and corruption tests
-make wukong-bridge-sim     # AHB/native DDR bridge tests
-make BOARD=wukong-v1 fpga  # full DDR3 SoC implementation
-make wukong-uart           # volatile JTAG download and loader UART validation
+make BOARD=wukong-v1 ddr-sim    # native interface, backpressure and corruption tests
+make BOARD=wukong-v1 bridge-sim # AHB/native DDR bridge tests
+make BOARD=wukong-v1 fpga       # full DDR3 SoC implementation
+make BOARD=wukong-v1 uart-test  # volatile JTAG download and loader UART validation
 ```
 
 `J2AhbDdrBridge` serializes each accepted AHB beat into a 16-byte MIG burst.

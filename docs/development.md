@@ -77,18 +77,18 @@ The commands below run the shared CPU suite and Tang Primer SoC flows.
 Wukong has separate boot, DDR and hardware targets in its [board guide](wukong-v1.md#build-and-validation).
 
 ```sh
-make spinal-test           # CPU, matrix, ISA, reset, SPI/cache, timer and DDR bridge tests
-make spinal-generate       # shared CPU/components under build/spinal/verilog
-make tang-sim-generate     # Tang simulation top and CPU, inferred memories
-make tang-generate         # Tang FPGA top and CPU, EG4 memory backend
-make wukong-generate       # Wukong FPGA top and CPU, Xilinx memory backend
-make spinal-microcode-verif # full ROM, RTE, and interrupt regressions
-make verilog-hw-sim         # native SoC and full legacy CPU test ROM
-make xip-hw-sim             # direct XIP and blank-flash UART loader tests
-make reference-verif        # full ROM and RTE on the VHDL baseline
-make fpga-clock-test        # vendor PLL model; run after FPGA RTL generation
-make isa-sim                # CPU regressions + legacy ROMs + shared ISA app, three boot modes
-make isa-hw                 # build/timing/PLL + ISA app upload and fresh FPGA boot
+make spinal-test                  # CPU, matrix, ISA, reset, SPI/cache, timer and DDR bridge tests
+make spinal-generate              # shared CPU/components under build/spinal/verilog
+make BOARD=tang-primer sim-rtl    # Tang simulation top and CPU, inferred memories
+make BOARD=tang-primer fpga-rtl   # Tang FPGA top and CPU, EG4 memory backend
+make BOARD=wukong-v1 fpga-rtl     # Wukong FPGA top and CPU, Xilinx memory backend
+make spinal-microcode-verif       # full ROM, RTE, and interrupt regressions
+make verilog-hw-sim               # native SoC and full legacy CPU test ROM
+make BOARD=tang-primer board-sim  # direct XIP and blank-flash UART loader tests
+make reference-verif              # full ROM and RTE on the VHDL baseline
+make fpga-clock-test              # vendor PLL model; run after FPGA RTL generation
+make isa-sim                      # CPU regressions + legacy ROMs + shared ISA app, three boot modes
+make isa-hw                       # build/timing/PLL + ISA app upload and fresh FPGA boot
 ```
 
 `j2.Generate` owns common Spinal settings and standalone CPU/component generation;

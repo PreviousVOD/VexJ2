@@ -248,7 +248,7 @@ verify payload chunks, check the checksum, and commit the header last. The
 
 ROM and application startup copy `.data` from their image to internal SRAM and
 clear `.bss` before entering C. CoreMark already follows this convention.
-`make wukong-apps` builds the XIP ISA application with the board profile's clock
+`make BOARD=wukong-v1 xip-app` builds the XIP ISA application with the board profile's clock
 and SRAM settings. External-memory tests remain in the application.
 
 ## 32-bit GPIO

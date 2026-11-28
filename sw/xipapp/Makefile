@@ -1,6 +1,6 @@
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
-OUT := $(ROOT)/build/sw/xipapp
 BOARD ?= tang-primer
+OUT ?= $(ROOT)/build/$(BOARD)/app-xip
 J2_SRAM_BYTES := $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get sramBytes)
 CROSS ?= $(if $(shell command -v sh-elf-gcc),sh-elf-,sh-none-elf-)
 ENDIAN := $(if $(findstring sh-none-elf,$(CROSS)),-mb,)
@@ -8,7 +8,7 @@ CC := $(CROSS)gcc
 ifndef J2_CLOCK_HZ
 J2_CLOCK_HZ := $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get clockHz)
 endif
-J2_UART_BAUD ?= 19200
+J2_UART_BAUD ?= $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get uartBaud)
 J2_SCIF_BASE := $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get scifBase)
 J2_CMT_BASE := $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get cmtBase)
 J2_XIP_CACHE_CONTROL_BASE := $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get xipCacheControlBase)

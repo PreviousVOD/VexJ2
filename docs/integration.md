@@ -43,7 +43,7 @@ On Wukong, the onboard configuration flash is separate from application flash.
 make spinal-test
 make spinal-microcode-verif
 make isa-sim
-make wukong-sim
+make BOARD=wukong-v1 board-sim
 python3 -m unittest discover -s tools -p 'test_*.py'
 ```
 

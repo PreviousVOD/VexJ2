@@ -76,7 +76,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     result_path = out / "results.json"
     result_path.unlink(missing_ok=True)
-    image = ROOT / "build/sw/xipapp/flash.bin"
+    image = ROOT / "build/tang-primer/app-xip/flash.bin"
     report = {"mode": args.mode, "image_sha256": digest(image), "runs": []}
     paths = list((ROOT / "spinal/src/main/scala").rglob("*.scala"))
     paths += list((ROOT / "sw/xipapp").glob("*"))
