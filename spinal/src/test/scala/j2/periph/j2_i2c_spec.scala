@@ -98,8 +98,10 @@ class J2I2CSpec extends munit.FunSuite {
       low()
       sample
     }
-    def send(value: Int): Boolean = {
+    def sendBits(value: Int): Unit =
       for (bit <- 7 to 0 by -1) wireBit(((value >> bit) & 1) != 0)
+    def send(value: Int): Boolean = {
+      sendBits(value)
       !wireBit(true)
     }
     def receive(ack: Boolean): Int = {
@@ -463,6 +465,134 @@ class J2I2CSpec extends munit.FunSuite {
     }
   }
 
+  test("target receives the next eight bits before stretching and samples ACKBT after service") {
+    run { r =>
+      for (filter <- 0 to 1) {
+        r.write(0x20, filter)
+        r.write(0x14, 0x74)
+        r.write(0, 0x80)
+        r.write(0x0c, 0x28) // RXI and STPI
+        r.start()
+        assert(r.send(0x74))
+        assert(!r.dut.io.sclDriveLow.toBoolean, "must accept payload while the address is unread")
+        r.sendBits(0xa6)
+        r.pullClock = false
+        r.pullData = false
+        r.waitCycles(200)
+        assert(!r.scl)
+        assertEquals(r.dut.io.interrupt.toInt, 4)
+        r.write(0x0c, 0x29) // NACK this byte.
+        assertEquals(r.read(0x1c), 0x74)
+        r.high()
+        assert(r.sda, "ninth clock must carry the programmed NACK")
+        r.low()
+        r.stop()
+        assertEquals(r.read(0x10), 0x2a) // RDRF, STOP, AAS
+        assertEquals(r.dut.io.interrupt.toInt, 20)
+        assertEquals(r.read(0x1c), 0xa6)
+        r.write(0x10, 0)
+        r.tick()
+        assertEquals(r.dut.io.interrupt.toInt, 0)
+      }
+    }
+  }
+
+  test("target permits STOP with an unread ACKed byte and ignores subsequent unaddressed traffic") {
+    run { r =>
+      r.write(0x14, 0x74)
+      r.write(0, 0x80)
+      r.start()
+      assert(r.send(0))
+      assertEquals(r.read(0x1c), 0)
+      assert(r.send(0x5a))
+      assert(!r.dut.io.sclDriveLow.toBoolean, "STOP must be possible before firmware reads ICDRR")
+      r.stop()
+      assertEquals(r.read(0x10), 0x2b)
+      r.write(0x10, 0x20) // Keep RDRF.
+      r.start()
+      assert(!r.send(0x68))
+      assert(!r.send(0x74))
+      r.stop()
+      assertEquals(r.read(0x10), 0x20)
+      assertEquals(r.read(0x1c), 0x5a)
+    }
+  }
+
+  test("target transmitter samples NACK with ACKE clear and transmits the queued byte") {
+    run { r =>
+      r.write(0x14, 0x74)
+      r.write(0, 0x80)
+      r.write(0x0c, 0xd8) // TXI, TEI, NAKI, STPI
+      r.start()
+      assert(r.send(0x75))
+      assertEquals(r.dut.io.interrupt.toInt, 1)
+      r.write(0x18, 0x5a)
+      r.flags(0x80)
+      r.write(0x18, 0xa5)
+      assertEquals(r.receive(ack = false), 0x5a)
+      assertEquals(r.read(0x0c) & 2, 2)
+      assertEquals(r.read(0x10) & 0x50, 0) // No TEND while a byte is queued, no NACKF.
+      assertEquals(r.receive(ack = true), 0xa5)
+      r.flags(0xc0)
+      assertEquals(r.dut.io.interrupt.toInt, 3)
+      r.write(0x10, 0xbf) // Clear TEND; finish per section 19.4.4.
+      r.write(0, 0x80)
+      r.pullClock = false
+      r.waitCycles(16)
+      assert(!r.scl, "wait for the dummy ICDRR read")
+      r.read(0x1c)
+      r.until(r.scl)
+      r.low()
+      r.stop()
+      assertEquals(r.read(0x10) & 0x18, 8)
+    }
+  }
+
+  test("target transmit end can be serviced before the ninth falling edge") {
+    run { r =>
+      r.write(0x14, 0x74)
+      r.write(0, 0x80)
+      r.start()
+      assert(r.send(0x75))
+      r.write(0x18, 0x69)
+      val bits = (0 until 8).map(_ => r.wireBit(true))
+      assertEquals(bits.foldLeft(0)((word, bit) => word * 2 + (if (bit) 1 else 0)), 0x69)
+      r.pullData = true
+      r.high()
+      r.flags(0xc0)
+      r.write(0x10, 0xbf)
+      r.write(0, 0x80)
+      r.read(0x1c)
+      r.low()
+      assert(!r.dut.io.sclDriveLow.toBoolean)
+      r.stop()
+      assertEquals(r.read(0x10) & 8, 8)
+    }
+  }
+
+  test("target reset during a receive stretch releases the pads and accepts a new address frame") {
+    run { r =>
+      r.write(0x14, 0x74)
+      r.write(0, 0x80)
+      r.start()
+      assert(r.send(0x74))
+      r.sendBits(0x55)
+      r.pullData = false
+      r.pullClock = false
+      r.waitCycles(20)
+      assert(!r.scl)
+      r.write(4, 0x7f)
+      r.waitCycles(12)
+      assert(r.scl && r.sda)
+      assertEquals(r.read(0x10), 0)
+      r.write(4, 0x7d)
+      r.start()
+      assert(r.send(0x74))
+      assertEquals(r.read(0x1c), 0x74)
+      r.stop()
+    }
+  }
+
   test("external controller addresses target, handles stretching, writes and reads") {
     run { r =>
       r.write(0, 0x80)
@@ -475,7 +605,7 @@ class J2I2CSpec extends munit.FunSuite {
       r.start()
       assert(r.send(0x74))
       assertEquals(r.read(0x10) & 0x23, 0x22)
-      assert(r.dut.io.sclDriveLow.toBoolean)
+      assert(!r.dut.io.sclDriveLow.toBoolean)
       assertEquals(r.read(0x1c), 0x74)
       assert(r.send(0x96))
       assertEquals(r.read(0x1c), 0x96)

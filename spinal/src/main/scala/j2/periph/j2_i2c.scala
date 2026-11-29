@@ -333,6 +333,11 @@ final class j2_i2c extends Component {
   private val selected     = RegInit(False)
   private val reply        = RegInit(False)
   private val readAddress  = addressFrame && shift(0)
+  private def prepareTargetAck(): Unit = {
+    reply        := !enables(0)
+    targetSdaLow := !enables(0)
+    target       := Target.ackHigh
+  }
   when(!masterMode && active) {
     switch(target) {
       is(Target.receive) {
@@ -346,14 +351,17 @@ final class j2_i2c extends Component {
         when(falling) {
           val matched = shift(7 downto 1) === address || shift === 0
           when(!addressFrame || matched) {
-            selected     := True
-            reply        := !enables(0)
-            targetSdaLow := !enables(0)
-            target       := Target.ackHigh
+            selected := True
+            when(!readAddress && rxFull && !readRx) {
+              // Keep the new byte in the shifter until ICDRR can accept it.
+              targetSclLow := True
+              target       := Target.waitRx
+            }.otherwise(prepareTargetAck())
           }.otherwise(target := Target.idle)
         }
       }
       is(Target.ackHigh) {
+        when(elapsed)(targetSclLow := False)
         when(rising) {
           when(addressFrame) {
             addressMatch := True
@@ -374,22 +382,24 @@ final class j2_i2c extends Component {
           targetSdaLow := False
           addressFrame := False
           bitIndex     := 0
-          when(!reply)(target := Target.idle).otherwise {
+          when(!reply)(target := Target.idle).elsewhen(readAddress) {
             targetSclLow := True
-            target       := Mux(readAddress, Target.waitTx, Target.waitRx)
-          }
+            target       := Target.waitTx
+          }.otherwise(target := Target.receive)
         }
       }
       is(Target.waitRx) {
         when(!rxFull) {
-          targetSclLow := False
-          target       := Target.receive
+          prepareTargetAck()
+          timer := reload
         }
       }
       is(Target.waitTx) {
         when(!transmit) {
-          targetSclLow := False
-          target       := Target.idle
+          when(readRx) {
+            targetSclLow := False
+            target       := Target.idle
+          }
         }.elsewhen(txPending) {
           loadTx()
           targetSdaLow := !txData(7)
@@ -425,9 +435,11 @@ final class j2_i2c extends Component {
         }
       }
       is(Target.txAckEnd) {
+        // Firmware can complete the TRS-clear/dummy-read sequence during SCL high.
+        when(!transmit && readRx)(target := Target.idle)
         when(falling) {
           bitIndex := 0
-          when(ackReceived) {
+          when((ackReceived && enables(2)) || (!transmit && readRx)) {
             target := Target.idle
           }.otherwise {
             targetSclLow := True
