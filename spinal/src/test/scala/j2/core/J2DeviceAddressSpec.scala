@@ -21,6 +21,7 @@ class J2DeviceAddressSpec extends munit.FunSuite {
       val instructionAddress: UInt = out UInt (32 bits)
     }
     val cpu: J2Core = new J2Core(J2CoreConfig(exposeDebug = false, interruptCount = interruptCount))
+    cpu.io.littleEndian   := False
     cpu.io.resetRequest   := False
     cpu.io.resetVector    := resetVector
     cpu.io.interrupts     := 0

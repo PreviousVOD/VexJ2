@@ -1,11 +1,10 @@
 /* Simple Xilinx uartlite compatible UART routines for GDB stub */
 
-struct st_uartlite
-{
-  unsigned int rxfifo;
-  unsigned int txfifo;
-  unsigned int status;
-  unsigned int control;
+struct __attribute__((scalar_storage_order("big-endian"))) st_uartlite {
+    unsigned int rxfifo;
+    unsigned int txfifo;
+    unsigned int status;
+    unsigned int control;
 };
 #define UART 0xabcd0100
 #define UARTLITE (*(volatile struct st_uartlite *)UART)

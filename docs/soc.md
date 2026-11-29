@@ -88,8 +88,8 @@ FPGA generation and simulation instantiate the same board-specific SoC.
 
 ## Bus matrix
 
-`Ahb5RoutingMatrix` connects native 32-bit, big-endian CPU instruction and data
-ports. Single-core targets use HMASTER values 0 and 1; quad Wukong uses eight
+`Ahb5RoutingMatrix` connects the 32-bit CPU instruction and data ports.
+Both CPU modes use BE32 physical byte lanes throughout the matrix. Single-core targets use HMASTER values 0 and 1; quad Wukong uses eight
 ports, with I/D IDs `2 * core` and `2 * core + 1`. Both use SINGLE transfers and separate
 address/data phases. The I-bus reaches ROM, SRAM, XIP and external memory; the
 D-bus additionally reaches the peripheral domain. Unmapped or forbidden

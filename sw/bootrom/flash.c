@@ -2,8 +2,10 @@
 
 /* App */
 #include "board.h"
+#include "cmt.h"
+#include "mmio.h"
 
-#define SPI_REG(index) (*(volatile uint32_t *)(J2_SPI_CONTROL_BASE + (index) * 4u))
+#define SPI_REG(index) J2_BE32(J2_SPI_CONTROL_BASE + (index) * 4u)
 #define SF3_ID         0x20ba19u
 
 static int array_ready(void);
@@ -96,6 +98,34 @@ static uint32_t read_id(uint8_t opcode) {
 
     return end() ? id : 0xffffffffu;
 }
+
+#if !J2_FLASH_MICRON
+static int missing_id(uint32_t id) {
+    return id == 0 || id == 0xffffffu || id == UINT32_MAX;
+}
+
+static uint32_t winbond_read_id(void) {
+    uint32_t id = read_id(0x9f);
+    if (!missing_id(id)) {
+        return id;
+    }
+
+    /* A volatile Tang download can release the CPU before the flash responds.
+     * Retry for one CMT0 period (1.05 s at 32 MHz). The loader
+     * configures CMT0 again when it opens its UART receive window. */
+    CMT_CMSTR    = 0;
+    CMT_CMCSR(0) = CMT_CKS_DIV512;
+    CMT_CMCNT(0) = 0;
+    CMT_CMCOR(0) = UINT16_MAX;
+    CMT_CMSTR    = CMT_STR(0);
+    do {
+        id = read_id(0x9f);
+    } while (missing_id(id) && !(CMT_CMCSR(0) & CMT_CMF));
+    CMT_CMSTR = 0;
+
+    return id;
+}
+#endif
 
 static int single_read(uint32_t address, uint8_t *bytes) {
     int ok = begin(0x03) && enqueue(0x100u | (address >> 16)) && enqueue(0x100u | ((address >> 8) & 255)) &&
@@ -218,16 +248,8 @@ int flash_init_and_test(void) {
         return 0;
     }
 
-    flash_jedec_id = read_id(0x9f);
-    if (!flash_jedec_id) {
-        return 0;
-    }
-
-    if (flash_jedec_id == 0xffffffu) {
-        return 0;
-    }
-
-    if (flash_jedec_id == 0xffffffffu) {
+    flash_jedec_id = winbond_read_id();
+    if (missing_id(flash_jedec_id)) {
         return 0;
     }
 
@@ -272,7 +294,7 @@ int flash_init_and_test(void) {
         for (unsigned word = 0; word < 8; ++word) {
             const uint8_t *b        = &reference[i][word * 4];
             uint32_t       expected = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
-            if (mapped[word] != expected) {
+            if (J2_BE32(mapped + word) != expected) {
                 return 0;
             }
         }
@@ -284,9 +306,8 @@ int flash_init_and_test(void) {
 /* ROM runs outside XIP throughout updates. Offsets are relative to the
  * application partition; neither bulk erase nor config-flash access exists. */
 void flash_refresh_cache(void) {
-    volatile uint32_t *cache = (volatile uint32_t *)J2_XIP_CACHE_CONTROL_BASE;
-    *cache                   = 1;
-    while (*cache & 2) {
+    J2_BE32(J2_XIP_CACHE_CONTROL_BASE) = 1;
+    while (J2_BE32(J2_XIP_CACHE_CONTROL_BASE) & 2) {
     }
 }
 

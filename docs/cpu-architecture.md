@@ -169,8 +169,8 @@ interrupt levels do not restart a system sequence already in progress.
 The FPGA BRAM wrapper uses the same rising edge and read enable as simulation;
 there is no inverted microcode clock or half-cycle control-ROM path.
 
-IF requests full aligned 32-bit words and selects the requested big-endian
-halfword itself. Following a successful upper-half fetch, it retains the lower
+IF requests aligned 32-bit words. PC bit 1 selects the physical halfword.
+In little-endian mode IF swaps the two opcode bytes on both direct and buffered fetches. Following a successful upper-half fetch, it retains the lower
 half for one sequential request. A buffer hit supplies the response without
 an external transfer or the bus-issue stall. Redirects refetch even within the
 same word, and errors never populate the buffer. A non-delayed redirect also
@@ -221,8 +221,17 @@ only at the final HREADY response; HRESP marks an error. Failed reads cannot
 write registers, SR, MACH or MACL. Misaligned requests fault before reaching
 the bus. HMASTER is 0 for instruction fetch and 1 for data.
 
-Instruction responses contain the full aligned big-endian word. Data lane
-selection, replicated subword stores and sign extension remain big-endian.
+The external `io.littleEndian` input selects big-endian when low and little-endian
+when high. The core samples this synchronous input on each local reset release,
+before reading the initial PC and SP. Hold the mode and vector table stable at
+release. A change during execution takes effect on the next release, including
+when a reset request must first drain a locked transfer.
+
+Both ports use physical BE32 lanes in either mode. Address offset zero is always
+bits 31–24. For loads the core selects the addressed bytes, interprets the
+operand in the captured order, then sign-extends it. Stores place bytes in the
+same lanes. UBC compares the architectural value, with narrow operands repeated
+across the comparison word.
 HPROT marks privileged, non-bufferable access, cacheable for memory and
 non-cacheable for external IP accesses at `0x40000000–0x4fffffff`
 and private PPB accesses at `0xe0000000–0xefffffff`.

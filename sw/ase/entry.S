@@ -50,6 +50,11 @@ ase_save:
  add #88,r1
  mov.l udi_base,r0
  mov.l @(24,r0),r0
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+ swap.b r0,r0
+ swap.w r0,r0
+ swap.b r0,r0
+#endif
  mov.l r0,@r1
  mov.l private_vbr,r0
  ldc r0,vbr
@@ -63,6 +68,11 @@ ase_save:
  mov r15,r2
  add #88,r2
  mov.l @r2,r0
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+ swap.b r0,r0
+ swap.w r0,r0
+ swap.b r0,r0
+#endif
  mov.l r0,@(24,r1)
  mov.l @r15+,r0
  mov.l @r15+,r1

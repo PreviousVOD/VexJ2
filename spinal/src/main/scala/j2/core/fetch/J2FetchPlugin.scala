@@ -29,7 +29,7 @@ final class J2FetchPlugin(masterId: Int = 0, udiEnabled: Boolean = false)
     val active: Bool           = RegInit(False)
     val addressSent: Bool      = RegInit(False)
     val address: UInt          = RegInit(U(0, 32 bits))
-    val word: Bits             = RegInit(B(0, 32 bits))
+    val followingOpcode: UInt  = RegInit(U(0, 16 bits))
     val wordAddress: UInt      = RegInit(U(0, 30 bits))
     val wordValid: Bool        = RegInit(False)
     val fault: Bool            = RegInit(False)
@@ -89,19 +89,21 @@ final class J2FetchPlugin(masterId: Int = 0, udiEnabled: Boolean = false)
     )
     io.HWDATA := 0
     when(a.active && !a.addressSent && !memory.locked && io.HREADY)(a.addressSent := True)
+    val littleEndian: Bool = host[J2ResetService].reset.littleEndian
+    val selected: Bits = Mux(a.address(1), io.HRDATA(15 downto 0), io.HRDATA(31 downto 16))
     when(a.active && a.addressSent && io.HREADY) {
       a.nextFault := io.HRESP
       a.next := Mux(
         io.HRESP,
         U(0x0009, 16 bits),
-        Mux(a.address(1), io.HRDATA(15 downto 0), io.HRDATA(31 downto 16)).asUInt
+        J2Endian.convert(selected, littleEndian).asUInt
       )
-      a.word        := io.HRDATA
-      a.wordAddress := a.address(31 downto 2)
-      a.wordValid   := !io.HRESP && !a.address(1)
-      a.pending     := True
-      a.active      := False
-      a.addressSent := False
+      a.followingOpcode := J2Endian.convert(io.HRDATA(15 downto 0), littleEndian).asUInt
+      a.wordAddress     := a.address(31 downto 2)
+      a.wordValid       := !io.HRESP && !a.address(1)
+      a.pending         := True
+      a.active          := False
+      a.addressSent     := False
     }
     when(s.advance) {
       when(d.startInstruction && a.fault && d.delaySlot) {
@@ -144,7 +146,7 @@ final class J2FetchPlugin(masterId: Int = 0, udiEnabled: Boolean = false)
           a.fault := False
         }
         when(hit) {
-          a.next      := a.word(15 downto 0).asUInt
+          a.next      := a.followingOpcode
           a.nextFault := False
           a.pending   := True
         }

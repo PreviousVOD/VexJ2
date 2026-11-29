@@ -3,6 +3,8 @@
 
 #ifndef __ASSEMBLER__
 #include <stdint.h>
+
+#include "mmio.h"
 #endif
 
 /* SH7124/SH7125 CMT offsets, relative to the board-selected base. */
@@ -15,10 +17,10 @@
 #define CMT_CMCOR_ADDRESS(channel) (J2_CMT_BASE + 0x06 + 6 * (channel))
 
 #ifndef __ASSEMBLER__
-#define CMT_CMSTR          (*(volatile uint16_t *)(uintptr_t)CMT_CMSTR_ADDRESS)
-#define CMT_CMCSR(channel) (*(volatile uint16_t *)(uintptr_t)CMT_CMCSR_ADDRESS(channel))
-#define CMT_CMCNT(channel) (*(volatile uint16_t *)(uintptr_t)CMT_CMCNT_ADDRESS(channel))
-#define CMT_CMCOR(channel) (*(volatile uint16_t *)(uintptr_t)CMT_CMCOR_ADDRESS(channel))
+#define CMT_CMSTR          J2_BE16(CMT_CMSTR_ADDRESS)
+#define CMT_CMCSR(channel) J2_BE16(CMT_CMCSR_ADDRESS(channel))
+#define CMT_CMCNT(channel) J2_BE16(CMT_CMCNT_ADDRESS(channel))
+#define CMT_CMCOR(channel) J2_BE16(CMT_CMCOR_ADDRESS(channel))
 #define CMT_CMF            0x0080u
 #define CMT_CMIE           0x0040u
 #define CMT_CKS_DIV8       0u

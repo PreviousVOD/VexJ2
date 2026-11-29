@@ -46,6 +46,7 @@ final class J2CoreIo(config: J2CoreConfig) extends Bundle {
   val asePc: UInt        = if (config.udiEnabled && config.exposeDebug) out UInt (32 bits) else null
   val aseSp: UInt        = if (config.udiEnabled && config.exposeDebug) out UInt (32 bits) else null
   val udi: J2UdiPins     = if (config.udiEnabled) slave(j2.core.udi.J2UdiPins()) else null
+  val littleEndian: Bool = in Bool ()
   val resetRequest: Bool = in Bool ()
   val resetVector: UInt  = in UInt (32 bits)
   val ibus: Ahb5Master   = master(J2Ahb.manager())
@@ -72,10 +73,20 @@ trait J2ExternalService {
   def systemClock: ClockDomain
   def coreReset: Bool
 }
+
+/** Convert between architectural byte order and the physical BE32 bus lanes. */
+object J2Endian {
+  def convert(value: Bits, littleEndian: Bool): Bits = {
+    val swapped = (0 until value.getWidth by 8).map(bit => value(bit, 8 bits)).reduce(_ ## _)
+    Mux(littleEndian, swapped, value)
+  }
+}
+
 final class J2ResetPort extends Bundle {
-  val request: Bool = Bool()
-  val ready: Bool   = Bool()
-  val vector: UInt  = UInt(32 bits)
+  val littleEndian: Bool = Bool()
+  val request: Bool      = Bool()
+  val ready: Bool        = Bool()
+  val vector: UInt       = UInt(32 bits)
 }
 trait J2ResetService { def reset: J2ResetPort }
 trait J2CoreBusService {

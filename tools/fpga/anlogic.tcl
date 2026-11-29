@@ -13,7 +13,10 @@ proc fpga_run {} {
         set marker [file join [pwd] program.pass]
         cd $work
         open_project $project_file
+        # TD's DONE scan verifies configuration and leaves the TAP in BYPASS/idle.
+        svfgen -scan_mode check_status_done -bit $::env(J2_FPGA_BITSTREAM) -level 1 -total 1 -svf check_done.svf
         download -bit $::env(J2_FPGA_BITSTREAM) -mode jtag -spd 4 -sec 64 -cable $jtag_cable
+        program_svf -svf check_done.svf -spd 4 -cable $jtag_cable
         fpga_pass $marker "FPGA_PROGRAM_PASS"
         return
     }

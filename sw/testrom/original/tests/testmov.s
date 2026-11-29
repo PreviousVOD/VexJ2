@@ -487,8 +487,8 @@ _movlwb:
  mov.l  r1, @r2
 !----
  mov.l  _p11223344, r8
- mov.l  _p00001122, r9
- mov.l  _p00000011, r10
+ mov.l  _first_half, r9
+ mov.l  _first_byte, r10
 !----
  mov.l  @r2, r0
  cmp/eq r0, r8
@@ -518,8 +518,8 @@ _movlwb:
  mov.l  _pccdd, r1
  mov.w  r1, @r0
 !----
- mov.l  _paabbccdd, r8
- mov.l  _pffffaabb, r9
+ mov.l  _mixed_long, r8
+ mov.l  _mixed_word, r9
  mov.l  _pffffffaa, r10
 !----
  mov.l  _pram0, r0
@@ -555,10 +555,18 @@ _p01234567: .long 0x01234567
 _p89abcdef: .long 0x89abcdef
 _p55aa55aa: .long 0x55aa55aa
 _p11223344: .long 0x11223344
-_p00001122: .long 0x00001122
-_p00000011: .long 0x00000011
 _paabbccdd: .long 0xaabbccdd
-_pffffaabb: .long 0xffffaabb
+.ifdef J2_LITTLE_ENDIAN
+_first_half: .long 0x3344
+_first_byte: .long 0x44
+_mixed_long: .long 0xccddbbaa
+_mixed_word: .long 0xffffbbaa
+.else
+_first_half: .long 0x1122
+_first_byte: .long 0x11
+_mixed_long: .long 0xaabbccdd
+_mixed_word: .long 0xffffaabb
+.endif
 _pffffffaa: .long 0xffffffaa
 _pccdd    : .long 0xffffccdd
 _p000003f3: .long 0x000003f3

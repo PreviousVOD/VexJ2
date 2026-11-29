@@ -13,6 +13,7 @@ import scala.language.postfixOps
 
 class WukongQuadSpec extends munit.FunSuite {
   override val munitTimeout: FiniteDuration = 10.minutes
+  private val build = if (J2WukongQuadSoc.config.littleEndian) "../build/little" else "../build"
   class Probe(config: J2SocConfig) extends Component {
     val io: Io = new Io
     class Io extends Bundle {
@@ -54,7 +55,7 @@ class WukongQuadSpec extends munit.FunSuite {
   test(
     "four CPUs boot, observe shared IRQs with private enables, contend on TAS, and reset independently"
   ) {
-    val out = Paths.get("../build/quad-boot-test").toAbsolutePath.normalize
+    val out = Paths.get(build, "quad-boot-test").toAbsolutePath.normalize
     Files.createDirectories(out)
     val prefix = Paths.get("../tools/local/sh-none-elf/bin/sh-none-elf-").toAbsolutePath.toString
     val config = J2WukongQuadSoc.config
@@ -65,7 +66,7 @@ class WukongQuadSpec extends munit.FunSuite {
       Seq(
         prefix + "gcc",
         "-m2",
-        "-mb",
+        if (config.littleEndian) "-ml" else "-mb",
         "-Os",
         "-Wall",
         "-Wextra",
@@ -120,7 +121,11 @@ class WukongQuadSpec extends munit.FunSuite {
       }
       assertEquals(dut.io.result.toInt, 0x55, s"quad firmware failed/timeout after $cycles cycles")
       assertEquals(seenPorts, 255)
-      assertEquals(memory.word(0x100), 64L, "DDR counter must include all four CPUs")
+      assertEquals(
+        memory.word(0x100),
+        if (config.littleEndian) 0x40000000L else 64L,
+        "DDR counter must include all four CPUs"
+      )
       assert(memory.readCommands > 100 && memory.writeCommands > 64)
       println(s"Quad seed=$seed PASS cycles=$cycles DDR commands=${memory.commands}")
     }
@@ -146,7 +151,7 @@ class WukongQuadSpec extends munit.FunSuite {
     )
     val out =
       Paths.get(
-        s"../build/sw/coremark-sim/wukong-v1-quad/${config.clockHz}/performance-1-quad-uart1000000"
+        s"$build/sw/coremark-sim/wukong-v1-quad/${config.clockHz}/performance-1-quad-uart1000000"
       )
     val hex = out.resolve("main.hex").toString
     assertEquals(

@@ -9,6 +9,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def build_root():
+    order = os.environ.get("J2_ENDIAN", "big")
+    if order not in ("big", "little"):
+        raise ValueError("J2_ENDIAN must be big or little")
+    return ROOT / "build" / ("little" if order == "little" else "")
+
+
 # Keep the existing command-line keys used by Make and the board tools.
 MACROS = {
     "name": "J2_BOARD_NAME", "clockHz": "J2_CLOCK_HZ", "inputClockHz": "J2_INPUT_CLOCK_HZ",
@@ -126,7 +133,7 @@ def main():
     if args.get:
         print(values[args.get])
     else:
-        generate(values, ROOT / "build" / args.board)
+        generate(values, build_root() / args.board)
 
 
 if __name__ == "__main__":

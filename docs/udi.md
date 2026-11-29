@@ -120,7 +120,8 @@ System reset invalidates the image. RAM contents themselves survive reset.
 
 ## ASE vectors and saved context
 
-The header in each core's private `0xE0010000` RAM contains big-endian pointers:
+Each core reads its private ASE header at `0xE0010000` using the byte order
+selected at local reset release.
 
 | Offset | Use |
 |---|---|
@@ -198,7 +199,12 @@ exchange returns that reply, writes the next input word, and clears SDSR[0].
 `make ase-monitor` produces `build/ase/monitor.shbin` for the SuperH OpenOCD
 driver and `monitor.bin` for raw UDI upload. The container starts with two
 big-endian longwords giving the ASE-relative section offset (zero) and byte
-length. The payload starts with the ASE vector header.
+length. The payload starts with the ASE vector header. For a little-endian CPU,
+use `make J2_ENDIAN=little ase-monitor` and upload `build/little/ase/monitor.shbin`.
+Upload in file-byte order. A completed image survives local reset, so replace it
+when changing the CPU strap. Memory commands transfer CPU-native numeric values.
+When addressing fixed big-endian device registers, the debugger must apply the
+register byte order for 16- and 32-bit accesses.
 
 Command bits 23–16 select the operation. Bits 31–24 carry the parameter.
 Each following operand or result takes one 32-bit mailbox exchange. Block

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build provenance, CRC validation, and matched J2 CoreMark runs."""
-from board_config import load as load_board
+from board_config import build_root, load as load_board
 import argparse
 import contextlib
 import hashlib
@@ -196,7 +196,7 @@ def run_suite(args):
         for path in reports:
             shutil.copy2(path, out / path.name)
     else:
-        rtl = ROOT / "build/spinal/verilog"
+        rtl = build_root() / "spinal/verilog"
     shutil.copytree(rtl, out / "rtl", dirs_exist_ok=True)
     report["rtl_sha256"] = {p.name: sha(p) for p in sorted(rtl.glob("*")) if p.is_file()}
     (out / "source.patch").write_bytes(subprocess.check_output(["git", "diff", "HEAD"], cwd=ROOT))
@@ -204,12 +204,12 @@ def run_suite(args):
         shutil.copytree(ROOT / directory, out / "source" / directory, dirs_exist_ok=True)
     shutil.copy2(__file__, out / "source/coremark.py")
     for run in ("performance", "validation"):
-        firmware = ROOT / f"build/sw/coremark/{board}/{clock_hz}/{run}-{args.iterations}"
+        firmware = build_root() / f"sw/coremark/{board}/{clock_hz}/{run}-{args.iterations}"
         shutil.copytree(firmware, out / run, dirs_exist_ok=True)
         log_path = out / (run + ".log")
         print(f"Running {args.command} {run}, {args.iterations} iterations", flush=True)
         if args.command == "sim":
-            sim = ROOT / "build/verilog/xip_verif/Vj2_tang_primer"
+            sim = build_root() / "verilog/xip_verif/Vj2_tang_primer"
             with log_path.open("w") as log:
                 subprocess.run([str(sim), str(firmware / "flash.bin"), "--cold-boot", "--expect", COMPLETE.decode(),
                                 "--max-cycles", str(args.max_cycles)], cwd=sim.parent,

@@ -58,7 +58,7 @@ def build_test(profile, depth, out):
     elf = out / "main.elf"
     binary = out / "main.bin"
     image = out / "flash.bin"
-    subprocess.run([prefix + "gcc", "-m2", "-mb", "-Os", "-Wall", "-Wextra", "-Werror",
+    subprocess.run([prefix + "gcc", "-m2", "-ml" if os.environ.get("J2_ENDIAN") == "little" else "-mb", "-Os", "-Wall", "-Wextra", "-Werror",
                     "-ffreestanding", "-fno-builtin", "-nostdlib", "-I" + str(board_dir), "-include", str(board_dir / "board.h"),
                     "-I" + str(ROOT / "sw/include"), "-I" + str(ROOT / "sw/bootrom"),
                     "-DJ2_CLOCK_HZ=" + profile["clockHz"],

@@ -75,7 +75,8 @@ elsewhere. This avoids a branch-T-to-ROM-enable path; an address tag prevents
 unused or stale ROM responses from entering EX after a redirect. System entry
 can add a read cycle; memory and multiply stalls do not stop the ROM engine.
 
-IF returns both big-endian instructions in each aligned 32-bit transfer. After
+IF receives two instructions per aligned BE32 transfer. In little-endian mode
+it reverses the bytes within each instruction. After
 an upper-half fetch, the unused lower half is retained for the next sequential
 request. A hit needs no additional bus transfer or issue bubble. Redirects
 always refetch, including targets in the same word, so jumping back to patched

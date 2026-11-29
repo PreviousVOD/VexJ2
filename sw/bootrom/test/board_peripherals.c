@@ -78,7 +78,7 @@ static void __attribute__((interrupt_handler)) pio_isr(void) {
     pio_flags      |= flags;
     /* Exercise BE32 byte/halfword W1C lanes for pins 31 and 8. */
     *(volatile uint8_t *)(J2_PIO_BASE + 0x0c)  = (uint8_t)(flags >> 24);
-    *(volatile uint16_t *)(J2_PIO_BASE + 0x0e) = (uint16_t)flags;
+    J2_BE16(J2_PIO_BASE + 0x0e)                = (uint16_t)flags;
     (void)PIO_ISR;
     ++pio_count;
 }
@@ -87,7 +87,7 @@ static int pio_test(void) {
     const uint32_t pins                        = (UINT32_C(1) << 8) | (UINT32_C(1) << 31);
     PIO_CR                                     = 0;
     PIO_ISR                                    = UINT32_MAX;
-    *(volatile uint16_t *)(J2_PIO_BASE + 0x10) = 1; /* ICR0 pin 8, upper halfword. */
+    J2_BE16(J2_PIO_BASE + 0x10)                = 1; /* ICR0 pin 8, upper halfword. */
     PIO_ICR(1)                                 = PIO_ICR_FIELD(31, PIO_IRQ_RISING) | UINT32_C(0x5555);
     intc_set_priority(J2_IRQ_PIO, 9);
     intc_enable(J2_IRQ_PIO);
@@ -177,15 +177,15 @@ void boot_main(void) {
     /* Exercise the real flash driver's cache invalidation at the profile's
      * address, and SPI control readback without requiring a flash model. */
     flash_refresh_cache();
-    volatile uint32_t *spi_interrupt = (volatile uint32_t *)(J2_SPI_CONTROL_BASE + 0x0c);
-    *spi_interrupt                   = 1;
-    if ((*spi_interrupt & 3) != 1) {
+    uintptr_t spi_interrupt = J2_SPI_CONTROL_BASE + 0x0c;
+    J2_BE32(spi_interrupt)  = 1;
+    if ((J2_BE32(spi_interrupt) & 3) != 1) {
         RESULT = 0x55;
         for (;;) {
         }
     }
 
-    *spi_interrupt = 0;
+    J2_BE32(spi_interrupt) = 0;
     uart_init();
     uart_rx_irq_start();
     RESULT = 2;

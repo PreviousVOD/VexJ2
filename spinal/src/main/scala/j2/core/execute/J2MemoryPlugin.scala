@@ -82,7 +82,7 @@ final class J2MemoryPlugin(masterId: Int = 1) extends FiberPlugin with J2MemoryS
     io.address.HMASTER   := masterId
     io.address.HMASTLOCK := a.locked
     io.address.HTRANS    := Mux(a.active && !a.addressSent, Ahb5Trans.NONSEQ, Ahb5Trans.IDLE)
-    io.HWDATA := ma.size.mux(
+    val writeOperand: Bits = ma.size.mux(
       J2MemSize.BYTE -> Cat(
         ma.data(7 downto 0),
         ma.data(7 downto 0),
@@ -92,6 +92,8 @@ final class J2MemoryPlugin(masterId: Int = 1) extends FiberPlugin with J2MemoryS
       J2MemSize.WORD -> Cat(ma.data(15 downto 0), ma.data(15 downto 0)).asBits,
       J2MemSize.LONG -> ma.data.asBits
     )
+    val littleEndian: Bool = boot.reset.littleEndian
+    io.HWDATA := J2Endian.convert(writeOperand, littleEndian)
     when(a.active && !a.addressSent && io.HREADY)(a.addressSent := True)
     val byte: Bits = ma
       .address(1 downto 0)
@@ -101,11 +103,13 @@ final class J2MemoryPlugin(masterId: Int = 1) extends FiberPlugin with J2MemoryS
         2 -> io.HRDATA(15 downto 8),
         3 -> io.HRDATA(7 downto 0)
       )
-    val word: Bits = Mux(ma.address(1), io.HRDATA(15 downto 0), io.HRDATA(31 downto 16))
+    val selected: Bits = Mux(ma.address(1), io.HRDATA(15 downto 0), io.HRDATA(31 downto 16))
+    val word: Bits     = J2Endian.convert(selected, littleEndian)
+    val longword: Bits = J2Endian.convert(io.HRDATA, littleEndian)
     val aligned: UInt = ma.size.mux(
       J2MemSize.BYTE -> byte.asSInt.resize(32).asUInt,
       J2MemSize.WORD -> word.asSInt.resize(32).asUInt,
-      J2MemSize.LONG -> io.HRDATA.asUInt
+      J2MemSize.LONG -> longword.asUInt
     )
     // Successful operand observations, before the private/external split. These
     // are comparison events, not a promise that the instruction group has retired.
@@ -116,11 +120,11 @@ final class J2MemoryPlugin(masterId: Int = 1) extends FiberPlugin with J2MemoryS
     a.port.completed.size    := io.address.HSIZE.resized
     a.port.completed.data := Mux(
       ma.write,
-      io.HWDATA,
+      writeOperand,
       ma.size.mux(
         J2MemSize.BYTE -> (byte ## byte ## byte ## byte),
         J2MemSize.WORD -> (word ## word),
-        J2MemSize.LONG -> io.HRDATA
+        J2MemSize.LONG -> longword
       )
     )
     // MA captures the final AHB response even while slots are stopped.

@@ -1,4 +1,5 @@
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
+include $(ROOT)/sw/endian.mk
 BOARD ?= tang-primer
 BOARD_DIR := $(ROOT)/fpga/$(BOARD)
 UPSTREAM := $(ROOT)/third_party/coremark
@@ -19,8 +20,8 @@ endif
 ifneq ($(filter $(RUN),performance validation),$(RUN))
 $(error RUN must be performance or validation)
 endif
-OUT := $(ROOT)/build/sw/coremark/$(BOARD)/$(J2_CLOCK_HZ)/$(RUN)-$(ITERATIONS)
-SIM_OUT := $(ROOT)/build/sw/coremark-sim/$(BOARD)/$(J2_CLOCK_HZ)/$(RUN)-$(ITERATIONS)
+OUT := $(ROOT)/build$(ENDIAN_DIR)/sw/coremark/$(BOARD)/$(J2_CLOCK_HZ)/$(RUN)-$(ITERATIONS)
+SIM_OUT := $(ROOT)/build$(ENDIAN_DIR)/sw/coremark-sim/$(BOARD)/$(J2_CLOCK_HZ)/$(RUN)-$(ITERATIONS)
 ifeq ($(QUAD),1)
 OUT := $(OUT)-quad-uart$(UART_BAUD)
 SIM_OUT := $(SIM_OUT)-quad-uart$(UART_BAUD)
@@ -49,7 +50,7 @@ OUT := $(OUT)-debug-$(DEBUG_XIP_BASE)
 SIM_OUT := $(SIM_OUT)-debug-$(DEBUG_XIP_BASE)
 LINKFLAGS += -Wl,--defsym=J2_DEBUG_XIP_BASE=$(DEBUG_XIP_BASE)
 endif
-FLAGS := -m2 -mb -O2 -Wall -Wextra -ffreestanding -fno-builtin -fno-lto -nostdlib
+FLAGS := -m2 $(ENDIAN) -O2 -Wall -Wextra -ffreestanding -fno-builtin -fno-lto -nostdlib
 DEFINES := -DJ2_CLOCK_HZ=$(J2_CLOCK_HZ) -DITERATIONS=$(ITERATIONS) \
   -DTOTAL_DATA_SIZE=2000 -D$(shell echo $(RUN) | tr a-z A-Z)_RUN=1
 ifneq ($(filter sram sdram,$(MEMORY)),)
@@ -85,6 +86,7 @@ $(SIM_OUT)/main.elf: $(OBJS) $(SIM_OUT)/sim_entry.o $(SIM_LINKER) Makefile
 	$(CC) $(FLAGS) $(LINKFLAGS) $(SIM_LINKFLAGS) -T $(SIM_LINKER) -Wl,-Map,$(SIM_OUT)/main.map \
 		$(OBJS) $(SIM_OUT)/sim_entry.o -lgcc -o $@
 $(SIM_OUT)/main.bin: $(SIM_OUT)/main.elf
+	@$(check_elf_endian)
 	$(CROSS)objcopy -O binary $< $@
 $(SIM_OUT)/main.lst: $(SIM_OUT)/main.elf
 	$(CROSS)objdump -d $< > $@
@@ -107,6 +109,7 @@ $(OUT)/uart.o: $(ROOT)/sw/bootrom/uart.c $(ROOT)/sw/bootrom/uart.h Makefile
 $(OUT)/main.elf: $(OBJS) $(LINKER) Makefile
 	$(CC) $(FLAGS) $(LINKFLAGS) -T $(LINKER) -Wl,-Map,$(OUT)/main.map $(OBJS) -lgcc -o $@
 $(OUT)/main.bin: $(OUT)/main.elf
+	@$(check_elf_endian)
 	$(CROSS)objcopy -O binary $< $@
 $(OUT)/flash.bin: $(OUT)/main.bin $(ROOT)/tools/xip_image.py
 	python3 $(ROOT)/tools/xip_image.py pack $< $@
@@ -120,3 +123,8 @@ $(OBJS): $(ROOT)/sw/include/cmt.h $(ROOT)/sw/include/scif.h
 $(OBJS): $(ROOT)/sw/include/intc.h $(ROOT)/sw/include/j2_intc_regs.h
 
 $(OBJS) $(SIM_OUT)/sim_entry.o: $(shell command -v $(CC))
+
+$(OBJS): $(ROOT)/sw/include/mmio.h
+
+$(OBJS): $(OUT)/.j2-endian
+$(SIM_OUT)/sim_entry.o: $(SIM_OUT)/.j2-endian

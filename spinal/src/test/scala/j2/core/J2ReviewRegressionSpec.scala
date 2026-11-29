@@ -24,6 +24,7 @@ class J2ReviewRegressionSpec extends munit.FunSuite {
         val competitor: Ahb5Master   = slave(J2Ahb.manager())
       }
       val cpu: J2Core = new J2Core
+      cpu.io.littleEndian := False
       cpu.io.resetRequest := False
       cpu.io.resetVector  := 0
       cpu.io.interrupts   := 0

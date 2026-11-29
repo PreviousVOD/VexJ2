@@ -150,28 +150,29 @@ final class J2DebugPlugin(enabled: Boolean, idcode: BigInt)
         u.access.valid := True; u.access.payload.offset := Mux(ubcEntry, U(0x24), U(0)).resized
         when(u.access.fire)(state := 3)
       }
+      val littleEndian: Bool = host[J2ResetService].reset.littleEndian
+      val vectorValue: UInt  = J2Endian.convert(u.response.payload.data, littleEndian).asUInt
       when(state === 3 && u.response.valid) {
-        val value = u.response.payload.data.asUInt
-        when(u.response.payload.error || value(0) || !J2Ppb.aseMemory.hit(value)) {
+        when(u.response.payload.error || vectorValue(0) || !J2Ppb.aseMemory.hit(vectorValue)) {
           error := True; state := 15
-        } otherwise { entryPc := value; state := 4 }
+        } otherwise { entryPc := vectorValue; state := 4 }
       }
       when(state === 4) {
         u.access.valid := True; u.access.payload.offset := 4
         when(u.access.fire)(state := 5)
       }
       when(state === 5 && u.response.valid) {
-        val value = u.response.payload.data.asUInt
         when(
-          u.response.payload.error || value(1 downto 0) =/= 0 ||
-            value <= J2Ppb.aseMemory.base || value > J2Ppb.aseMemory.base + J2Ppb.aseMemory.size
+          u.response.payload.error || vectorValue(1 downto 0) =/= 0 ||
+            vectorValue <= J2Ppb.aseMemory.base || vectorValue > J2Ppb.aseMemory.base + J2Ppb.aseMemory.size
         ) {
           error := True; state := 15
-        } otherwise { entrySp := value; state := 6 }
+        } otherwise { entrySp := vectorValue; state := 6 }
       }
       when(state === 6) {
         u.access.valid         := True; u.access.payload.offset := 0x40
-        u.access.payload.write := True; u.access.payload.data   := r.r0.asBits
+        u.access.payload.write := True
+        u.access.payload.data  := J2Endian.convert(r.r0.asBits, littleEndian)
         when(u.access.fire)(state := 7)
       }
       when(state === 7 && u.response.valid) {

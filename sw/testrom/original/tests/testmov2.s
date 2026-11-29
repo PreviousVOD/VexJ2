@@ -1,3 +1,14 @@
+.ifdef J2_LITTLE_ENDIAN
+.set half_3344_first, 0x44
+.set half_3344_second, 0x33
+.set half_4567_first, 0x67
+.set half_4567_second, 0x45
+.else
+.set half_3344_first, 0x33
+.set half_3344_second, 0x44
+.set half_4567_first, 0x45
+.set half_4567_second, 0x67
+.endif
 /**************
  Initialization
  **************/
@@ -129,12 +140,12 @@ _mova_target4:
  mov     r1, r5
  add     #8, r5
  mov.b   @(0, r5), r0 
- cmp/eq  #0x33, r0
+ cmp/eq  #half_3344_first, r0
  bt      .+6
  jmp     @r13
  nop
  mov.b   @(1, r5), r0 
- cmp/eq  #0x44, r0
+ cmp/eq  #half_3344_second, r0
  bt      .+6
  jmp     @r13
  nop
@@ -183,7 +194,7 @@ _mova_target4:
  nop
 
  mov.w   @(16, r3), r0
- mov.l   _p00001122, r4
+ mov.l   _first_half, r4
  cmp/eq  r4, r0
  bt      .+6
  jmp     @r13
@@ -191,7 +202,7 @@ _mova_target4:
 
  add     #4, r3
  mov.b   @(16-4, r3), r0
- mov.l   _p00000011, r4
+ mov.l   _first_byte, r4
  cmp/eq  r4, r0
  bt      .+6
  jmp     @r13
@@ -209,7 +220,7 @@ _mova_target4:
  mov.b   @(0, r1), r0
  mov.l   _pram0, r3 
  mov.b   @(r0, r3), r4
- mov.l   _p00000011, r0
+ mov.l   _first_byte, r0
  cmp/eq  r4, r0
  bt     .+6
  jmp    @r13
@@ -227,7 +238,7 @@ _mova_target4:
  mov.b   @(0, r1), r0
  mov.l   _pram0, r3 
  mov.w   @(r0, r3), r4
- mov.l   _p00001122, r0
+ mov.l   _first_half, r0
  cmp/eq  r4, r0
  bt     .+6
  jmp    @r13
@@ -311,12 +322,12 @@ _mova_target4:
  mov     r3, r5
  add     #4, r5
  mov.b   @(0, r5), r0
- cmp/eq  #0x45, r0
+ cmp/eq  #half_4567_first, r0
  bt     .+6
  jmp    @r13
  nop
  mov.b   @(1, r5), r0
- cmp/eq  #0x67, r0
+ cmp/eq  #half_4567_second, r0
  bt     .+6
  jmp    @r13
  nop
@@ -386,8 +397,13 @@ _p01234567: .long 0x01234567
 _p89abcdef: .long 0x89abcdef
 _p55aa55aa: .long 0x55aa55aa
 _p11223344: .long 0x11223344
-_p00001122: .long 0x00001122
-_p00000011: .long 0x00000011
+.ifdef J2_LITTLE_ENDIAN
+_first_half: .long 0x3344
+_first_byte: .long 0x44
+.else
+_first_half: .long 0x1122
+_first_byte: .long 0x11
+.endif
 _p00003344: .long 0x00003344
 _p00000044: .long 0x00000044
 _paabbccdd: .long 0xaabbccdd
@@ -396,7 +412,7 @@ _pffffffaa: .long 0xffffffaa
 _pccdd    : .long 0xffffccdd
 _p000003f3: .long 0x000003f3
 _p00010203: .long 0x00010203
-_p04050607: .long 0x04050607
+_p04050607: .byte 4,5,6,7
 _paabb    : .word 0xaabb
 .align 2
 _constantend:

@@ -18,6 +18,7 @@ class J2UdiSpec extends munit.FunSuite {
   class Probe extends Component {
     val io: Io = new Io
     class Io extends Bundle {
+      val littleEndian: Bool     = in Bool ()
       val event: Stream[J2Event] = slave(Stream(new J2Event))
       val pins: J2UdiPins        = slave(J2UdiPins())
       val ibus: Wishbone         = master(J2Wishbone())
@@ -31,6 +32,7 @@ class J2UdiSpec extends munit.FunSuite {
     val cpu: J2Core = new J2Core(
       J2CoreConfig(udiEnabled = true, udiIdcode = testIdcode, eventInjection = true)
     )
+    cpu.io.littleEndian := io.littleEndian
     cpu.io.resetRequest := False; cpu.io.resetVector := 0
     cpu.io.interrupts   := 0; cpu.io.nmi             := True
     cpu.io.event <> io.event
@@ -43,13 +45,24 @@ class J2UdiSpec extends munit.FunSuite {
     J2Ahb.connect(cpu.io.ibus, ib.io.ahb); J2Ahb.connect(cpu.io.dbus, db.io.ahb)
     io.ibus <> ib.io.wb; io.dbus <> db.io.wb
   }
-  test("JTAG uploads while reset-held, boots ASE, preserves live context and resumes repeatedly") {
-    val build = new ProcessBuilder("make", "-C", "../sw/ase").inheritIO().start()
+  private lazy val compiled = SimConfig.withVerilator.compile(new Probe)
+  for ((order, little) <- Seq("big" -> false, "little" -> true))
+    test(s"$order-endian JTAG upload, context capture and resume")(exerciseMonitor(order, little))
+
+  private def exerciseMonitor(order: String, little: Boolean): Unit = {
+    val out = if (little) "../build/little/ase" else "../build/ase"
+    val build =
+      new ProcessBuilder("make", "-C", "../sw/ase", s"J2_ENDIAN=$order").inheritIO().start()
     assertEquals(build.waitFor(), 0)
     val bytes =
-      java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("../build/ase/monitor.bin"))
+      java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(s"$out/monitor.bin"))
     val image = bytes.grouped(4).map(b => b.foldLeft(0L)((v, x) => (v << 8) | (x & 255))).toVector
-    SimConfig.withVerilator.compile(new Probe).doSim { dut =>
+    compiled.doSim(name = order) { dut =>
+      dut.io.littleEndian #= little
+      def busWord(value: Long): Long =
+        if (little) Integer.reverseBytes(value.toInt).toLong & 0xffffffffL else value
+      def opcode(value: Int): Int =
+        if (little) ((value & 255) << 8) | (value >> 8) else value
       val memory = mutable.Map[Long, Long](0L -> 0x100L, 4L -> 0x900L, 0x140L -> 0x400L)
       val code = mutable.Map[Long, Int](
         0x100L -> 0xd10f,
@@ -88,11 +101,14 @@ class J2UdiSpec extends munit.FunSuite {
             val address = b.ADR.toLong
             assert((address & 0xf0000000L) != 0xe0000000L, "private transfer escaped")
             if (waits(port) == 3) {
-              b.ACK                     #= true; waits(port) = 0
-              if (port == 0) b.DAT_MISO #= J2InstructionMemory.word(code.toMap, address)
+              b.ACK #= true; waits(port) = 0
+              if (port == 0)
+                b.DAT_MISO #= ((opcode(code.getOrElse(address, 9)).toLong << 16) | opcode(
+                  code.getOrElse(address + 2, 9)
+                ))
               else {
-                if (b.WE.toBoolean) memory(address) = b.DAT_MOSI.toLong
-                b.DAT_MISO #= memory.getOrElse(address, 0L)
+                if (b.WE.toBoolean) memory(address) = busWord(b.DAT_MOSI.toLong)
+                b.DAT_MISO #= busWord(memory.getOrElse(address, 0L))
               }
             } else waits(port) += 1
           }
@@ -177,17 +193,24 @@ class J2UdiSpec extends munit.FunSuite {
       assert(dut.io.mode.toBoolean)
       assertEquals(dut.io.savedPc.toLong, 0x100L)
       assertEquals(dut.io.savedSp.toLong, 0x900L)
+      exchange(0x03080000) // EXEC SEQUENCE: load the input, add one, store the result
+      for (op <- Seq(0x6042, 0x7001, 0x2506)) exchange(op.toLong << 16)
+      exchange(0x12345678)
+      assertEquals(exchange(0), 0x12345679L)
       def writeWord(address: Long, value: Long): Unit = {
-        exchange(0x02010000); exchange(address); exchange(value)
+        exchange(0x02010000); exchange(address);
+        exchange(if (address >= 0xe0000200L && address < 0xe0000300L) busWord(value) else value)
       }
       def readWord(address: Long): Long = {
-        exchange(0x02020000); exchange(address); exchange(0)
+        exchange(0x02020000); exchange(address)
+        val value = exchange(0)
+        if (address >= 0xe0000200L && address < 0xe0000300L) busWord(value) else value
       }
       // The application runs out of ordinary instruction memory. BAR4 deliberately
       // watches the UBC vector's monitor handler while BAR3 watches application code.
       val hbc = 0xe0000200L
       writeWord(hbc + 0x30, 0x104)
-      writeWord(hbc + 0x40, image(0x24 / 4))
+      writeWord(hbc + 0x40, busWord(image(0x24 / 4)))
       writeWord(hbc + 0xcc, 0x18)
       writeWord(hbc + 0xf0, 0)
       exchange(9L << 16)
@@ -207,6 +230,17 @@ class J2UdiSpec extends munit.FunSuite {
       assertEquals(readWord(0xe0010040L), 45L, "the delay slot committed exactly once")
       code(0x10cL) = 9
       assertEquals(readWord(hbc + 0xf0), 0x4000L)
+      // Channel 0 observes the next longword store in architectural operand order.
+      writeWord(hbc, 0x400)
+      writeWord(hbc + 8, 46)
+      writeWord(hbc + 0xa0, 0x106b)
+      writeWord(hbc + 0x30, 0x10a) // stop at the branch after the store
+      writeWord(hbc + 0xcc, 9)
+      writeWord(hbc + 0xf0, 0)
+      exchange(9L << 16)
+      assertEquals(exchange(0), 0x42524b04L)
+      assertEquals(memory(0x400L), 46L)
+      assertEquals(readWord(hbc + 0xf0) & 0x20L, 0x20L)
       writeWord(hbc + 0xcc, 0)
       exchange(0) // Request GET VERSION after the register write.
       assertEquals(exchange(9L << 16), 0x54471020L)
@@ -296,7 +330,8 @@ class J2UdiSpec extends munit.FunSuite {
         assertEquals(memory(0x404L), 0x400L)
         for (r <- 2 to 14) assertEquals(memory(0x400L + 4 * r), 0x20L + r)
         assertEquals(memory(0x43cL), 0x900L)
-        for (((_, _, value), i) <- special.zipWithIndex) assertEquals(memory(0x440L + 4 * i), value)
+        for (((_, _, value), i) <- special.zipWithIndex)
+          assertEquals(memory(0x440L + 4 * i), value)
       }
       cycles(5000); checkContext()
       for (_ <- 0 until 4) {
@@ -355,7 +390,7 @@ class J2UdiSpec extends munit.FunSuite {
       for ((index, invalid) <- Seq(0 -> 0xe0010001L, 1 -> 0xdeadbeefL)) {
         command(7); cycles(100); command(5)
         exchange((image.size - 1) * 4)
-        for ((word, i) <- image.zipWithIndex) exchange(if (i == index) invalid else word)
+        for ((word, i) <- image.zipWithIndex) exchange(if (i == index) busWord(invalid) else word)
         command(8); command(6); cycles(1000)
         assertEquals(status() & 0x90, 0x90L)
         assert(dut.io.hold.toBoolean)

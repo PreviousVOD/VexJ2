@@ -57,11 +57,14 @@ class BoardSocSpec extends munit.FunSuite {
   for (board <- Seq("tang-primer", "wukong-v1"); relocate <- Seq(false, true)) {
     test(s"$board boots and services board IRQs with relocated map=$relocate") {
       val prefix = Paths.get("../tools/local/sh-none-elf/bin/sh-none-elf-").toAbsolutePath.toString
-      val out    = Paths.get(s"../build/direct-soc-test/$board/$relocate").toAbsolutePath.normalize
+      val little = J2SocConfig.littleEndian(sys.env)
+      val build  = if (little) "../build/little" else "../build"
+      val out    = Paths.get(build, s"direct-soc-test/$board/$relocate").toAbsolutePath.normalize
       Files.createDirectories(out)
       val hex = out.resolve("main.hex")
       val defaults =
-        if (board == "tang-primer") J2TangPrimerSoc.config(Map.empty) else J2WukongSoc.config
+        if (board == "tang-primer") J2TangPrimerSoc.config(Map.empty).copy(littleEndian = little)
+        else J2WukongSoc.config
       val config =
         if (relocate)
           defaults.copy(
@@ -104,7 +107,7 @@ class BoardSocSpec extends munit.FunSuite {
         Seq(
           prefix + "gcc",
           "-m2",
-          "-mb",
+          if (config.littleEndian) "-ml" else "-mb",
           "-Os",
           "-Wall",
           "-Wextra",

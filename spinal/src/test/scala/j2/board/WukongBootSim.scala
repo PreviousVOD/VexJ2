@@ -8,15 +8,16 @@ import scala.language.postfixOps
 
 /** Same boot/loader code as hardware, using separately built fast-UART images. */
 object WukongBootSim extends App {
+  private val boardOut = sys.env.getOrElse("BOARD_OUT", "../build/wukong-v1")
   val config: J2SocConfig = wukong_v1.J2WukongSoc.config.copy(
-    romHex   = "../build/wukong-v1/rom-sim/boot.hex",
+    romHex   = s"$boardOut/rom-sim/boot.hex",
     uartBaud = 1125000
   )
   def file(kind: String): Array[Byte] =
-    Files.readAllBytes(Paths.get(s"../build/wukong-v1/app-sim-$kind/flash.bin"))
+    Files.readAllBytes(Paths.get(s"$boardOut/app-sim-$kind/flash.bin"))
   val xip: Array[Byte] = file("xip")
   def probe(kind: String): Array[Byte] =
-    Files.readAllBytes(Paths.get(s"../build/wukong-v1/probe-$kind/flash.bin"))
+    Files.readAllBytes(Paths.get(s"$boardOut/probe-$kind/flash.bin"))
   val compiled: SimCompiled[WukongSocFixture] = SimConfig.withVerilator
     .withConfig(SpinalConfig(defaultClockDomainFrequency = FixedFrequency(config.clockHz Hz)))
     .compile(new WukongSocFixture(config))

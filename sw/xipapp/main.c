@@ -5,9 +5,10 @@
 #include "intc.h"
 #include "uart.h"
 
+#define LITTLE_ENDIAN_CPU (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
 #define SDRAM_BASE        0x80000000
 #define SDRAM_EXEC_BASE   0x80700000
-#define XIP_CACHE_CONTROL (*(volatile uint32_t *)J2_XIP_CACHE_CONTROL_BASE)
+#define XIP_CACHE_CONTROL J2_BE32(J2_XIP_CACHE_CONTROL_BASE)
 
 extern void sdram_test_function(void);
 extern int  isa_test(void);
@@ -39,11 +40,12 @@ static int cache_test(void) {
                 return 0;
             }
 
-            if (*(const volatile uint8_t *)word != (expected >> 24)) {
+            if (*(const volatile uint8_t *)word != (LITTLE_ENDIAN_CPU ? (expected & 0xff) : (expected >> 24))) {
                 return 0;
             }
 
-            if (*((const volatile uint16_t *)word + 1) != (expected & 0xffff)) {
+            if (*((const volatile uint16_t *)word + 1) !=
+                (LITTLE_ENDIAN_CPU ? (expected >> 16) : (expected & 0xffff))) {
                 return 0;
             }
 
@@ -73,12 +75,12 @@ static int sdram_test(void) {
 
     memory[16]                             = 0x11223344;
     *(volatile uint8_t *)(SDRAM_BASE + 65) = 0xaa;
-    if (memory[16] != 0x11aa3344) {
+    if (memory[16] != (LITTLE_ENDIAN_CPU ? 0x1122aa44 : 0x11aa3344)) {
         return 0;
     }
 
     *(volatile uint16_t *)(SDRAM_BASE + 66) = 0xbeef;
-    if (memory[16] != 0x11aabeef) {
+    if (memory[16] != (LITTLE_ENDIAN_CPU ? 0xbeefaa44 : 0x11aabeef)) {
         return 0;
     }
 
@@ -102,13 +104,13 @@ static int sdram_test(void) {
 
 /* The two registers share an APB word; subword writes must preserve each other. */
 static int apb_test(void) {
-    volatile uint32_t *pair  = (volatile uint32_t *)CMT_CMCNT_ADDRESS(0);
+    uintptr_t          pair  = CMT_CMCNT_ADDRESS(0);
     volatile uint8_t  *bytes = (volatile uint8_t *)pair;
     unsigned           index;
 
     CMT_CMSTR    = 0;
     CMT_CMCSR(0) = 0;
-    *pair        = 0x11223344;
+    J2_BE32(pair) = 0x11223344;
     for (index = 0; index < 4; ++index) {
         if (bytes[index] != (0x11U * (index + 1))) {
             return 0;
@@ -125,20 +127,20 @@ static int apb_test(void) {
 
     for (index = 0; index < 4; ++index) {
         uint32_t shift  = (3 - index) * 8;
-        uint32_t before = *pair;
+        uint32_t before = J2_BE32(pair);
         bytes[index]    = 0xa0 + index;
-        if (*pair != ((before & ~(0xffU << shift)) | ((0xa0U + index) << shift))) {
+        if (J2_BE32(pair) != ((before & ~(0xffU << shift)) | ((0xa0U + index) << shift))) {
             return 0;
         }
     }
 
     CMT_CMCNT(0) = 0xbeef;
-    if (*pair != 0xbeefa2a3) {
+    if (J2_BE32(pair) != 0xbeefa2a3) {
         return 0;
     }
 
     CMT_CMCOR(0) = 0x1234;
-    if (*pair != 0xbeef1234) {
+    if (J2_BE32(pair) != 0xbeef1234) {
         return 0;
     }
 

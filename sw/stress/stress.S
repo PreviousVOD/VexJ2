@@ -59,6 +59,11 @@ loop:
         add     #1, r0
         mov.l   r0, @r1
         mov.l   pio_k, r1
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+        swap.b  r0, r0
+        swap.w  r0, r0
+        swap.b  r0, r0
+#endif
         mov.l   r0, @r1
         bra     loop
         nop

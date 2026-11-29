@@ -40,6 +40,7 @@ final class J2WishboneCoreFixture(
   def this(exposeDebug: Boolean = true) = this(J2CoreConfig(exposeDebug = exposeDebug))
   val io: J2WishboneCoreIo = new J2WishboneCoreIo(config, exposeInterrupts)
   val cpu: J2Core          = new J2Core(config.copy(eventInjection = true), factory)
+  cpu.io.littleEndian := False
   cpu.io.resetRequest := False
   cpu.io.resetVector  := 0
   val instruction: J2AhbToWishbone = new J2AhbToWishbone

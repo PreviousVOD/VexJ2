@@ -38,33 +38,40 @@ static int atomics(uint32_t code, uint32_t data) {
     return result ? failure("atomic", result, 0) : 1;
 }
 
-/* Execute writable code through both halves of a fetched word. Re-entry after
- * patching must refetch; an unused halfword containing illegal code must not run. */
+/* Convert two 16-bit values in address order to one native 32-bit store. */
+static uint32_t halfword_pair(uint32_t pair) {
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    return (pair << 16) | (pair >> 16);
+#else
+    return pair;
+#endif
+}
+
 static int instruction_fetch(uint32_t address) {
     volatile uint32_t *code = (volatile uint32_t *)address;
     int (*entry)(void)      = (int (*)(void))address;
-    code[0]                 = 0xe0017002; /* mov #1,r0; add #2,r0 */
-    code[1]                 = 0x000b7004; /* rts; add #4,r0 */
+    code[0]                 = halfword_pair(0xe0017002); /* mov #1,r0; add #2,r0 */
+    code[1]                 = halfword_pair(0x000b7004); /* rts; add #4,r0 */
     int result              = entry();
     if (result != 7) {
         return failure("word fetch", result, 7);
     }
 
-    code[0] = 0xe0097002;
+    code[0] = halfword_pair(0xe0097002);
     result  = entry();
     if (result != 15) {
         return failure("fetch after code patch", result, 15);
     }
 
-    code[0] = 0xffffe003;
+    code[0] = halfword_pair(0xffffe003);
     result  = ((int (*)(void))(address + 2))();
     if (result != 7) {
         return failure("lower-half entry", result, 7);
     }
 
-    code[0] = 0xa002e001; /* bra address+8; mov #1,r0 */
-    code[1] = 0xffffffff; /* wrong path: both halfwords illegal */
-    code[2] = 0x000b7004;
+    code[0] = halfword_pair(0xa002e001); /* bra address+8; mov #1,r0 */
+    code[1] = halfword_pair(0xffffffff); /* wrong path: both halfwords illegal */
+    code[2] = halfword_pair(0x000b7004);
     result  = entry();
     if (result != 5) {
         return failure("fetch redirect/delay slot", result, 5);
@@ -78,10 +85,10 @@ static int instruction_fetch(uint32_t address) {
 static int discarded_fetch_fault(void) {
     volatile uint32_t *entry  = (volatile uint32_t *)0x807ffffc;
     volatile uint32_t *target = (volatile uint32_t *)0x807fff04;
-    target[0]                 = 0xe04d000b; /* mov #77,r0; rts */
-    target[1]                 = 0x00090009; /* delay slot; nop */
+    target[0]                 = halfword_pair(0xe04d000b); /* mov #77,r0; rts */
+    target[1]                 = halfword_pair(0x00090009); /* delay slot; nop */
     for (unsigned i = 0; i < 2; ++i) {
-        *entry     = i ? 0x00188981 : 0x00088b81; /* sett; bt / clrt; bf */
+        *entry     = halfword_pair(i ? 0x00188981 : 0x00088b81); /* sett; bt / clrt; bf */
         CONTEXT[4] = 0;
         int result = isa_fetch_call((uint32_t)entry, CONTEXT);
         if (result != 77) {
@@ -139,8 +146,8 @@ static int multiply(void) {
     for (i = 0; i < 3; ++i) {
         p[0] = 0x12345678;
         p[1] = words[i][0];
-        p[2] = words[i][1];
-        p[3] = words[i][2];
+        p[2] = halfword_pair(words[i][1]);
+        p[3] = halfword_pair(words[i][2]);
         p[4] = 0xf2;
         isa_macw(p);
         if (p[5] != words[i][3]) {

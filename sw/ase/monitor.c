@@ -1,6 +1,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/* App */
+#include "mmio.h"
+
 #define ASE_ERROR 0xbad00000u
 #define ASE_BASE  0xe0010000u
 #define ASE_STACK 0xe0010c00u
@@ -21,7 +24,7 @@ enum ase_command {
 };
 
 struct udi_registers {
-    uint32_t instruction, handshake, data, status, pc, sr, sp;
+    struct j2_be32 instruction, handshake, data, status, pc, sr, sp;
 };
 
 static volatile struct udi_registers *const udi = (void *)UDI_BASE;
@@ -34,12 +37,12 @@ extern uint32_t ase_call(operation function, uintptr_t first, uint32_t second);
 static volatile uint16_t opcodes[255 + 2] __attribute__((aligned(4)));
 
 static uint32_t exchange(uint32_t reply) {
-    udi->data      = reply;
-    udi->handshake = 1;
-    while (udi->handshake) {
+    udi->data.value      = reply;
+    udi->handshake.value = 1;
+    while (udi->handshake.value) {
     }
 
-    return udi->data;
+    return udi->data.value;
 }
 
 static uint32_t reject(void) {
@@ -168,13 +171,16 @@ static uint32_t execute(unsigned count) {
     opcodes[count]     = 0x000b;
     opcodes[count + 1] = 0x0009;
     uint32_t input     = exchange(0);
-    udi->data          = input;
-    ase_call((operation)(uintptr_t)opcodes, (uintptr_t)&udi->data, (uintptr_t)&udi->data + 4);
+    /* The injected MOV.L reads and writes this scratch word in CPU byte order.
+     * Normal scan exchanges resume after the sequence returns. */
+    volatile uint32_t *operand = (volatile uint32_t *)(UDI_BASE + 8);
+    *operand                   = input;
+    ase_call((operation)(uintptr_t)opcodes, (uintptr_t)operand, (uintptr_t)(operand + 1));
     if (ase_access_fault) {
         return ASE_ERROR;
     }
 
-    return udi->data;
+    return *operand;
 }
 
 void ase_monitor(uint32_t *frame, uint32_t reason) {

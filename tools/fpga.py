@@ -7,7 +7,7 @@ import re
 import shlex
 import shutil
 import subprocess
-from board_config import ROOT, generate, load, tcl_quote, write_if_changed
+from board_config import ROOT, build_root, generate, load, tcl_quote, write_if_changed
 
 
 FPGA_TOOLS = Path(__file__).resolve().parent / "fpga"
@@ -26,12 +26,18 @@ def load_flow(board):
 
 
 def paths(board, flow):
-    out = ROOT / "build" / board
-    vendor = flow["vendor"]
-    work = ROOT / flow.get("work_dir", out / ("vivado" if vendor == "xilinx" else "anlogic"))
+    base = build_root()
+    out = base / board
+    def directory(key, default):
+        if key not in flow:
+            return default
+        path = Path(flow[key])
+        if path.is_relative_to("build"):
+            return base / path.relative_to("build")
+        return ROOT / path
+    work = directory("work_dir", out / ("vivado" if flow["vendor"] == "xilinx" else "anlogic"))
     return dict(root=ROOT, out=out, board_dir=ROOT / "fpga" / board,
-                rtl=ROOT / flow.get("rtl_dir", out / "rtl"),
-                work=work, reports=ROOT / flow.get("report_dir", work))
+                rtl=directory("rtl_dir", out / "rtl"), work=work, reports=directory("report_dir", work))
 
 
 def render_timing(template, profile):

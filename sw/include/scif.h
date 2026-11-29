@@ -39,8 +39,10 @@
 
 #ifndef __ASSEMBLER__
 #include <stdint.h>
+
+#include "mmio.h"
 #define SCIF_REG8(offset)  (*(volatile uint8_t *)(SCIF_BASE + (offset)))
-#define SCIF_REG16(offset) (*(volatile uint16_t *)(SCIF_BASE + (offset)))
+#define SCIF_REG16(offset) J2_BE16(SCIF_BASE + (offset))
 #endif
 
 #endif

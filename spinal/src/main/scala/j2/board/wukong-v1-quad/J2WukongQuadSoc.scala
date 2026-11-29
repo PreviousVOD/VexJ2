@@ -73,6 +73,7 @@ final class J2WukongQuadSoc(
       )
     )
     cpu.setName(s"cpu$core")
+    cpu.io.littleEndian := Bool(config.littleEndian)
     cpu.io.resetVector := (if (core == 0) { U(0, 32 bits) }
                            else { control.io.resetVector(core) })
     cpu.io.resetRequest := control.io.resetRequest(core)

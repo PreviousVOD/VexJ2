@@ -1,10 +1,10 @@
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
+include $(ROOT)/sw/endian.mk
 BOARD ?= tang-primer
 BOARD_DIR := $(ROOT)/fpga/$(BOARD)
-OUT ?= $(ROOT)/build/$(BOARD)/app-xip
+OUT ?= $(ROOT)/build$(ENDIAN_DIR)/$(BOARD)/app-xip
 J2_SRAM_BYTES := $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get sramBytes)
 CROSS ?= $(if $(shell command -v sh-elf-gcc),sh-elf-,sh-none-elf-)
-ENDIAN := -mb
 CC := $(CROSS)gcc
 CFLAGS := -m2 $(ENDIAN) -Os -Wall -ffreestanding -fno-builtin -nostdlib \
 	-I$(BOARD_DIR) -include $(BOARD_DIR)/board.h -I$(ROOT)/sw/include -I$(ROOT)/sw/bootrom \
@@ -44,6 +44,7 @@ $(OUT)/uart.o: $(ROOT)/sw/bootrom/uart.c Makefile
 $(OUT)/main.elf: $(OBJS) app.x Makefile
 	$(CC) $(LDFLAGS) $(filter %.o,$^) -lgcc -o $@
 $(OUT)/main.bin: $(OUT)/main.elf
+	@$(check_elf_endian)
 	$(CROSS)objcopy -O binary $< $@
 $(OUT)/main.lst: $(OUT)/main.elf
 	$(CROSS)objdump -d $< > $@
@@ -59,3 +60,5 @@ $(OBJS): $(ROOT)/sw/include/cmt.h $(ROOT)/sw/include/scif.h
 $(OBJS): $(ROOT)/sw/include/intc.h $(ROOT)/sw/include/j2_intc_regs.h
 
 $(OBJS): $(shell command -v $(CC))
+
+$(OBJS): $(ROOT)/sw/include/mmio.h

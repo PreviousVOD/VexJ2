@@ -1,3 +1,4 @@
+include sw/endian.mk
 TOOLS_PREFIX := $(CURDIR)/tools/local
 TOOLCHAIN_SCRIPT := tools/third_party/build-tools.sh
 TOOL_SBT := $(TOOLS_PREFIX)/bin/sbt
@@ -9,15 +10,15 @@ SPINAL_DIR := spinal
 SPINAL_OUT := build/spinal/verilog
 BOARD ?= tang-primer
 TD_HOME ?=
-BOARD_OUT := $(CURDIR)/build/$(BOARD)
-TESTROM := $(CURDIR)/build/sw/testrom/main.bin
-TESTROM16550 := $(CURDIR)/build/sw/testrom16550/main.bin
+BOARD_OUT := $(CURDIR)/build$(ENDIAN_DIR)/$(BOARD)
+TESTROM := $(CURDIR)/build$(ENDIAN_DIR)/sw/testrom/main.bin
+TESTROM16550 := $(CURDIR)/build$(ENDIAN_DIR)/sw/testrom16550/main.bin
 XIP_IMAGE := $(BOARD_OUT)/app-xip/flash.bin
 # Keep each seed set above CoreMark's 10-second reporting minimum.
 COREMARK_ITERATIONS ?= 300
 COREMARK_LABEL ?= refactored
-COREMARK_RESULTS ?= build/coremark/$(BOARD)/$(COREMARK_LABEL)
-SIMTESTS := $(CURDIR)/build/sw/simtests/rte.bin $(CURDIR)/build/sw/simtests/interrupts.bin
+COREMARK_RESULTS ?= build$(ENDIAN_DIR)/coremark/$(BOARD)/$(COREMARK_LABEL)
+SIMTESTS := $(CURDIR)/build$(ENDIAN_DIR)/sw/simtests/rte.bin $(CURDIR)/build$(ENDIAN_DIR)/sw/simtests/interrupts.bin
 REFSRC := reference/soc_top/components/cpu/cpu2j0_pkg.vhd
 REF_BUILD := $(CURDIR)/build/ref_microcode
 REF_VERILOG := $(REF_BUILD)/j2_cpu_flat.v
@@ -119,9 +120,9 @@ $(TESTROM): $(REFSRC) sw/testrom/Makefile sw/testrom/pio_compat.h sw/include/pio
 
 $(TESTROM16550): $(REFSRC) sw/testrom/Makefile sw/testrom/pio_compat.h sw/include/pio.h sw/testrom/uart16550.c sw/bootrom/uart.c sw/include/scif.h \
 		$(wildcard sw/testrom/original/*.c sw/testrom/original/*.h sw/testrom/original/tests/*.s sw/testrom/original/startup/*.x)
-	$(MAKE) -C sw/testrom OUT=$(CURDIR)/build/sw/testrom16550 UART=uart16550
+	$(MAKE) -C sw/testrom OUT=$(CURDIR)/build$(ENDIAN_DIR)/sw/testrom16550 UART=uart16550
 
-$(SIMTESTS) &: $(REFSRC)
+$(SIMTESTS) &: $(REFSRC) sw/simtests/Makefile sw/endian.mk $(wildcard sw/simtests/original/*.S sw/simtests/original/*.x)
 	$(MAKE) -C sw/simtests
 
 sw: $(TESTROM) $(SIMTESTS)
@@ -140,9 +141,15 @@ $(REF_SIM): $(REF_VERILOG) $(REF_SIM_SRC) $(REF_COMMON)/sysmodel.h $(REF_COMMON)
 		-Mdir $(REF_BUILD)/obj -o ../Vref_cpu -CFLAGS "-O2 -I$(CURDIR)/$(REF_COMMON)" \
 		$(REF_VERILOG) $(CURDIR)/$(REF_SIM_SRC)
 
+ifeq ($(J2_ENDIAN),little)
+# The original VHDL processor only executes big-endian images.
+reference-verif:
+	$(MAKE) J2_ENDIAN=big reference-verif
+else
 reference-verif: $(REF_SIM) $(TESTROM) $(CURDIR)/build/sw/simtests/rte.bin
 	$(REF_SIM) $(TESTROM) --quiet --expect "CPU tests passed" --expect "GDB Stub" --max-cycles 3000000
 	$(REF_SIM) $(CURDIR)/build/sw/simtests/rte.bin --quiet
+endif
 
 include tools/fpga/targets.mk
 # Boards can provide additional simulation and validation recipes.

@@ -22,11 +22,21 @@ sample supplies the SuperH multilib selection and defaults to little-endian.
 GCC shares compatible runtime libraries between CPU variants. Use
 `sh-none-elf-gcc -print-multi-lib` to list the installed variants and
 `-print-multi-directory` with CPU and endian flags to see which one is selected.
-VexJ2 firmware selects `-m2 -mb` for compilation and linking.
+VexJ2 firmware defaults to `-m2 -mb` for compilation and linking.
 `-m2 -ml` selects the little-endian SH-2 runtime. Both `sh-unknown-elf-`
 and the project's `sh-none-elf-` prefix are available after sourcing
 `tools/env.sh`. [Project defconfig](../tools/third_party/sh-multilib.config) ·
 [Upstream sample](https://github.com/crosstool-ng/crosstool-ng/blob/crosstool-ng-1.29.0/samples/sh-unknown-elf/crosstool.config)
+
+Use `J2_ENDIAN=little` on the top-level make command to build matching firmware
+and board RTL. The default is `J2_ENDIAN=big`. Little-endian products go under
+`build/little/`, with the same subdirectory layout as the default build.
+To run the CPU ROM, RTE and interrupt tests on the selectable core, use
+`make J2_ENDIAN=little spinal-microcode-verif`. To exercise a board boot, use
+`make BOARD=wukong-v1 J2_ENDIAN=little board-sim` or substitute `tang-primer`.
+Use the same selection for `bootrom`, `xip-app`, `ase-monitor` and `fpga`.
+The board SoCs tie the core input to their configured mode. Custom SoCs can
+drive the pin independently on each core. [Reset and bus contract](cpu-architecture.md#bus-contracts)
 
 Before activation the bootstrap links a C++ probe against the target libraries
 for each supported CPU and byte order, checks both SH-2 division helpers and

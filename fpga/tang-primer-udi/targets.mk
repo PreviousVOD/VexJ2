@@ -2,7 +2,7 @@ TANG_UDI_SIM_DIR := $(or $(J2_SPINAL_OUT),$(BOARD_OUT)/sim)
 
 .PHONY: sim-rtl board-sim
 sim-rtl: bootrom microcode-data $(TOOL_SBT)
-	cd $(SPINAL_DIR) && $(SBT) -batch "runMain j2.Generate_TangPrimerUdi --sim"
+	cd $(SPINAL_DIR) && J2_ROM_HEX="$(or $(J2_ROM_HEX),$(BOARD_OUT)/rom/boot.hex)" J2_SPINAL_OUT="$(TANG_UDI_SIM_DIR)" $(SBT) -batch "runMain j2.Generate_TangPrimerUdi --sim"
 
 board-sim: sim-rtl $(TOOL_VERILATOR)
 	cd $(SPINAL_DIR) && cd "$(TANG_UDI_SIM_DIR)" && $(VERILATOR) --binary --timing --language 1364-2005 -j 4 \

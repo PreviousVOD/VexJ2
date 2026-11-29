@@ -1,9 +1,9 @@
 # Build the original J-Core CPU test ROM into build/sw/testrom.
 ROOT    := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
+include $(ROOT)/sw/endian.mk
 SRC     := $(ROOT)/sw/testrom/original
-OUT     := $(ROOT)/build/sw/testrom
+OUT     := $(ROOT)/build$(ENDIAN_DIR)/sw/testrom
 CROSS   ?= $(if $(shell command -v sh-elf-gcc),sh-elf-,sh-none-elf-)
-ENDIAN  := -mb
 CC      := $(CROSS)gcc
 BOARD ?= tang-primer
 BOARD_DIR := $(ROOT)/fpga/$(BOARD)
@@ -44,14 +44,17 @@ $(OUT)/%.o: $(SRC)/%.c Makefile
 	$(CC) $(CFLAGS) -c $< -o $@
 $(OUT)/tests/%.s: $(SRC)/tests/%.s Makefile
 	@mkdir -p $(@D)
-	sed 's/^_ppass_addr: .long 0xFF000004$$/_ppass_addr: .long $(TESTROM_PIO_DATA_ADDRESS)/' $< > $@
+	# Preserve the bytes of each PIO indication in either instruction byte order.
+	sed -E -e 's/^_ppass_addr: .long 0xFF000004$$/_ppass_addr: .long $(TESTROM_PIO_DATA_ADDRESS)/' \
+	    -e 's/^(_ppass[0-9]*_value:) .long 0x000000([0-9a-fA-F]{2})$$/\1 .byte 0, 0, 0, 0x\2/' $< > $@
 $(OUT)/tests/%.o: $(OUT)/tests/%.s Makefile
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) -Wa,-isa=sh2 -c $< -o $@
+	$(CC) $(CFLAGS) $(AS_ENDIAN) -Wa,-isa=sh2 -c $< -o $@
 
 $(OUT)/main.elf: $(OBJS) Makefile $(SRC)/startup/sh32.x
 	$(CC) $(LDFLAGS) $(filter %.o,$^) -lgcc -o $@
 $(OUT)/main.bin: $(OUT)/main.elf
+	@$(check_elf_endian)
 	$(CROSS)objcopy -O binary $< $@
 $(OUT)/main.lst: $(OUT)/main.elf
 	$(CROSS)objdump -d $< > $@
@@ -65,3 +68,7 @@ $(OBJS): $(ROOT)/sw/testrom/pio_compat.h $(ROOT)/sw/include/pio.h
 $(OBJS): $(BOARD_DIR)/board.h
 
 $(OBJS): $(shell command -v $(CC))
+
+$(OBJS): $(ROOT)/sw/include/mmio.h
+
+$(OBJS): $(OUT)/.j2-endian

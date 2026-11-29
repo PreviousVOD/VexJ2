@@ -92,6 +92,9 @@ coremark_cmt_increment:
   mov.l cmt_csr_address, r0
   mov.w @r0, r1
   mov #0x43, r1
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+  swap.b r1,r1
+#endif
   mov.w r1, @r0
   mov.w @r0, r1
   mov.l @r15+, r1

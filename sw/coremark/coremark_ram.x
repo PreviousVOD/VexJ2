@@ -1,4 +1,3 @@
-OUTPUT_FORMAT("elf32-sh")
 OUTPUT_ARCH(sh)
 ENTRY(_coremark_start)
 MEMORY

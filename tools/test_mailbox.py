@@ -39,15 +39,16 @@ void send(uintptr_t base, unsigned core, uint32_t word) {
     mailbox_send(base, core, word);
 }
 ''')
-            subprocess.run([
-                str(SH_CC), "-m2", "-mb", "-ffreestanding", "-std=c11", "-O2",
-                "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "sw/include"),
-                "-S", str(source), "-o", str(assembly),
-            ], check=True)
-            instructions = assembly.read_text()
-            self.assertRegex(instructions, r"mov\.l\s+@")
-            self.assertRegex(instructions, r"mov\.l\s+r\d+,@")
-            self.assertNotRegex(instructions, r"mov\.[bw]\s")
+            for flag in ("-mb", "-ml"):
+                subprocess.run([
+                    str(SH_CC), "-m2", flag, "-ffreestanding", "-std=c11", "-O2",
+                    "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "sw/include"),
+                    "-S", str(source), "-o", str(assembly),
+                ], check=True)
+                instructions = assembly.read_text()
+                self.assertRegex(instructions, r"mov\.l\s+@")
+                self.assertRegex(instructions, r"mov\.l\s+r\d+,@")
+                self.assertNotRegex(instructions, r"mov\.[bw]\s")
 
 
 if __name__ == "__main__":

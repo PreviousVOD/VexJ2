@@ -25,8 +25,11 @@ final class J2ResetPlugin extends FiberPlugin with J2ResetService {
       val request: Bool =
         external.external.resetRequest || host[j2.core.udi.J2DebugService].debug.resetHold
       val port: J2ResetPort = allocation.get.port
-      port.request := request || draining
-      port.vector  := external.external.resetVector
+      // The core stays in reset until this register has sampled the strap.
+      val littleEndian: Bool = Reg(Bool())
+      port.littleEndian := littleEndian
+      port.request      := request || draining
+      port.vector       := external.external.resetVector
       external.coreReset := ResetCtrl.asyncAssertSyncDeassert(
         external.systemClock.isResetActive || held,
         external.systemClock,
@@ -34,7 +37,10 @@ final class J2ResetPlugin extends FiberPlugin with J2ResetService {
         HIGH
       )
       when(held) {
-        when(!request)(held := False)
+        when(!request) {
+          littleEndian := external.external.littleEndian
+          held         := False
+        }
       }.otherwise {
         when(request)(draining := True)
         when(port.ready) {

@@ -2,6 +2,15 @@ package j2.soc
 
 import j2.bus.{J2AddressMap, J2ReadCacheConfig}
 
+object J2SocConfig {
+  def littleEndian(environment: Map[String, String]): Boolean =
+    environment.getOrElse("J2_ENDIAN", "big") match {
+      case "big"    => false
+      case "little" => true
+      case other    => throw new IllegalArgumentException(s"Invalid J2_ENDIAN: $other")
+    }
+}
+
 final case class J2SocConfig(
     clockHz: Int = 32000000,
     romHex: String = sys.env.getOrElse("J2_ROM_HEX", "../build/verilog/xip/j2_validation_rom.hex"),
@@ -22,7 +31,8 @@ final case class J2SocConfig(
     udiIdcode: BigInt = j2.core.J2CoreConfig.defaultUdiIdcode,
     xipCacheBytes: Int = J2ReadCacheConfig.default.cacheBytes,
     xipCacheLineBytes: Int = J2ReadCacheConfig.default.lineBytes,
-    xipCacheWays: Int = J2ReadCacheConfig.default.ways
+    xipCacheWays: Int = J2ReadCacheConfig.default.ways,
+    littleEndian: Boolean = false
 ) {
   require(interruptSources.size <= 192, "SH-2 INTC supports at most 192 sources")
   require(interruptSources.distinct.size == interruptSources.size, "duplicate interrupt source")

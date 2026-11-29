@@ -6,7 +6,7 @@
 
 Instantiate the peripheral in the clock domain of its APB4 port. APB PCLK supplies Pφ for the CKS divider, input sampling and transfer state machine. Feed the resolved pin levels into `io.scl` and `io.sda`. Each corresponding `DriveLow` output is an active-high pad output enable with the output value tied to zero. Both lines need pull-ups. Both Tang Primer targets select base `0x40005000` and route SCL/SDA to the J2 side header. [Tang Primer pin and interrupt assignments](tang-primer.md)
 
-J2 places each byte register in bits 31–24 of a separate aligned APB word. On the big-endian CPU, use a byte access at the listed offset. The APB bridge supplies no read-byte strobes, so isolating ICDRR ensures that reading ICSR or ICDRT cannot consume receive data. Writes require PSTRB[3]. The other lanes read zero. Unaligned APB addresses and offsets past 0x20 return PSLVERR. Firmware can use `J2_I2C_REG8(base, offset)`. [Firmware definitions](../sw/include/j2_i2c.h)
+J2 places each byte register in bits 31–24 of a separate aligned APB word. Both CPU modes use a byte access at the listed offset. The APB bridge supplies no read-byte strobes, so isolating ICDRR ensures that reading ICSR or ICDRT cannot consume receive data. Writes require PSTRB[3]. The other lanes read zero. Unaligned APB addresses and offsets past 0x20 return PSLVERR. Firmware can use `J2_I2C_REG8(base, offset)`. [Firmware definitions](../sw/include/j2_i2c.h)
 
 | Offset | Register | Reset | Behavior |
 |---:|---|---:|---|

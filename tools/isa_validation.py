@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Run the same ISA application in the native SoC simulator and on Tang Primer."""
-from board_config import load as load_board
+from board_config import build_root, load as load_board
 import argparse
 import contextlib
 import hashlib
@@ -69,21 +69,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("sim", "hardware"))
     parser.add_argument("--device", default=load_board("tang-primer")["uartDevice"])
-    parser.add_argument("--output", type=Path, default=ROOT / "build/isa-validation")
+    parser.add_argument("--output", type=Path, default=build_root() / "isa-validation")
     parser.add_argument("--timeout", type=int, default=180)
     args = parser.parse_args()
     out = args.output.resolve() / args.mode
     out.mkdir(parents=True, exist_ok=True)
     result_path = out / "results.json"
     result_path.unlink(missing_ok=True)
-    image = ROOT / "build/tang-primer/app-xip/flash.bin"
+    image = build_root() / "tang-primer/app-xip/flash.bin"
     report = {"mode": args.mode, "image_sha256": digest(image), "runs": []}
     paths = list((ROOT / "spinal/src/main/scala").rglob("*.scala"))
     paths += list((ROOT / "sw/xipapp").glob("*"))
     paths += [Path(__file__), ROOT / "verilog/verif/j2_xip_sim.cpp"]
     report["source_sha256"] = {str(p.relative_to(ROOT)): digest(p) for p in paths if p.is_file()}
     if args.mode == "sim":
-        sim = ROOT / "build/verilog/xip_verif/Vj2_tang_primer"
+        sim = build_root() / "verilog/xip_verif/Vj2_tang_primer"
         report["simulator_sha256"] = digest(sim)
         for name, flags in (("reset", []), ("cold", ["--cold-boot"]),
                             ("loader", ["--loader", "--cold-boot"])):
@@ -97,9 +97,9 @@ def main():
             report["runs"].append(name)
             print(name + ": PASS", flush=True)
     else:
-        bitstream = ROOT / "build/fpga/tang-primer/j2_tang_primer.bit"
+        bitstream = build_root() / "fpga/tang-primer/j2_tang_primer.bit"
         report["bitstream_sha256"] = digest(bitstream)
-        timing = ROOT / "build/logs/td_verilog/j2_tang_primer_timing.txt"
+        timing = build_root() / "logs/td_verilog/j2_tang_primer_timing.txt"
         errors = re.findall(r"(\d+) errors detected", timing.read_text())
         if not errors or any(int(count) for count in errors):
             raise ValueError("FPGA timing has not passed")

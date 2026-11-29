@@ -66,11 +66,15 @@ struct AhbSlave {
 
 int main(int argc, char **argv) {
     if (argc < 2) {
-        fprintf(stderr, "usage: %s image.bin [--expect STR] [--max-cycles N] [--quiet] [--log-retired]\n", argv[0]);
+        fprintf(stderr,
+                "usage: %s image.bin [--little-endian] [--expect STR] "
+                "[--max-cycles N] [--quiet] [--log-retired]\n",
+                argv[0]);
 
         return 2;
     }
 
+    bool                     littleEndian = false;
     SysBus                   sys;
     AhbSlave                 ibus, dbus;
     uint64_t                 max_cycles   = 8000000;
@@ -86,6 +90,8 @@ int main(int argc, char **argv) {
             expect.emplace_back(argv[++i]);
         } else if (option == "--max-cycles") {
             max_cycles = strtoull(argv[++i], nullptr, 0);
+        } else if (option == "--little-endian") {
+            littleEndian = true;
         } else if (option == "--quiet") {
             sys.echo_uart = false;
         } else if (option == "--log-retired") {
@@ -106,6 +112,7 @@ int main(int argc, char **argv) {
     }
 
     CoreModel top;
+    top.io_littleEndian             = littleEndian;
     top.io_interrupts               = 0;
     top.io_resetRequest             = 0;
     top.io_resetVector              = 0;
@@ -166,6 +173,12 @@ int main(int argc, char **argv) {
         top.io_dbus_HREADY =
             dbus.step(dr, da, daddr, dwrite, dsize, top.io_dbus_HWDATA, data,
                       [&](uint32_t address, bool write, unsigned select, uint32_t value) {
+                          // Event injection and TEST_RESULT are simulator calls carrying
+                          // CPU values.
+                          if (littleEndian && (address & 0xffff0000u) == SysBus::MAGIC_BASE) {
+                              value = __builtin_bswap32(value);
+                          }
+
                           uint32_t result = sys.access(address, write, select, value);
                           if (cycles >= bus_log_from) {
                               printf("%9llu dbus %s adr=%08x sel=%x data=%08x\n", (unsigned long long)cycles,

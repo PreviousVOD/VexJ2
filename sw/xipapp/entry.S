@@ -65,6 +65,9 @@ _xip_timer_isr:
   mov.l timer_status_address, r0
   mov.w @r0, r1
   mov #0x41, r1
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+  swap.b r1,r1
+#endif
   mov.w r1, @r0
   mov.w @r0, r1
   mov.l @r15+, r1

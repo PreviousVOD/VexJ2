@@ -13,6 +13,7 @@ import spinal.lib.io.TriStateArray
 
 object J2WukongSoc {
   val config: J2SocConfig = J2SocConfig(
+    littleEndian      = J2SocConfig.littleEndian(sys.env),
     clockHz           = 72000000,
     flashBytes        = 0x02000000L,
     memoryBytes       = 0x10000000L,
@@ -60,6 +61,7 @@ final class J2WukongSoc(config: J2SocConfig) extends J2WukongSocBase {
   private val cpu = new J2Core(
     J2CoreConfig(exposeDebug = false, interruptCount = config.interruptSources.size)
   )
+  cpu.io.littleEndian := Bool(config.littleEndian)
   cpu.io.resetRequest := False
   cpu.io.resetVector  := 0
   private val rom   = new J2Rom(config.romHex)

@@ -16,7 +16,8 @@ object J2TangPrimerSoc {
   val i2cBase: BigInt = 0x40005000L
 
   def config(environment: Map[String, String] = sys.env): J2SocConfig = J2SocConfig(
-    clockHz = environment.get("J2_CLOCK_HZ").fold(32000000)(s => Integer.decode(s).intValue),
+    littleEndian = J2SocConfig.littleEndian(environment),
+    clockHz      = environment.get("J2_CLOCK_HZ").fold(32000000)(s => Integer.decode(s).intValue),
     udiIdcode = environment
       .get("J2_UDI_IDCODE")
       .fold(J2CoreConfig.defaultUdiIdcode)(s => BigInt(java.lang.Long.decode(s).longValue)),
@@ -88,6 +89,7 @@ final class J2TangPrimerSoc(config: J2SocConfig, udiEnabled: Boolean = false) ex
     )
   )
   if (udiEnabled) cpu.io.udi <> io.udi
+  cpu.io.littleEndian := Bool(config.littleEndian)
   cpu.io.resetRequest := False
   cpu.io.resetVector  := 0
   private val rom   = new J2Rom(config.romHex)

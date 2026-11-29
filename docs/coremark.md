@@ -11,7 +11,7 @@ Run commands from the repository root. The later hybrid-decoder results are reco
 
 CoreMark's unmodified algorithms are vendored from EEMBC revision
 `1f483d5b8316753a742cbf5590caf5bd0a4e4777`; `third_party/coremark/UPSTREAM.json`
-pins their SHA-256 hashes. The J2 port uses SH-2 big-endian GCC with `-O2`, no
+pins their SHA-256 hashes. The J2 port defaults to big-endian SH-2 and accepts `J2_ENDIAN=little`. Both builds use GCC with `-O2`, no
 LTO, one context, volatile seeds, and a 2,000-byte static buffer. Code and
 read-only data execute from SPI XIP flash; writable data and an 8 KiB stack use
 internal SRAM. Startup copies initialized data from flash and clears BSS.
@@ -65,6 +65,25 @@ from the raw timer ticks for comparisons. Completion markers alone do not
 establish a pass: the runner checks expected CRCs, timer readings, iteration
 counts, upstream error output, and CMT ISR counts consistent with elapsed ticks.
 Firmware is built under `build/sw/coremark/<board>/<clock>/<seed>-<iterations>/`.
+
+## Tang Primer bi-endian hardware results (2026-11-29)
+
+The same 32 MHz Tang Primer ran 300 iterations per seed set with each production
+strap and matching firmware. GCC 16.2.0 compiled both SH-2 images at `-O2`.
+Code and read-only data used cached SPI XIP, with writable data and stack in SRAM.
+
+| CPU byte order | Seed set | Measured seconds | Iterations/s | CoreMark/MHz |
+| --- | --- | ---: | ---: | ---: |
+| Big-endian | Performance | 35.645888 | 8.416118 | 0.263004 |
+| Big-endian | Validation | 35.648912 | 8.415404 | 0.262981 |
+| Little-endian | Performance | 35.554096 | 8.437846 | 0.263683 |
+| Little-endian | Validation | 35.570528 | 8.433948 | 0.263561 |
+
+All four runs passed the upstream CRC checks and serviced 33 CMT interrupts.
+The final CRC matched across byte orders for each seed set (`0x5275` performance,
+`0x8803` validation). The JSON results and UART logs are in
+`build/coremark/tang-primer/bi-endian/hardware/` and
+`build/little/coremark/tang-primer/bi-endian/hardware/`, respectively.
 
 ## Faster XIP hardware validation (2026-11-21)
 

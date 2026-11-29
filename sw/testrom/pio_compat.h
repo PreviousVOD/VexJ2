@@ -9,7 +9,8 @@
 #define TESTROM_PIO_DATA_ASM "0x40000008"
 #define TESTROM_PIO_DIR_ASM  "0x40000004"
 #else
-#define TESTROM_PIO_DATA     (*(volatile unsigned long *)0xff000004)
+#include "mmio.h"
+#define TESTROM_PIO_DATA     J2_BE32(0xff000004)
 #define TESTROM_PIO_DATA_ASM "0xFF000004"
 #define TESTROM_PIO_DIR_ASM  "0xFF000008"
 #endif

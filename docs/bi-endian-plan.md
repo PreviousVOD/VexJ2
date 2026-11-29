@@ -33,3 +33,67 @@ For bytes `80 01 23 F4` at ascending addresses from aligned `A`, the bus word is
 5. **Validate one generated selectable core in both modes.** Start with independently specified byte arrays and the assembled opcode probe above. Exercise direct fetch at both halfword offsets, sequential buffer hits, redirects, delay slots, wait states and fetch errors. Check every legal subword offset, physical write bytes and untouched neighbors, signed loads, misalignment faults, TAS locking, and UBC observations. Verify initial PC/SP, TRAPA/IRQ stack bytes and RTE against explicit expected values. Toggle the input during a stalled transaction and reset the same core into the other mode, with distinguishable vectors and code. In quad simulation, reset a worker independently and check shared raw bytes, TAS and mailbox exchange. In UDI simulation, upload, enter, inspect context and return in each mode. [Core reset tests](../spinal/src/test/scala/j2/core/J2ResetPluginSpec.scala) · [Atomic bus tests](../spinal/src/test/scala/j2/core/J2AtomicBusSpec.scala) · [UDI tests](../spinal/src/test/scala/j2/core/udi/J2UdiSpec.scala)
 
    Run the existing BE suites and VHDL-reference comparison. Use byte-addressed expectations and separately built executables as the LE oracle. Run boot ROM to XIP and uploaded RAM code on Tang and Wukong simulations with matching straps and images, including real APB subword side effects and SDRAM/DDR execution. Compare timing and resource use for fixed BE, fixed LE and a selectable build before board sign-off. [Development and validation targets](development.md)
+
+## Implementation and qualification
+
+The core and board build interfaces are documented in [CPU architecture](cpu-architecture.md#bus-contracts)
+and [development](development.md#toolchain). The standalone core uses a reset-sampled input.
+The board builds default to a constant big-endian strap.
+
+The same Verilated core passed the CPU test ROM, RTE and interrupt programs in
+both modes. Directed simulations checked the physical bytes of signed loads and
+stores, a strap change during a stalled read, and a local reset into an image of
+the opposite byte order. UDI tests uploaded both monitors and checked context
+save/restore, injected instructions and an operand-value watchpoint. Tang and
+Wukong booted their matching XIP and UART-uploaded images. The quad simulations
+exercised independent worker reset, TAS, shared DDR and mailbox delivery, with
+all three CoreMark worker CRCs checked by CPU0 in both builds.
+
+The verification core was synthesized, placed and routed out of context with Vivado 2025.2
+for the Wukong Artix-7 `xc7a100tfgg676-2`. All three runs used the same RTL, default
+implementation directives and a 15.625 ns clock. The source was the `J2Core.v`
+emitted by `make spinal-microcode-verif`, with only `io_littleEndian` tied
+low or high for the fixed cases. The verification configuration includes
+debug outputs and event injection. The slack values cover internal clocked paths.
+
+| Mode input | Slice LUTs | Slice registers | BRAM tiles | DSPs | Worst setup slack |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Fixed big-endian | 4,645 | 3,330 | 2 | 5 | +0.466 ns |
+| Fixed little-endian | 4,637 | 3,330 | 2 | 5 | +0.659 ns |
+| Selectable | 4,706 | 3,331 | 2 | 5 | +0.300 ns |
+
+The VHDL reference passes the RTE program. Its CPU test ROM enters the fail loop
+on the saturated MAC.L case with MACH:MACL initially `0007ffff:ffffffff`
+and both operands equal to one. The test expects MACH to become zero. The same reference
+simulator reproduces this with clean firmware builds from `762e884` using both
+GCC 16.2.0 and the previous GCC 13.3.0.
+
+### Tang Primer hardware
+
+On 2026-11-29, the same EG4S20 board ran separately strapped 32 MHz builds.
+A block-ROM probe stored the native word `0x11223344` in SRAM and printed
+four byte loads in increasing address order. Each production bitstream then
+booted its matching SH-2 application from the Winbond W25Q80 after a fresh
+volatile JTAG download. The UART logs contain all 15 XIP regression markers,
+including APB4 subword accesses, SDRAM, interrupts, SRAM/SDRAM atomics and
+instruction fetch, MAC saturation, and exception entry and return.
+
+| Core strap | SRAM bytes at increasing addresses | XIP reboot | SoC setup slack | SoC hold slack |
+| --- | --- | --- | ---: | ---: |
+| Big-endian | `11 22 33 44` | Pass | +3.349 ns | +0.093 ns |
+| Little-endian | `44 33 22 11` | Pass | +3.953 ns | +0.093 ns |
+
+Immediately after JTAG configuration, the flash initially returned JEDEC ID
+`ffffff` on this board. The Tang boot ROM retries an empty or failed ID read
+for one CMT0 period (1.05 s at 32 MHz). Both production builds identified the
+flash as `ef4014` and passed quad-XIP qualification. The Tang Dynasty flow
+finishes each volatile download with its configuration-DONE scan, which leaves
+the TAP in BYPASS/idle. The UART then continues at 19,200 baud after the
+programmer exits.
+The byte probes, UART transcripts, image hashes and sector backup are under
+`build/bi-endian-hardware/`.
+
+To repeat the XIP checks, set `TD_HOME` and run
+`make BOARD=tang-primer J2_ENDIAN=big isa-hw`, then repeat with
+`J2_ENDIAN=little`. Each run replaces the application flash sector with its
+matching image and boots it twice.
