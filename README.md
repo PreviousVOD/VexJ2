@@ -67,6 +67,7 @@ Wukong v1 / Xilinx XC7A100T with DDR3 and Pmod SF3 application flash.
 | Generic AHB5 interfaces, interconnects and arbiters | [AHB5 IP library](docs/ahb5.md) |
 | APB peripherals, bridge and standalone BIU | [APB subsystem](docs/apb.md) |
 | SH7265-style SCIF and SH7124/SH7125-style CMT | [SCIF](docs/scif.md) · [CMT](docs/cmt.md) |
+| Reusable SH7216-style I²C controller and target peripheral | [j2_i2c](docs/j2_i2c.md) |
 | GPIO direction, data and edge interrupts | [PIO](docs/pio.md) |
 | Core-private PPB and NVIC-style INTC | [PPB / INTC reference](docs/ppb-intc.md) |
 | UDI TAP, ASE vectors and Tang debug wiring | [UDI / ASE](docs/udi.md) |
