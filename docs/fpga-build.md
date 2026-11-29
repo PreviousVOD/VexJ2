@@ -5,6 +5,7 @@ bitstream flow:
 
 ```sh
 make BOARD=tang-primer fpga TD_HOME=/path/to/TD_4.6.7_Linux
+make BOARD=tang-primer-udi fpga      # Tang Primer with the external UDI TAP
 make BOARD=wukong-v1 fpga
 make BOARD=wukong-v1-quad fpga      # four CPUs, shared DDR/SF3
 make BOARD=wukong-v1 fpga-plan       # commands only; no generated files

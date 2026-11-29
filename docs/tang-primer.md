@@ -156,6 +156,6 @@ by the application's external-memory, cache, APB4, CMT, INTC and ISA checks.
 the application. See [SCIF](scif.md) for the dedicated FIFO/error tests and
 recorded hardware runs at the current four-byte FIFO depth.
 
-The optional single-core UDI build exposes TCK, TDI, TDO and TMS on side header
+The `tang-primer-udi` board target exposes TCK, TDI, TDO and TMS on side header
 J3 and nTRST on J2. See the FT232H wiring table and build instructions in
 [UDI TAP and ASE entry](udi.md#tang-build-and-wiring).

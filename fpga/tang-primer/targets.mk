@@ -1,5 +1,5 @@
 # Tang simulation uses the inferred-memory top and the Verilator flash/SDRAM models.
-.PHONY: sim-rtl board-sim verilog-hw-sim isa-sim isa-hw coremark-sim fpga-clock-test xip-upload fpga-udi
+.PHONY: sim-rtl board-sim verilog-hw-sim isa-sim isa-hw coremark-sim fpga-clock-test xip-upload
 sim-rtl: bootrom microcode-data $(TOOL_SBT)
 	cd $(SPINAL_DIR) && J2_ROM_HEX="$(or $(J2_ROM_HEX),$(BOARD_OUT)/rom/boot.hex)" $(SBT) -batch "runMain j2.Generate_TangPrimer --sim"
 
@@ -28,11 +28,3 @@ fpga-clock-test: $(TOOL_VERILATOR)
 
 xip-upload: xip-app
 	tools/xip_image.py upload "$(XIP_IMAGE)"
-
-fpga-udi: ase-monitor
-	J2_UDI=1 $(MAKE) fpga
-	mkdir -p build/udi/$(BOARD)
-	cp build/fpga/$(BOARD)/j2_tang_primer.bit build/udi/$(BOARD)/
-	cp build/logs/td_verilog/j2_tang_primer_timing.txt build/udi/$(BOARD)/
-	cp build/logs/td_verilog/j2_tang_primer_area.txt build/udi/$(BOARD)/
-	cp build/ase/monitor.bin build/ase/monitor.shbin build/ase/monitor.elf build/ase/monitor.lst build/udi/$(BOARD)/

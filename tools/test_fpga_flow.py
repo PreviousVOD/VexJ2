@@ -50,6 +50,7 @@ class FlowTests(unittest.TestCase):
     def test_checked_in_board_flows(self):
         for board, vendor, generator, top in (
             ("tang-primer", "anlogic", "TangPrimer", "j2_tang_primer"),
+            ("tang-primer-udi", "anlogic", "TangPrimerUdi", "j2_tang_primer_udi"),
             ("wukong-v1", "xilinx", "Wukong", "j2_wukong_v1"),
             ("wukong-v1-quad", "xilinx", "WukongQuad", "j2_wukong_v1_quad"),
         ):
@@ -58,6 +59,33 @@ class FlowTests(unittest.TestCase):
                 self.assertEqual((flow["vendor"], flow["generator"], flow["top"]),
                                  (vendor, "j2.Generate_" + generator, top))
                 self.assertFalse(set(flow) & board_config.load(board, {}).keys())
+
+    def test_tang_udi_project_and_constraints(self):
+        import re
+        import xml.etree.ElementTree as ET
+        boards = ("tang-primer", "tang-primer-udi")
+        pins = {}
+        for board in boards:
+            flow = fpga.load_flow(board)
+            paths = fpga.paths(board, flow)
+            folder = paths["board_dir"]
+            project = ET.parse(folder / flow["project_file"])
+            self.assertEqual(project.findtext("TOP_MODULE/MODULE"), flow["top"])
+            sources = project.find("Source_Files")
+            self.assertIn(flow["top"] + ".v", [f.text for f in sources.findall("Verilog/File")])
+            self.assertEqual(sources.findtext("ADC_FILE"), flow["adc_file"])
+            self.assertEqual(sources.findtext("SDC_FILE"), Path(flow["sdc_template"]).stem)
+            adc = (folder / flow["adc_file"]).read_text()
+            pins[board] = dict(re.findall(r"set_pin_assignment \{([^}]+)\}\s+\{ LOCATION = (\w+);", adc))
+            sdc = (folder / flow["sdc_template"]).read_text()
+            inputs = set(re.findall(r"set_false_path -from \[get_ports (udi_\w+)\]", sdc))
+            expected = {"udi_tck", "udi_tdi", "udi_tms", "udi_trst_n"} if board == "tang-primer-udi" else set()
+            self.assertEqual(inputs, expected)
+        normal, debug = (pins[board] for board in boards)
+        self.assertFalse(any(name.startswith("udi_") for name in normal))
+        self.assertEqual(debug, dict(normal, udi_tck="N5", udi_tdi="P5", udi_tdo="T7",
+                                     udi_tms="R7", udi_trst_n="C15"))
+        self.assertEqual(len(debug), len(set(debug.values())))
 
     def test_anlogic_timing_uses_profile_and_handles_bypass(self):
         template = (board_config.ROOT / "fpga/tang-primer/j2_tang_primer.sdc.in").read_text()

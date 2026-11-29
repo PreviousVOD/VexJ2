@@ -217,7 +217,7 @@ All four cases check the OpenOCD stop reasons and the console output from
 300 performance-seed iterations. Expected CRCs are `E714` (list), `1FD7`
 (matrix), `8E3A` (state) and `5275` (final). The CMT interrupt count must
 agree with elapsed timer ticks. Debug stops affect elapsed time. The UART
-transcript and debugger logs are under `build/udi/tang-primer/probe/coremark-*`.
+transcript and debugger logs are under `build/tang-primer-udi/probe/coremark-*`.
 
 On the 32 MHz Tang, the seeded SRAM case (`0x4952`) and all three GDB cases
 passed with those CRCs. In the CMT handler both break causes stopped at

@@ -11,6 +11,7 @@ class BoardConfigSpec extends munit.FunSuite {
   for (
     (board, config) <- Seq(
       "tang-primer" -> J2TangPrimerSoc.config(Map.empty),
+      "tang-primer-udi" -> J2TangPrimerSoc.config(Map.empty),
       "wukong-v1" -> J2WukongSoc.config,
       "wukong-v1-quad" -> J2WukongQuadSoc.config
     )

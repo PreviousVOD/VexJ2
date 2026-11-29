@@ -8,15 +8,17 @@ all ten ASE commands, fault recovery, live BREAK and instruction breakpoints.
 
 ## Tang build and wiring
 
-Run `make udi-sim` for the pin-level CPU simulation, `make ase-monitor` for the
-ASE monitor, and `make BOARD=tang-primer fpga-udi` for the routed 32 MHz Tang image.
-Set `TD_HOME` to the installed Tang Dynasty directory for the FPGA build.
-`J2_UDI=1 make BOARD=tang-primer fpga` is the equivalent unbundled FPGA build.
-None of these targets programs hardware. Ordinary Tang builds leave UDI disabled.
+Build the UDI board with `make BOARD=tang-primer-udi fpga`. Set `TD_HOME` to the
+installed Tang Dynasty directory. The board's Anlogic project routes the five UDI
+ports alongside the ordinary Tang I/O. Its bitstream and routed pin report are
+`build/tang-primer-udi/anlogic/j2_tang_primer_udi.bit` and
+`build/tang-primer-udi/reports/j2_tang_primer_udi_area.txt`.
 
-`make BOARD=tang-primer fpga-udi` copies the bitstream, timing/resource reports and ASE
-monitor into `build/udi/tang-primer/`. It also uses the normal Tang build directories;
-use the bundled bitstream when ordinary builds have subsequently overwritten them.
+Run `make BOARD=tang-primer-udi board-sim` to read IDCODE, shift data through
+BYPASS and assert nTRST at the board's top-level pins. `make udi-sim` exercises
+JTAG upload, debug entry and resume on the CPU. Use `make ase-monitor` to build
+the monitor for OpenOCD and `make BOARD=tang-primer-udi fpga-program` to load
+the bitstream into FPGA SRAM.
 
 Wire the FT232H MPSSE low byte (ADBUS) to the Tang Primer side headers.
 When several FTDI cables are connected, select the Tang probe explicitly.
@@ -29,7 +31,7 @@ From the J2 repository root, start the SuperH_DebugSpec OpenOCD build with the
 Tang UDI configuration:
 
 ```sh
-../J2_Ref/SuperH_DebugSpec/SW/openocd/build/src/openocd -f fpga/tang-primer/udi-openocd.cfg
+../J2_Ref/SuperH_DebugSpec/SW/openocd/build/src/openocd -f fpga/tang-primer-udi/udi-openocd.cfg
 ```
 
 | FT232H | UDI signal | Tang net | Header pin | FPGA ball | Direction |
@@ -66,7 +68,7 @@ The TAP starts directly in emulation mode with IDCODE selected. Capture-IR
 returns `0xEFFD` and scans shift LSB first. Capture-DR under IDCODE loads the
 32-bit value from `J2CoreConfig.udiIdcode`. Tang’s Scala SoC config sets `udiIdcode`, default `0x04A3200F` (project-local part `0x4A32`, manufacturer
 code `0x07` in bits 11:1). Override the value at build time with
-`J2_UDI_IDCODE=0x14A3200F make BOARD=tang-primer fpga-udi`. The value is fixed
+`J2_UDI_IDCODE=0x14A3200F make BOARD=tang-primer-udi fpga`. The value is fixed
 in the generated RTL. Bit 0 must be one and OpenOCD reserves `0xFFFFFFFF` as
 its end-of-chain marker.
 Four-bit commands, eight-bit TI scans and full 16-bit scans are supported. For

@@ -92,9 +92,10 @@ make isa-hw                       # build/timing/PLL + ISA app upload and fresh 
 ```
 
 `j2.Generate` owns common Spinal settings and standalone CPU/component generation;
-it has no board dependencies and does not select FPGA primitives. The symmetric
-board entry points are `j2.Generate_TangPrimer` and `j2.Generate_Wukong`.
-Both reuse its settings/core generation and select their memory backend locally.
+it has no board dependencies and does not select FPGA primitives. Each board's
+`build.tcl` selects its generator. The two Tang entry points are
+`j2.Generate_TangPrimer` and `j2.Generate_TangPrimerUdi`. They share the Tang
+SoC and select the memory backend locally.
 `j2.Generate_Wukong` always generates the complete DDR3-backed SoC.
 DDR BIST logic lives in test sources for native-interface regression coverage.
 
@@ -115,8 +116,8 @@ the legacy ROM regressions retain their original 32 KiB SRAM assumption.
 The board wrappers own SDRAM/DDR controllers; each board SoC routes a generic AHB
 memory window and the core has no knowledge of physical memory technology.
 Run `make BOARD=<board> board-config` to generate `build/<board>/board.tcl`
-with the clock periods and configuration-slot size. Tang supports diagnostic
-`J2_CLOCK_HZ`, `J2_USE_PLL` and `J2_UDI_IDCODE` overrides.
+with the clock periods and configuration-slot size. Both Tang targets support
+`J2_CLOCK_HZ` and `J2_USE_PLL`. The UDI target also supports `J2_UDI_IDCODE`.
 Both ROMs are built with `make -C sw/bootrom BOARD=<board>` and written to
 `build/<board>/rom/`. They share image validation, XIP boot and the UART loader. The ROM initializes
 its own data/BSS and uses only internal SRAM for a 256-byte upload buffer. It
@@ -128,8 +129,9 @@ startup, including data/BSS initialization and any code relocation. The updated 
 Source directories use the board names `tang-primer` and `wukong-v1`; Scala
 package identifiers use `tang_primer` and `wukong_v1`.
 
-Tang simulation uses `Generate_TangPrimer --sim`, with inferred memories and
-clock bypass. `J2_FPGA` is no longer a generator switch. Existing RTL output
+Both Tang generators accept `--sim` for inferred memories and clock bypass.
+`make BOARD=tang-primer-udi board-sim` exercises the external TAP.
+`J2_FPGA` is no longer a generator switch. Existing RTL output
 directories are preserved; `J2_SPINAL_OUT` overrides the directory for any entry
 point (relative paths are resolved from `spinal/` when invoked through Make).
 The Verilog simulator Makefile selects the Tang simulation entry point explicitly.

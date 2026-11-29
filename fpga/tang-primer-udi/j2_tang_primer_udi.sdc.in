@@ -1,0 +1,10 @@
+create_clock -name clk24 -period @inputClockPeriod@ [get_ports clk24]
+@if usePll@
+create_clock -name soc_clk -period @clockPeriod@ [get_nets {eg4Bufg_o}]
+@endif@
+
+# These inputs feed first-stage synchronizers in the SoC clock domain.
+set_false_path -from [get_ports udi_tck]
+set_false_path -from [get_ports udi_tdi]
+set_false_path -from [get_ports udi_tms]
+set_false_path -from [get_ports udi_trst_n]

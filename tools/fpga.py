@@ -104,12 +104,6 @@ class Flow:
             shutil.copy2(source, self.p["work"] / source.name)
         template = self.p["board_dir"] / self.flow["sdc_template"]
         timing = render_timing(template.read_text(), dict(self.profile, usePll=self.flow["use_pll"]))
-        if self.args.board == "tang-primer" and self.env.get("J2_UDI") == "1":
-            pins = self.p["work"] / Path(self.flow["adc_file"]).name
-            udi_pins = self.p["board_dir"] / "udi.adc"
-            write_if_changed(pins, pins.read_text() + "\n" + udi_pins.read_text())
-            # These inputs feed the system-clock UDI synchronizers.
-            timing += "set_false_path -from [get_ports {udi_tck udi_tdi udi_tms udi_trst_n}]\n"
         write_if_changed(self.p["work"] / template.stem, timing)
 
     def vendor_run(self, stage):

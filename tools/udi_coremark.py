@@ -23,7 +23,7 @@ def elf_symbols(prefix, elf):
 @contextmanager
 def xip_slot(cmd, prefix, firmware, out):
     # SPI array writes use the existing ROM driver, executing outside the XIP window.
-    rom = elf_symbols(prefix, "build/tang-primer/rom/main.elf")
+    rom = elf_symbols(prefix, "build/tang-primer-udi/rom/main.elf")
     image = firmware / "main.bin"
     content = (ROOT / image).read_bytes()
     if not 0 < len(content) <= 0x4000:
@@ -112,7 +112,7 @@ def main():
     parser.add_argument("--openocd", type=Path, default=ROOT.parent /
                         "J2_Ref/SuperH_DebugSpec/SW/openocd/build/src/openocd")
     args = parser.parse_args()
-    profile = load_board("tang-primer")
+    profile = load_board("tang-primer-udi")
     hz = int(profile["clockHz"])
     iterations = 300
     memory = args.memory
@@ -122,16 +122,16 @@ def main():
     subprocess.run(["make", "-C", "sw/ase"], cwd=ROOT, check=True)
     xip_base = "0x100f0000"
     extra = [f"DEBUG_XIP_BASE={xip_base}"] if memory == "xip" else []
-    subprocess.run(["make", "-C", "sw/coremark", "BOARD=tang-primer", f"MEMORY={memory}",
+    subprocess.run(["make", "-C", "sw/coremark", "BOARD=tang-primer-udi", f"MEMORY={memory}",
                     "RUN=performance", f"ITERATIONS={iterations}", f"J2_CLOCK_HZ={hz}",
                     f"CROSS={prefix}", *extra], cwd=ROOT, check=True)
-    base_dir = Path(f"build/sw/coremark/tang-primer/{hz}")
+    base_dir = Path(f"build/sw/coremark/tang-primer-udi/{hz}")
     suffix = f"-{memory}" if memory != "xip" else f"-debug-{xip_base}"
     firmware = base_dir / f"performance-{iterations}{suffix}"
     name = f"coremark-gdb-{memory}" if args.gdb else f"coremark-{args.seed}"
-    out = ROOT / "build/udi/tang-primer/probe" / name
+    out = ROOT / "build/tang-primer-udi/probe" / name
     out.mkdir(parents=True, exist_ok=True)
-    cmd = [args.openocd.resolve(), "-d3", "-f", "fpga/tang-primer/udi-openocd.cfg"]
+    cmd = [args.openocd.resolve(), "-d3", "-f", "fpga/tang-primer-udi/udi-openocd.cfg"]
     slot = xip_slot(list(cmd), prefix, firmware, out) if memory == "xip" else nullcontext()
     with serial.Serial(args.device or profile["uartDevice"], int(profile["uartBaud"]),
                        timeout=5, exclusive=True) as uart, slot:

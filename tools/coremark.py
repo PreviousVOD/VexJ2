@@ -115,7 +115,7 @@ def validate_cmt_interrupts(text, result):
     return count
 
 
-def program_loader(device, log_path, timeout):
+def program_loader(device, log_path, timeout, board="tang-primer"):
     """Capture boot and enter the loader before the previously installed app runs."""
     fd = os.open(device, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
     output = bytearray()
@@ -126,7 +126,7 @@ def program_loader(device, log_path, timeout):
         termios.tcsetattr(fd, termios.TCSANOW, attrs)
         termios.tcflush(fd, termios.TCIFLUSH)
         with log_path.with_suffix(".program.log").open("w") as log:
-            proc = subprocess.Popen(["python3", str(ROOT / "tools/fpga.py"), "--board", "tang-primer", "program"],
+            proc = subprocess.Popen(["python3", str(ROOT / "tools/fpga.py"), "--board", board, "program"],
                                     cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
             try:
                 deadline = time.monotonic() + timeout
@@ -225,7 +225,7 @@ def run_suite(args):
                                cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, check=True,
                                timeout=args.timeout + 180)
         else:
-            program_loader(device, log_path, 90)
+            program_loader(device, log_path, 90, board)
             import xip_image
             with log_path.open("w") as log, contextlib.redirect_stdout(log):
                 xip_image.upload(firmware / "flash.bin", device, False, COMPLETE, args.timeout)
@@ -272,7 +272,7 @@ def main():
         p.add_argument("--timeout", type=int, default=1800 if name == "sim" else 300,
                        help="Wall-clock timeout per seed set (simulated time is checked separately)")
         p.add_argument("--max-cycles", type=int, default=2000000000)
-        p.add_argument("--board", choices=("tang-primer", "wukong-v1"), default="tang-primer")
+        p.add_argument("--board", choices=("tang-primer", "tang-primer-udi", "wukong-v1"), default="tang-primer")
         p.add_argument("--device", help="override the Tang UART device")
         p.add_argument("--allow-short", action="store_true", help="Calibration only; not a reportable score")
     p = commands.add_parser("compare")

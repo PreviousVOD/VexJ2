@@ -18,9 +18,8 @@ object Generate_TangPrimer extends App {
   config.generateVerilog(
     new J2TangPrimer(
       socConfig,
-      forFpga    = forFpga,
-      usePll     = J2TangPrimerSoc.usePll(),
-      udiEnabled = sys.env.getOrElse("J2_UDI", "0") == "1"
+      forFpga = forFpga,
+      usePll  = J2TangPrimerSoc.usePll()
     )
   )
 }

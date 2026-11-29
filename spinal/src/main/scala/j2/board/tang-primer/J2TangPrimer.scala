@@ -11,7 +11,8 @@ final class J2TangPrimer(
     socConfig: J2SocConfig,
     forFpga: Boolean = false,
     usePll: Boolean = true,
-    udiEnabled: Boolean = false
+    udiEnabled: Boolean = false,
+    definitionName: String = "j2_tang_primer"
 ) extends Component {
   require(
     socConfig.memoryBytes == 0x800000 && socConfig.memoryBase % 0x800000 == 0,
@@ -23,7 +24,7 @@ final class J2TangPrimer(
     !forFpga || usePll || clockHz == 24000000,
     "PLL bypass runs at 24 MHz; set J2_CLOCK_HZ=24000000"
   )
-  setDefinitionName("j2_tang_primer")
+  setDefinitionName(definitionName)
   val io: Io = new Io
   class Io extends Bundle {
     val udi: J2UdiPins      = if (udiEnabled) slave(J2UdiPins()) else null
