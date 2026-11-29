@@ -3,7 +3,7 @@ ROOT   := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 TSRC   := $(ROOT)/sw/testrom/original
 OUT    := $(ROOT)/build/sw/stress
 CROSS  ?= $(if $(shell command -v sh-elf-gcc),sh-elf-,sh-none-elf-)
-ENDIAN := $(if $(findstring sh-none-elf,$(CROSS)),-mb,)
+ENDIAN := -mb
 CC     := $(CROSS)gcc
 TESTS  := testbra testmov2 testalu testshift testmul testmulconf testdiv testmacw testmacl
 OBJS   := $(OUT)/stress.o $(addprefix $(OUT)/,$(addsuffix .o,$(TESTS)))
@@ -24,3 +24,5 @@ $(OUT)/stress.lst: $(OUT)/stress.elf
 clean:
 	rm -rf $(OUT)
 .PHONY: all clean
+
+$(OBJS): $(shell command -v $(CC))

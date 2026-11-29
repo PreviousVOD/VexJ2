@@ -36,3 +36,5 @@ $(OUT)/main.lst: $(OUT)/main.elf
 	$(CROSS)objdump -d $< > $@
 
 $(OBJS): $(ROOT)/sw/include/cmt.h $(ROOT)/sw/include/scif.h
+
+$(OBJS): $(shell command -v $(CC))

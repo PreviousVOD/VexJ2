@@ -3,7 +3,7 @@ OUT ?= $(ROOT)/build/ase
 CROSS ?= $(ROOT)/tools/local/sh-none-elf/bin/sh-none-elf-
 .PHONY: all
 all: $(OUT)/monitor.bin $(OUT)/monitor.lst $(OUT)/monitor.shbin
-$(OUT)/monitor.elf: entry.S monitor.c ase.x Makefile
+$(OUT)/monitor.elf: entry.S monitor.c ase.x Makefile $(shell command -v $(CROSS)gcc)
 	mkdir -p $(OUT)
 	$(CROSS)gcc -m2 -mb -Os -Wall -Wextra -fno-leading-underscore -ffreestanding -fno-builtin -nostdlib -Wl,-Map,$(OUT)/monitor.map -T ase.x entry.S monitor.c -o $@
 $(OUT)/monitor.bin: $(OUT)/monitor.elf

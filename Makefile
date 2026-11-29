@@ -64,13 +64,15 @@ $(TOOL_SBT): $(TOOLCHAIN_SCRIPT)
 $(TOOL_VERILATOR): $(TOOLCHAIN_SCRIPT)
 	$(TOOLCHAIN_SCRIPT) verilator
 
-$(TOOL_SH_GCC): $(TOOLCHAIN_SCRIPT)
+# Check the multilib config even when a legacy compiler already occupies the path.
+.PHONY: check-sh-toolchain-config
+$(TOOL_SH_GCC): check-sh-toolchain-config
 	$(TOOLCHAIN_SCRIPT) sh-toolchain
 
 spinal-test spinal-generate: $(TOOL_SBT)
 spinal-microcode-verif reference-verif: $(TOOL_VERILATOR)
 $(TESTROM) $(TESTROM16550): fpga/$(BOARD)/board.h
-$(TESTROM) $(TESTROM16550) $(SIMTESTS): | $(TOOL_SH_GCC)
+$(TESTROM) $(TESTROM16550) $(SIMTESTS): $(TOOL_SH_GCC)
 
 spinal-test: microcode-data
 	cd $(SPINAL_DIR) && $(SBT) -batch test
@@ -153,7 +155,7 @@ peripheral-model-test:
 	build/verilog/peripheral_models_test
 
 .PHONY: ase-monitor udi-sim
-ase-monitor:
+ase-monitor: | $(TOOL_SH_GCC)
 	$(MAKE) -C sw/ase
 udi-sim: $(TOOL_SBT) ase-monitor
 	cd $(SPINAL_DIR) && $(SBT) -batch 'testOnly j2.core.udi.J2UdiSpec'

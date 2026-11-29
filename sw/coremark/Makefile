@@ -118,3 +118,5 @@ $(OBJS) $(SIM_OUT)/sim_entry.o: $(ROOT)/fpga/$(BOARD)/board.h $(ROOT)/tools/boar
 $(OBJS): $(ROOT)/sw/include/cmt.h $(ROOT)/sw/include/scif.h
 
 $(OBJS): $(ROOT)/sw/include/intc.h $(ROOT)/sw/include/j2_intc_regs.h
+
+$(OBJS) $(SIM_OUT)/sim_entry.o: $(shell command -v $(CC))

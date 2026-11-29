@@ -4,7 +4,7 @@ BOARD_DIR := $(ROOT)/fpga/$(BOARD)
 OUT ?= $(ROOT)/build/$(BOARD)/app-xip
 J2_SRAM_BYTES := $(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get sramBytes)
 CROSS ?= $(if $(shell command -v sh-elf-gcc),sh-elf-,sh-none-elf-)
-ENDIAN := $(if $(findstring sh-none-elf,$(CROSS)),-mb,)
+ENDIAN := -mb
 CC := $(CROSS)gcc
 CFLAGS := -m2 $(ENDIAN) -Os -Wall -ffreestanding -fno-builtin -nostdlib \
 	-I$(BOARD_DIR) -include $(BOARD_DIR)/board.h -I$(ROOT)/sw/include -I$(ROOT)/sw/bootrom \
@@ -57,3 +57,5 @@ $(OBJS): $(ROOT)/fpga/$(BOARD)/board.h $(ROOT)/tools/board_config.py
 $(OBJS): $(ROOT)/sw/include/cmt.h $(ROOT)/sw/include/scif.h
 
 $(OBJS): $(ROOT)/sw/include/intc.h $(ROOT)/sw/include/j2_intc_regs.h
+
+$(OBJS): $(shell command -v $(CC))

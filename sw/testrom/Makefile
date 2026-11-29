@@ -1,11 +1,9 @@
 # Build the original J-Core CPU test ROM into build/sw/testrom.
-# CROSS defaults to Debian's sh-elf- (big-endian); the repository-local
-# sh-none-elf- toolchain also works (it defaults to little-endian, so -mb).
 ROOT    := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 SRC     := $(ROOT)/sw/testrom/original
 OUT     := $(ROOT)/build/sw/testrom
 CROSS   ?= $(if $(shell command -v sh-elf-gcc),sh-elf-,sh-none-elf-)
-ENDIAN  := $(if $(findstring sh-none-elf,$(CROSS)),-mb,)
+ENDIAN  := -mb
 CC      := $(CROSS)gcc
 BOARD ?= tang-primer
 BOARD_DIR := $(ROOT)/fpga/$(BOARD)
@@ -65,3 +63,5 @@ clean:
 $(OBJS): $(ROOT)/sw/testrom/pio_compat.h $(ROOT)/sw/include/pio.h
 
 $(OBJS): $(BOARD_DIR)/board.h
+
+$(OBJS): $(shell command -v $(CC))

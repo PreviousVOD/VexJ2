@@ -27,8 +27,7 @@ HELP2MAN_VER=1.49.3
 FLEX_VER=2.6.4
 BISON_VER=3.8.2
 VERILATOR_VER=5.032
-BINUTILS_VER=2.43.1
-GCC_VER=13.3.0
+CTNG_VER=1.29.0
 YOSYS_VER=0.70
 GNAT_VER=15.3.0-1
 GHDL_VER=6.0.0
@@ -78,7 +77,9 @@ build_sbt() {
   done_stamp sbt-$SBT_VER
 }
 
-build_flex() {
+build_flex() (
+  exec 8>"$BUILD/flex.lock"
+  flock 8
   on_system flex && return
   stamp flex-$FLEX_VER && return
   fetch https://github.com/westes/flex/releases/download/v$FLEX_VER/flex-$FLEX_VER.tar.gz flex-$FLEX_VER.tar.gz
@@ -86,9 +87,11 @@ build_flex() {
   log "build flex $FLEX_VER"
   (cd "$BUILD/flex" && ./configure --prefix="$PREFIX" --disable-nls && make -j"$JOBS" && make install)
   done_stamp flex-$FLEX_VER
-}
+)
 
-build_help2man() {  # verilator's install builds man pages with it
+build_help2man() (  # Shared by Verilator and crosstool-NG.
+  exec 8>"$BUILD/help2man.lock"
+  flock 8
   on_system help2man && return
   stamp help2man-$HELP2MAN_VER && return
   fetch https://ftp.gnu.org/gnu/help2man/help2man-$HELP2MAN_VER.tar.xz help2man-$HELP2MAN_VER.tar.xz
@@ -96,9 +99,11 @@ build_help2man() {  # verilator's install builds man pages with it
   log "build help2man $HELP2MAN_VER"
   (cd "$BUILD/help2man" && ./configure --prefix="$PREFIX" && make && make install)
   done_stamp help2man-$HELP2MAN_VER
-}
+)
 
-build_bison() {
+build_bison() (
+  exec 8>"$BUILD/bison.lock"
+  flock 8
   on_system bison && return
   stamp bison-$BISON_VER && return
   fetch https://ftp.gnu.org/gnu/bison/bison-$BISON_VER.tar.xz bison-$BISON_VER.tar.xz
@@ -106,7 +111,7 @@ build_bison() {
   log "build bison $BISON_VER"
   (cd "$BUILD/bison" && ./configure --prefix="$PREFIX" --disable-nls && make -j"$JOBS" && make install)
   done_stamp bison-$BISON_VER
-}
+)
 
 build_verilator() {
   local installed=
@@ -163,38 +168,75 @@ build_ghdl() {
   done_stamp ghdl-$GHDL_VER
 }
 
-install_sh_toolchain() {
-  local sh_prefix=$PREFIX/sh-none-elf
-  [[ -x $sh_prefix/bin/sh-none-elf-gcc ]] && return
-  fetch https://ftp.gnu.org/gnu/binutils/binutils-$BINUTILS_VER.tar.xz binutils-$BINUTILS_VER.tar.xz
-  fetch https://ftp.gnu.org/gnu/gcc/gcc-$GCC_VER/gcc-$GCC_VER.tar.xz gcc-$GCC_VER.tar.xz
-  rm -rf "$sh_prefix"
-  mkdir -p "$sh_prefix"
-
-  unpack binutils-$BINUTILS_VER.tar.xz binutils-sh
-  mkdir -p "$BUILD/binutils-sh/_build"
-  log "build binutils $BINUTILS_VER for SH-2"
-  (cd "$BUILD/binutils-sh/_build" && ../configure \
-     --prefix="$sh_prefix" --target=sh-elf --program-prefix=sh-none-elf- \
-     --disable-nls --disable-werror --disable-multilib --disable-gdb --disable-sim \
-     && make -j"$JOBS" && make install)
-
-  unpack gcc-$GCC_VER.tar.xz gcc-sh
-  log "download GCC $GCC_VER prerequisites"
-  (cd "$BUILD/gcc-sh" && ./contrib/download_prerequisites)
-  mkdir -p "$BUILD/gcc-sh/_build"
-  log "build GCC $GCC_VER for big-endian SH-2"
-  (cd "$BUILD/gcc-sh/_build" && export PATH="$sh_prefix/bin:$PATH" && ../configure \
-     --prefix="$sh_prefix" --target=sh-elf --program-prefix=sh-none-elf- \
-     --with-cpu=m2 --with-newlib --without-headers --with-gnu-as --with-gnu-ld \
-     --enable-languages=c --disable-multilib --disable-nls --disable-shared \
-     --disable-threads --disable-libssp --disable-libgomp --disable-libatomic \
-     --disable-libquadmath \
-     && make -j"$JOBS" all-gcc all-target-libgcc \
-     && make install-gcc install-target-libgcc)
-  "$sh_prefix/bin/sh-none-elf-gcc" -dumpversion
-  done_stamp sh-toolchain-$BINUTILS_VER-$GCC_VER
+# Some minimal Debian installations supply mawk and libtoolize only.
+build_ct_host_tool() {
+  local name=$1 version=$2 checksum=$3
+  command -v "$name" >/dev/null && return
+  local archive=$name-$version.tar.xz
+  fetch "https://ftp.gnu.org/gnu/$name/$archive" "$archive"
+  printf '%s  %s\n' "$checksum" "$DL/$archive" | sha256sum -c -
+  unpack "$archive" "$name"
+  (cd "$BUILD/$name" && ./configure --prefix="$PREFIX" && make -j"$JOBS" && make install)
 }
+
+install_sh_toolchain() (
+  local config=$TP/sh-multilib.config
+  local active=$PREFIX/sh-none-elf
+  local work=$BUILD/sh-multilib
+  local ct_dir=$BUILD/crosstool-ng-$CTNG_VER
+  local archive=crosstool-ng-$CTNG_VER.tar.xz
+  local stamp
+  stamp=$(sha256sum < "$config")
+  stamp="$CTNG_VER-${stamp%% *}"
+  mkdir -p "$work"
+  exec 9>"$work/install.lock"
+  flock 9
+  if [[ -x $active/bin/sh-none-elf-gcc && -x $active/bin/sh-none-elf-g++ &&
+        -x $active/bin/sh-none-elf-gdb && -f $active/.j2-multilib ]] &&
+     [[ $(< "$active/.j2-multilib") == "$stamp" ]]; then
+    return
+  fi
+
+  if [[ ! -f $ct_dir/.built || ! -x $ct_dir/ct-ng ]]; then
+    build_flex
+    build_bison
+    build_help2man
+    build_ct_host_tool gawk 5.3.1 694db764812a6236423d4ff40ceb7b6c4c441301b72ad502bb5c27e00cd56f78
+    build_ct_host_tool libtool 2.5.4 f81f5860666b0bc7d84baddefa60d1cb9fa6fceb2398cc3baca6afaa60266675
+    fetch "https://github.com/crosstool-ng/crosstool-ng/releases/download/crosstool-ng-$CTNG_VER/$archive" "$archive"
+    printf '%s  %s\n' 1e0c5efcf2af674993b74a1783fe78727c8d34b500ebab07eb1bb0a45c8fcc87 "$DL/$archive" | sha256sum -c -
+    unpack "$archive" "crosstool-ng-$CTNG_VER"
+    (cd "$ct_dir" && ./configure --enable-local && make -j"$JOBS")
+    touch "$ct_dir/.built"
+  fi
+
+  # ct-ng cleans its prefix before a build. Always give it a private install.
+  local install
+  install=$(mktemp -d "$PREFIX/sh-multilib.XXXXXXXX")
+  export J2_CT_INSTALL=$install J2_CT_DOWNLOADS=$DL
+  unset MAKEFLAGS MFLAGS MAKELEVEL
+  cp "$config" "$work/.config"
+  (cd "$work" && "$ct_dir/ct-ng" olddefconfig && "$ct_dir/ct-ng" "build.$JOBS")
+  python3 "$TP/check-sh-multilib.py" "$install"
+  printf '%s\n' "$stamp" > "$install/.j2-multilib"
+
+  # Save the pre-ct-ng directory on the first migration. Subsequent updates
+  # replace the public symlink atomically and keep older compilers usable.
+  local link=$PREFIX/.sh-none-elf.next
+  ln -sfnT "${install##*/}" "$link"
+  if [[ -d $active && ! -L $active ]]; then
+    local previous
+    previous=$(mktemp -d "$PREFIX/sh-previous.XXXXXXXX")
+    mv -T "$active" "$previous"
+    if ! mv -Tf "$link" "$active"; then
+      mv -T "$previous" "$active"
+      return 1
+    fi
+    log "previous SH compiler saved in $previous"
+  else
+    mv -Tf "$link" "$active"
+  fi
+)
 
 ALL=(sbt flex bison verilator yosys ghdl sh-toolchain)
 for c in "${@:-${ALL[@]}}"; do

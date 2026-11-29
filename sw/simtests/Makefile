@@ -4,13 +4,13 @@ ROOT   := $(abspath $(dir $(lastword $(MAKEFILE_LIST)))/../..)
 SRC    := $(ROOT)/sw/simtests/original
 OUT    := $(ROOT)/build/sw/simtests
 CROSS  ?= $(if $(shell command -v sh-elf-gcc),sh-elf-,sh-none-elf-)
-ENDIAN := $(if $(findstring sh-none-elf,$(CROSS)),-mb,)
+ENDIAN := -mb
 CC     := $(CROSS)gcc
 TESTS  := interrupts rte
 
 all: $(addprefix $(OUT)/,$(addsuffix .bin,$(TESTS)) $(addsuffix .lst,$(TESTS)))
 
-$(OUT)/%.o: $(SRC)/%.S
+$(OUT)/%.o: $(SRC)/%.S $(shell command -v $(CC))
 	@mkdir -p $(@D)
 	$(CC) -m2 $(ENDIAN) -g -Wall -I$(SRC) -c $< -o $@
 $(OUT)/%.elf: $(OUT)/%.o

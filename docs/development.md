@@ -10,18 +10,38 @@ ignored `build/` directories.
 ## Toolchain
 
 Run `make toolchain` to populate `tools/local` with sbt 1.10.7, Verilator
-5.032, and a big-endian SH-2 GCC 13.3.0/binutils 2.43.1 cross-toolchain using
-the `sh-none-elf-` prefix. The individual targets are `toolchain-sbt`,
-`toolchain-verilator`, and `toolchain-sh`. Downloads and build trees are cached
-under `tools/third_party/`; no root privileges or external source tarballs are
-required. Scala, simulation, and firmware targets bootstrap their respective
-tools automatically. Verilator 5.032 is intentional: newer releases are not
-currently compatible with SpinalHDL 1.14.2's generated simulation wrapper.
+5.032 and the SuperH cross-toolchain. The individual targets are
+`toolchain-sbt`, `toolchain-verilator` and `toolchain-sh`. Downloads and
+build trees are cached under `tools/third_party/`. Scala, simulation and
+firmware targets bootstrap their respective tools automatically.
+
+`make toolchain-sh` builds the generic `sh-unknown-elf` sample from
+crosstool-NG 1.29.0 with cross-GDB enabled. The release selects GCC 16.2.0
+(C and C++), binutils 2.47, GDB 17.2 and Newlib 4.6.0.20260123. The
+sample supplies the SuperH multilib selection and defaults to little-endian.
+GCC shares compatible runtime libraries between CPU variants. Use
+`sh-none-elf-gcc -print-multi-lib` to list the installed variants and
+`-print-multi-directory` with CPU and endian flags to see which one is selected.
+VexJ2 firmware selects `-m2 -mb` for compilation and linking.
+`-m2 -ml` selects the little-endian SH-2 runtime. Both `sh-unknown-elf-`
+and the project's `sh-none-elf-` prefix are available after sourcing
+`tools/env.sh`. [Project defconfig](../tools/third_party/sh-multilib.config) ·
+[Upstream sample](https://github.com/crosstool-ng/crosstool-ng/blob/crosstool-ng-1.29.0/samples/sh-unknown-elf/crosstool.config)
+
+Before activation the bootstrap links a C++ probe against the target libraries
+for each supported CPU and byte order, checks both SH-2 division helpers and
+opens the SH-2 binaries in cross-GDB. To repeat the checks, run
+`python3 tools/third_party/check-sh-multilib.py tools/local/sh-none-elf`.
+On first migration the previous compiler is saved in `tools/local/sh-previous.*`.
+Existing callers continue to use `tools/local/sh-none-elf/bin`.
 
 Host prerequisites are Java 21, gcc/g++, make, autoconf, m4, perl, python3,
-curl, wget, and Verilator's documented build dependencies. Source
-`tools/env.sh` to use the repository-local tools in a shell. Scalafmt 3.8.4 is
-available through sbt; run `scalafmtAll` in `spinal/` after Scala edits. The
+curl, wget, and Verilator's documented build dependencies. The SH bootstrap
+also uses GNU make, makeinfo (texinfo), ncurses development headers, rsync,
+flock, host Python development files for GDB, and the standard GNU archive
+tools. It builds GNU awk and libtool locally if missing. Verilator is pinned
+to 5.032 for compatibility with SpinalHDL 1.14.2. Scalafmt 3.8.4 is
+available through sbt. Run `scalafmtAll` in `spinal/` after Scala edits. The
 optional VHDL reference build can install GHDL with
 `tools/third_party/build-tools.sh ghdl`.
 
