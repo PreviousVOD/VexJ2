@@ -45,7 +45,10 @@ class BoardConfigSpec extends munit.FunSuite {
             "J2_CORE_CONTROL_BASE" -> J2WukongQuadSoc.coreControlBase
           )
         else Seq.empty
-      val assertions = (settings ++ irqs ++ quad)
+      val tang =
+        if (board.startsWith("tang-primer")) Seq("J2_I2C_BASE" -> J2TangPrimerSoc.i2cBase)
+        else Seq.empty
+      val assertions = (settings ++ irqs ++ quad ++ tang)
         .map { case (name, expected) =>
           s"""_Static_assert($name == ${expected}ULL, "$name");"""
         }

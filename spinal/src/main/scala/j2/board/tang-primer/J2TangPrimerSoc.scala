@@ -13,12 +13,27 @@ import spinal.lib.io.TriStateArray
 import j2.core.udi.J2UdiPins
 
 object J2TangPrimerSoc {
+  val i2cBase: BigInt = 0x40005000L
+
   def config(environment: Map[String, String] = sys.env): J2SocConfig = J2SocConfig(
     clockHz = environment.get("J2_CLOCK_HZ").fold(32000000)(s => Integer.decode(s).intValue),
     udiIdcode = environment
       .get("J2_UDI_IDCODE")
       .fold(J2CoreConfig.defaultUdiIdcode)(s => BigInt(java.lang.Long.decode(s).longValue)),
-    interruptSources  = Seq("CMT0", "CMT1", "SCIF_ERI", "SCIF_RXI", "SCIF_TXI", "SCIF_BRI", "PIO"),
+    interruptSources = Seq(
+      "CMT0",
+      "CMT1",
+      "SCIF_ERI",
+      "SCIF_RXI",
+      "SCIF_TXI",
+      "SCIF_BRI",
+      "PIO",
+      "I2C_TXI",
+      "I2C_TEI",
+      "I2C_RXI",
+      "I2C_NAKI",
+      "I2C_STPI"
+    ),
     scifFifoDepth     = 4,
     xipCacheBytes     = 4096,
     xipCacheLineBytes = 32,
@@ -41,6 +56,7 @@ final class J2TangPrimerSoc(config: J2SocConfig, udiEnabled: Boolean = false) ex
     val uartRx: Bool           = in Bool ()
     val uartTx: Bool           = out Bool ()
     val gpio: TriStateArray    = master(TriStateArray(32))
+    val i2c: TriStateArray     = master(TriStateArray(2)) // SCL at bit 0, SDA at bit 1
     val spiCs: Bool            = out Bool ()
     val spiClk: Bool           = out Bool ()
     val spiData: TriStateArray = master(TriStateArray(4))
@@ -54,7 +70,8 @@ final class J2TangPrimerSoc(config: J2SocConfig, udiEnabled: Boolean = false) ex
     SizeMapping(config.scifBase, 0x1000),
     SizeMapping(config.spiControlBase, 0x1000), // Application flash control
     SizeMapping(config.cmtBase, 0x1000),
-    SizeMapping(config.xipCacheControlBase, 0x1000) // XIP cache control
+    SizeMapping(config.xipCacheControlBase, 0x1000), // XIP cache control
+    SizeMapping(J2TangPrimerSoc.i2cBase, 0x1000)
   )
   require(!SizeMapping.verifyOverlapping(apbMappings), "board peripheral windows overlap")
   // One BIU owns this board's peripheral domain; unmapped APB addresses fault.
@@ -77,6 +94,7 @@ final class J2TangPrimerSoc(config: J2SocConfig, udiEnabled: Boolean = false) ex
   private val sram  = new J2Sram(config.sramBytes)
   private val uart  = new J2SCIF(config.scifFifoDepth)
   private val cmt   = new J2CMT
+  private val i2c   = new j2_i2c
   private val pio   = new J2PIO
   private val flash = new J2CachedSpiFlash(config.xipCache, config.flashOffset)
   private val matrix = new Ahb5RoutingMatrix(
@@ -110,6 +128,7 @@ final class J2TangPrimerSoc(config: J2SocConfig, udiEnabled: Boolean = false) ex
   J2Apb.connect(peripheralBus.io.outputs(2), flash.io.control)
   J2Apb.connect(peripheralBus.io.outputs(3), cmt.io.bus)
   J2Apb.connect(peripheralBus.io.outputs(4), flash.io.cacheControl)
+  J2Apb.connect(peripheralBus.io.outputs(5), i2c.io.bus)
 
   // This board owns the physical requests; properties define their firmware-visible order.
   private val interruptSignals = Map(
@@ -119,7 +138,12 @@ final class J2TangPrimerSoc(config: J2SocConfig, udiEnabled: Boolean = false) ex
     "SCIF_RXI" -> uart.io.interrupt(1),
     "SCIF_TXI" -> uart.io.interrupt(2),
     "SCIF_BRI" -> uart.io.interrupt(3),
-    "PIO" -> pio.io.interrupt
+    "PIO" -> pio.io.interrupt,
+    "I2C_TXI" -> i2c.io.interrupt(0),
+    "I2C_TEI" -> i2c.io.interrupt(1),
+    "I2C_RXI" -> i2c.io.interrupt(2),
+    "I2C_NAKI" -> i2c.io.interrupt(3),
+    "I2C_STPI" -> i2c.io.interrupt(4)
   )
   require(
     config.interruptSources.toSet == interruptSignals.keySet,
@@ -130,6 +154,11 @@ final class J2TangPrimerSoc(config: J2SocConfig, udiEnabled: Boolean = false) ex
   cpu.io.nmi                 := True
   uart.io.uart.rxd           := io.uartRx
   io.uartTx                  := uart.io.uart.txd
+  io.i2c.write               := 0
+  io.i2c.writeEnable(0)      := i2c.io.sclDriveLow
+  io.i2c.writeEnable(1)      := i2c.io.sdaDriveLow
+  i2c.io.scl                 := io.i2c.read(0)
+  i2c.io.sda                 := io.i2c.read(1)
   io.gpio <> pio.io.gpio
   io.spiCs  := flash.io.spi.cs
   io.spiClk := flash.io.spi.clk

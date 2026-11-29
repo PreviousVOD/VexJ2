@@ -119,6 +119,11 @@ class J2I2CSpec extends munit.FunSuite {
     var nack: Boolean                       = false
     var ticks: Int                          = 0
     val rises: ArrayBuffer[Int]             = ArrayBuffer.empty[Int]
+    val dataHolds: ArrayBuffer[Int]         = ArrayBuffer.empty[Int]
+    val dataSetups: ArrayBuffer[Int]        = ArrayBuffer.empty[Int]
+    private var lowSince                    = 0
+    private var dataChange                  = -1
+    private var oldDriveLow                 = false
     private var oldClock                    = true
     private var oldData                     = true
     private var inFrame                     = false
@@ -128,6 +133,14 @@ class J2I2CSpec extends munit.FunSuite {
     private var sending                     = false
     def observe(clock: Boolean, data: Boolean): Unit = {
       ticks += 1
+      val driveLow = r.dut.io.sdaDriveLow.toBoolean
+      if (!clock && oldClock) lowSince = ticks
+      if (!clock && driveLow != oldDriveLow) {
+        dataChange = ticks
+        dataHolds += ticks - lowSince
+      }
+      if (clock && !oldClock && dataChange >= lowSince) dataSetups += ticks - dataChange
+      oldDriveLow = driveLow
       if (clock && oldClock && data != oldData) {
         inFrame = !data
         if (data) stops += 1 else starts += 1
@@ -247,12 +260,28 @@ class J2I2CSpec extends munit.FunSuite {
         r.write(0, 0xb0 | code)
         r.write(4, 0xbd)
         r.write(0x18, 0xa0)
-        r.flags(0xc0)
+        // APB is idle after the write. Free-running PCLK must clock the whole frame.
+        r.waitCycles(11 * divisor)
+        assertEquals(peer.frames.toList, List((0xa0, true)))
+        assertEquals(r.read(0x10) & 0xc0, 0xc0)
+        val lowClocks  = divisor / 2
+        val holdClocks = (lowClocks + 3) / 4
+        assert(peer.dataHolds.size >= 3)
+        assertEquals(peer.dataHolds.min, holdClocks, s"SDA hold at CKS=$code, NF2CYC=$filter")
+        assert(peer.dataHolds.max <= holdClocks + 1, s"late data at CKS=$code")
+        assert(peer.dataSetups.min >= lowClocks - holdClocks - 1, s"short SDA setup at CKS=$code")
+        assertEquals(peer.starts, 1)
         assertEquals(
           peer.rises.sliding(2).map(edges => edges(1) - edges(0)).toList,
           List.fill(8)(divisor),
           s"CKS=$code filter=$filter"
         )
+        // Let the byte boundary stretch past the divider expiry before supplying bit 7.
+        val setupCount = peer.dataSetups.size
+        r.write(0x18, 0x55)
+        r.flags(0xc0)
+        assertEquals(peer.frames.toList, List((0xa0, true), (0x55, true)))
+        assert(peer.dataSetups(setupCount) >= lowClocks - holdClocks - 1)
         r.write(4, 0x3d)
         r.flags(8)
         r.write(0x10, 0)
@@ -304,27 +333,73 @@ class J2I2CSpec extends munit.FunSuite {
     }
   }
 
-  test("two-sample filter rejects a one-clock SDA pulse") {
+  test("NF2CYC requires two or three consecutive peripheral-clock samples") {
     run { r =>
       r.write(0, 0x80)
-      for (filter <- 0 to 1) {
+      for (filter <- 0 to 1; width <- 1 to 3) {
         r.write(0x20, filter)
         r.b.PADDR #= 4
         r.pullData = true
-        r.tick()
+        r.waitCycles(width)
         r.pullData = false
         val busy = (0 until 10).map { _ =>
           r.tick()
           (r.b.PRDATA.toLong & 0x80000000L) != 0
         }
-        assertEquals(busy.contains(true), filter == 0)
+        assertEquals(busy.contains(true), width >= 2 + filter)
       }
-      r.pullData = true
-      r.waitCycles(10)
-      assertEquals(r.read(4) & 0x80, 0x80)
-      r.pullData = false
-      r.waitCycles(10)
-      assertEquals(r.read(4) & 0x80, 0)
+    }
+  }
+
+  test("target accepts table 33.18 minimum input timings at 32 MHz") {
+    run { r =>
+      r.write(0, 0x80)
+      r.write(0x14, 0x74)
+      // Rounded up to PCLK cycles: period 32, high 13, low 15, data setup 2.
+      for (filter <- 0 to 1; (low, high) <- Seq((19, 13), (15, 17))) {
+        r.write(0x20, filter)
+        r.pullData = true // Initial START hold.
+        r.waitCycles(3)
+        r.pullClock = true
+        r.waitCycles(low)
+        r.pullClock = false
+        r.waitCycles(3)
+        r.pullData = false // STOP setup.
+        r.waitCycles(5)
+        r.pullData = true // Bus free to next START.
+        r.waitCycles(high - 8)
+        r.pullClock = true
+        r.pullData = false
+        r.waitCycles(low)
+        r.pullClock = false
+        r.waitCycles(3)
+        r.pullData = true // Repeated START setup, after a partial address.
+        r.waitCycles(high - 3)
+        for (bit <- 7 to 0 by -1) {
+          r.pullClock = true
+          r.pullData = ((0x74 >> bit) & 1) != 0 // Change SDA on SCL falling (zero hold).
+          r.waitCycles(low - 2)
+          r.pullData = !r.pullData // Present the correct bit two clocks before SCL rising.
+          r.waitCycles(2)
+          r.pullClock = false
+          r.waitCycles(high)
+        }
+        r.pullClock = true
+        r.pullData = false
+        r.waitCycles(low)
+        assert(!r.sda)
+        r.pullClock = false
+        r.waitCycles(high)
+        r.pullClock = true
+        r.waitCycles(low)
+        assertEquals(r.read(0x1c), 0x74)
+        r.pullData = true
+        r.waitCycles(low)
+        r.pullClock = false
+        r.waitCycles(3)
+        r.pullData = false // STOP
+        r.waitCycles(5)
+      }
     }
   }
 

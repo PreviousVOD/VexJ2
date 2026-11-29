@@ -10,7 +10,7 @@ with the [toolchain](development.md#toolchain) installed.
 ## Board integration
 
 `J2TangPrimerSoc` directly instantiates Tang's CPU, ROM/SRAM, buses, boot SCIF,
-CMT, 32-bit GPIO and cached application SPI flash. SCIF, CMT, SPI control and
+CMT, 32-bit GPIO, I²C and cached application SPI flash. SCIF, CMT, SPI control and
 cache control addresses come from `scifBase`, `cmtBase`, `spiControlBase` and
 `xipCacheControlBase` in the board profile; `scifFifoDepth=4` selects four-byte
 TX/RX FIFOs. `J2TangPrimer` supplies pads, clocks/reset and SDRAM. Native simulation
@@ -40,6 +40,7 @@ flowchart LR
   GPIO -->|bits 0–2| LED[Onboard RGB LED]
   PB --> UART[J2SCIF<br/>0x40001000]
   PB -->|flash control| CTRL[J2SpiFlash control<br/>0x40002000]
+  PB --> I2C[j2_i2c<br/>0x40005000]
   PB --> TIMER[J2CMT<br/>0x40003000]
   PB -->|cache control| CACHE
   CTRL -->|APB| XIP
@@ -69,6 +70,17 @@ FPGA outputs are under `build/fpga/tang-primer/`.
 The SDRAM controller is reached through a native AHB endpoint and its BMB
 port; there is no Wishbone stage. Current bus architecture and validation are
 recorded in [native AHB memory paths](ahb-memory.md).
+
+## I²C header
+
+Both `tang-primer` and `tang-primer-udi` map `j2_i2c` at `J2_I2C_BASE` (`0x40005000`). Use byte accesses through `J2_I2C_REG8(J2_I2C_BASE, offset)`. The five interrupt sources TXI, TEI, RXI, NAKI and STPI occupy INTC indices 7–11 and vectors 71–75, in that order. [I²C programming guide](j2_i2c.md)
+
+| Signal | J2 header | Board net | FPGA ball |
+|---|---|---|---|
+| SCL | Pin 2 | B24_N | A4 |
+| SDA | Pin 4 | B24_P | A3 |
+
+Both pads are open-drain LVCMOS33 with weak internal pull-ups. [Board schematic, sheet 2](LicheeTang+RV.pdf)
 
 ## Application flash
 

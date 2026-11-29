@@ -33,6 +33,8 @@ final class J2TangPrimer(
     val uartRx: Bool        = in Bool ()
     val uartTx: Bool        = out Bool ()
     val rgbLed: Bits        = inout(Analog(Bits(3 bits)))
+    val i2cScl: Bool        = inout(Analog(Bool()))
+    val i2cSda: Bool        = inout(Analog(Bool()))
     val spiClk: Bool        = out Bool ()
     val spiCs: Bool         = out Bool ()
     val spiData: Bits       = inout(Analog(Bits(4 bits)))
@@ -47,6 +49,8 @@ final class J2TangPrimer(
   io.uartRx.setName("uart_rx")
   io.uartTx.setName("uart_tx")
   io.rgbLed.setName("rgb_led")
+  io.i2cScl.setName("i2c_scl")
+  io.i2cSda.setName("i2c_sda")
   io.spiClk.setName("spi_clk")
   io.spiCs.setName("spi_cs")
   io.spiData.setName("spi_data")
@@ -102,6 +106,9 @@ final class J2TangPrimer(
   for (bit <- ledPads.indices)
     Eg4IoBuf.connect(ledPads(bit), soc.io.gpio, bit, io.rgbLed(bit))
   soc.io.gpio.read(soc.io.gpio.read.high downto io.rgbLed.getWidth) := 0
+
+  Eg4IoBuf.connect(new Eg4IoBuf, soc.io.i2c, 0, io.i2cScl)
+  Eg4IoBuf.connect(new Eg4IoBuf, soc.io.i2c, 1, io.i2cSda)
 
   io.spiClk                      := soc.io.spiClk
   io.spiCs                       := soc.io.spiCs

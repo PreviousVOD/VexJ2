@@ -19,6 +19,7 @@
 #define J2_CMT_BASE               0x40003000
 #define J2_SPI_CONTROL_BASE       0x40002000
 #define J2_XIP_CACHE_CONTROL_BASE 0x40004000
+#define J2_I2C_BASE               0x40005000
 
 #define J2_SRAM_BYTES                0x00008000
 #define J2_MEMORY_BASE               0x80000000
@@ -31,7 +32,7 @@
 #define J2_CONFIGURATION_SLOT_BYTES  0
 #define J2_FLASH_MICRON              0
 
-#define J2_INTC_SOURCE_COUNT 7
+#define J2_INTC_SOURCE_COUNT 12
 #define J2_IRQ_CMT0          0
 #define J2_IRQ_CMT1          1
 #define J2_IRQ_SCIF_ERI      2
@@ -39,6 +40,11 @@
 #define J2_IRQ_SCIF_TXI      4
 #define J2_IRQ_SCIF_BRI      5
 #define J2_IRQ_PIO           6
+#define J2_IRQ_I2C_TXI       7
+#define J2_IRQ_I2C_TEI       8
+#define J2_IRQ_I2C_RXI       9
+#define J2_IRQ_I2C_NAKI      10
+#define J2_IRQ_I2C_STPI      11
 
 #define J2_VECTOR_CMT0     (64 + J2_IRQ_CMT0)
 #define J2_VECTOR_CMT1     (64 + J2_IRQ_CMT1)
@@ -47,5 +53,10 @@
 #define J2_VECTOR_SCIF_TXI (64 + J2_IRQ_SCIF_TXI)
 #define J2_VECTOR_SCIF_BRI (64 + J2_IRQ_SCIF_BRI)
 #define J2_VECTOR_PIO      (64 + J2_IRQ_PIO)
+#define J2_VECTOR_I2C_TXI  (64 + J2_IRQ_I2C_TXI)
+#define J2_VECTOR_I2C_TEI  (64 + J2_IRQ_I2C_TEI)
+#define J2_VECTOR_I2C_RXI  (64 + J2_IRQ_I2C_RXI)
+#define J2_VECTOR_I2C_NAKI (64 + J2_IRQ_I2C_NAKI)
+#define J2_VECTOR_I2C_STPI (64 + J2_IRQ_I2C_STPI)
 
 #endif

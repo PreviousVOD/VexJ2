@@ -6,7 +6,7 @@ import spinal.core._
 import spinal.lib._
 import scala.language.postfixOps
 
-/** Byte-oriented SH7216 IIC3 model. Board pads must only drive zero or high impedance. */
+/** Byte-oriented SH7216 IIC3 model. Instantiate in the APB PCLK domain (Pφ). */
 final class j2_i2c extends Component {
   class Io extends Bundle {
     val bus: Apb4         = slave(J2Apb())
@@ -43,13 +43,14 @@ final class j2_i2c extends Component {
   private val txData          = Reg(Bits(8 bits)) init 255
   private val txPending       = RegInit(False)
   private val rxData          = Reg(Bits(8 bits)) init 255
-  private val filterTwo       = RegInit(False)
+  private val filterLong       = RegInit(False)
 
   private def filtered(pin: Bool): Bool = {
     val sample   = BufferCC(pin, init = True, bufferDepth = 2)
     val previous = RegNext(sample) init True
+    val oldest   = RegNext(previous) init True
     val result   = RegInit(True)
-    when(!filterTwo || previous === sample)(result := sample)
+    when(previous === sample && (!filterLong || oldest === sample))(result := sample)
     result
   }
   private val scl         = filtered(io.scl)
@@ -86,7 +87,7 @@ final class j2_i2c extends Component {
     is(0x14)(io.bus.PRDATA(31 downto 24) := address ## False)
     is(0x18)(io.bus.PRDATA(31 downto 24) := txData)
     is(0x1c)(io.bus.PRDATA(31 downto 24) := rxData)
-    is(0x20)(io.bus.PRDATA(24)           := filterTwo)
+    is(0x20)(io.bus.PRDATA(24)           := filterLong)
   }
   when(write(0x00)) {
     control := data
@@ -113,7 +114,7 @@ final class j2_i2c extends Component {
     rxFull      := False
     observed(5) := False
   }
-  when(write(0x20))(filterTwo := data(0))
+  when(write(0x20))(filterLong := data(0))
 
   // The holding and shift registers permit software to queue the following byte.
   private val shift    = Reg(Bits(8 bits)) init 0
@@ -156,10 +157,14 @@ final class j2_i2c extends Component {
       .map(n => U(n - 1, 8 bits))
   )
   private val reload = halfPeriods(control(3 downto 0).asUInt)
-  // Two synchronizer stages and the input filter delay observation of a released clock.
-  private val highReload = reload - Mux(filterTwo, U(4, 8 bits), U(3, 8 bits))
+  // Compensate the synchronized, filtered SCL feedback in the high phase.
+  private val highReload = reload - Mux(filterLong, U(5, 8 bits), U(4, 8 bits))
   private val timer      = Reg(UInt(8 bits)) init 0
   private val elapsed    = timer === 0
+  // IIC3 figures 19.5–19.6 place SDA transitions inside SCL low. J2 uses
+  // the first quarter of the CKS-selected low phase to hold the previous bit.
+  private val dataPhase     = reload - (reload >> 2)
+  private val canChangeData = !scl && timer <= dataPhase
   // Start timing high phases when the resolved clock rises, including after clock stretching.
   private val waitingHigh =
     phase === Master.bitHigh || phase === Master.startHigh || phase === Master.stopHigh
@@ -196,22 +201,26 @@ final class j2_i2c extends Component {
     is(Master.startHold) {
       when(elapsed) {
         sclLow := True
+        timer  := reload
         phase  := Master.between
       }
     }
     is(Master.between) {
-      when(!scl) {
-        timer := reload
+      when(canChangeData) {
         when(stopPending) {
           sdaLow      := True
+          timer       := reload
           stopPending := False
           phase       := Master.stopLow
         }.elsewhen(startPending) {
           sdaLow       := False
+          timer        := reload
           startPending := False
           rxStarted    := False
           phase        := Master.restartLow
         }.elsewhen((transmit && txPending && !nackDetected) || (!transmit && rxRequest)) {
+          // Also give a byte supplied after a software wait its normal setup time.
+          timer    := dataPhase
           sending  := transmit
           bitIndex := 0
           when(transmit)(loadTx())
@@ -230,8 +239,7 @@ final class j2_i2c extends Component {
       }
     }
     is(Master.bitLow) {
-      // Hold the previous SDA value through the physical falling edge of SCL.
-      when(!scl) {
+      when(canChangeData) {
         sdaLow := Mux(ackBit, !sending && !enables(0), sending && !shift(7))
         // Stretch before the ninth clock until ICDRR can accept the new byte.
         when(elapsed && (sending || !ackBit || !rxFull)) {

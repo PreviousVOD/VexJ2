@@ -8,12 +8,14 @@ module tang_udi_scan;
   reg tdi = 0;
   reg trst_n = 0;
   wire tdo;
+  tri1 i2c_scl, i2c_sda;
   reg [31:0] scanned;
   reg [31:0] expected;
   integer bit_index;
 
   j2_tang_primer_udi dut (
     .clk24(clk), .rst_n(rst_n), .uart_rx(1'b1),
+    .i2c_scl(i2c_scl), .i2c_sda(i2c_sda),
     .uart_tx(), .rgb_led(), .spi_clk(), .spi_cs(), .spi_data(), .spi_data_enable(),
     .udi_tck(tck), .udi_tms(tms), .udi_tdi(tdi), .udi_trst_n(trst_n), .udi_tdo(tdo)
   );

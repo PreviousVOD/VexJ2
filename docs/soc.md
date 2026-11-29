@@ -13,7 +13,7 @@ to the repository root.
 | Layer | Responsibility |
 | --- | --- |
 | `j2.core` | Reusable processor, private PPB and INTC |
-| `j2.board.tang_primer.J2TangPrimerSoc` | Tang CPU, ROM/SRAM, AHB/APB topology, SCIF/CMT, 32-bit GPIO and cached Winbond endpoint |
+| `j2.board.tang_primer.J2TangPrimerSoc` | Tang CPU, ROM/SRAM, AHB/APB topology, SCIF/CMT, 32-bit GPIO, I²C and cached Winbond endpoint |
 | `j2.board.wukong_v1.J2WukongSoc` | Wukong CPU, ROM/SRAM, AHB/APB topology, SCIF/CMT, 24 GPIO pads and cached SF3 endpoint |
 | `j2.board.wukong_v1_quad.J2WukongQuadSoc` | Four Wukong CPUs, shared memories, per-memory BIUs, APB mailbox/core control and per-core interrupt wiring |
 | `J2TangPrimer` / `J2Wukong` | Physical pins, clocks/reset, pad primitives and SDRAM/DDR integration |
@@ -75,8 +75,8 @@ order. Its SoC connects these names to its own peripheral request signals and
 sizes the CPU's private INTC accordingly. Elaboration rejects missing, duplicate
 or unknown connections. There is no shared SoC interrupt list.
 
-Both single-core profiles use `CMT0,CMT1,SCIF_ERI,SCIF_RXI,SCIF_TXI,SCIF_BRI,PIO` (sources
-0–6, vectors 64–70), preserving their existing numbering. C and assembly include the selected board’s `board.h` for IRQ and vector constants.
+Both single-core profiles start with `CMT0,CMT1,SCIF_ERI,SCIF_RXI,SCIF_TXI,SCIF_BRI,PIO` (sources
+0–6, vectors 64–70), preserving their existing numbering. Both Tang targets append I2C_TXI, I2C_TEI, I2C_RXI, I2C_NAKI and I2C_STPI (sources 7–11, vectors 71–75). C and assembly include the selected board’s `board.h` for IRQ and vector constants.
 BootROM, application and CoreMark vector tables use those definitions, while
 `j2_intc_regs.h` contains only the reusable controller's register definitions.
 Quad Wukong adds `IPC`; shared peripheral requests reach every private INTC,
@@ -107,8 +107,8 @@ are instantiated explicitly in each board SoC. Each contains one generic
 `Ahb5SubordinateArbiter`, so arbitration is not duplicated.
 
 A standalone **`J2Biu`**, outside the generic AMBA library, covers the peripheral
-domain covering its board's APB mappings (currently `0x40000000`–`0x40004fff`). It precedes `Ahb5ToApb4Bridge` and `Apb4Matrix`,
-which selects GPIO, SCIF, SPI control, CMT or cache control. The BIU composes
+domain covering its board's APB mappings (`0x40000000`–`0x40005fff` on Tang). It precedes `Ahb5ToApb4Bridge` and `Apb4Matrix`,
+which selects GPIO, SCIF, SPI control, CMT, cache control and board-specific peripherals. The BIU composes
 standard AHB arbitration and persistent lock ownership at that system boundary;
 programmable access-control policy is not implemented yet. Destination ownership
 uses the physical ingress port. HMASTER reaches the bridge unchanged; APB4 has
@@ -163,6 +163,7 @@ The two external-memory entries below are alternatives selected by the board.
 | SPI flash control | `spiControlBase` (currently `0x40002000`) |
 | CMT | `cmtBase` (currently `0x40003000`) |
 | XIP cache control | `xipCacheControlBase` (currently `0x40004000`) |
+| Tang I²C (both targets) | `0x40005000` |
 | Quad IPC mailbox | `0x40008000` |
 | Quad core reset/vector control | `0x40009000` |
 | Private System Info | `0xe0000000` (256-byte block) |

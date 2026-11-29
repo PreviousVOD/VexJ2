@@ -4,7 +4,7 @@
 
 ## Integration and register map
 
-Connect `io.bus` to a J2 local APB4 port. Feed the resolved pin levels into `io.scl` and `io.sda`. Each corresponding `DriveLow` output is an active-high pad output enable with the output value tied to zero. Both lines need pull-ups. The board selects the address, pins and INTC indices.
+Instantiate the peripheral in the clock domain of its APB4 port. APB PCLK supplies Pφ for the CKS divider, input sampling and transfer state machine. Feed the resolved pin levels into `io.scl` and `io.sda`. Each corresponding `DriveLow` output is an active-high pad output enable with the output value tied to zero. Both lines need pull-ups. Both Tang Primer targets select base `0x40005000` and route SCL/SDA to the J2 side header. [Tang Primer pin and interrupt assignments](tang-primer.md)
 
 J2 places each byte register in bits 31–24 of a separate aligned APB word. On the big-endian CPU, use a byte access at the listed offset. The APB bridge supplies no read-byte strobes, so isolating ICDRR ensures that reading ICSR or ICDRT cannot consume receive data. Writes require PSTRB[3]. The other lanes read zero. Unaligned APB addresses and offsets past 0x20 return PSLVERR. Firmware can use `J2_I2C_REG8(base, offset)`. [Firmware definitions](../sw/include/j2_i2c.h)
 
@@ -18,13 +18,29 @@ J2 places each byte register in bits 31–24 of a separate aligned APB word. On 
 | 0x14 | SAR | 0x00 | Target address in bits 7–1. Bit 0 reads zero for I²C format. |
 | 0x18 | ICDRT | 0xff | Transmit holding register. A write clears TDRE and TEND. TDRE returns when the byte moves into the shifter. |
 | 0x1c | ICDRR | 0xff | Receive holding register. Reading clears RDRF. A dummy read starts controller reception. |
-| 0x20 | NF2CYC | 0x00 | Bit 0 selects one or two consecutive synchronized samples to accept a pin change. |
+| 0x20 | NF2CYC | 0x00 | A pin change requires two consecutive matching PCLK samples when bit 0 is clear and three when set. |
 
 The registered level outputs on `io.interrupt[4:0]` are STPI, NAKI, RXI, TEI and TXI respectively. Each flag has a corresponding enable. NAKI combines NACKF and AL. An arbitration loss releases the pads and clears MST and TRS. IICRST releases the pads, cancels queued work and clears status while retaining the clock selection, interrupt enables and target address.
 
 ## Clock and transfers
 
 In ascending CKS order, the SCL period within an unstretched byte is 64, 72, 84, 92, 100, 108, 120, 124, 256, 288, 336, 368, 400, 432, 480 or 496 peripheral clocks. For example, CKS=12 gives 100 kHz at a 40 MHz peripheral clock. The controller waits for the resolved SCL level when a target holds it low.
+
+Renesas specifies IIC3 **input** timing using the peripheral clock period (`T = 1/Pφ`). At the Tang Primer's 32 MHz PCLK, `T = 31.25 ns`. The FPGA simulation drives the target at the rounded-up clock counts below. [Renesas hardware manual, table 33.18 and figure 33.55](https://www.renesas.com/en/document/mah/sh7214-group-sh7216-group-users-manual-hardware)
+
+| Input interval | Minimum | Whole clocks at 32 MHz |
+|---|---:|---:|
+| SCL period | 12T + 600 ns | 32 |
+| SCL high | 3T + 300 ns | 13 |
+| SCL low | 5T + 300 ns | 15 |
+| Bus free after STOP | 5T | 5 |
+| START hold, repeated START setup, STOP setup | 3T each | 3 |
+| SDA setup | T + 20 ns | 2 |
+| SDA hold | 0 ns | 0 |
+
+The manual also specifies a 300 ns maximum input rise and fall time. Those are electrical measurements at the pins. Section 19.4.7 specifies two or three matching PCLK samples for the input noise filter.
+
+For controller transmission, figures 19.5 and 19.6 show SDA changing during SCL low and remaining stable through SCL high. The manual gives no numerical controller output-hold interval. J2 schedules each in-byte transition one quarter into the selected low phase, rounded up to a whole APB PCLK, and waits for filtered SCL to be low. For example, CKS=15 gives 496 PCLKs per bit, 248 per low phase, and a data transition after 62 PCLKs (1.94 µs at 32 MHz). In target mode, the external controller sets the bus timing and the peripheral responds to filtered SCL edges. [Renesas hardware manual, figures 19.5–19.6 and table 33.18](https://www.renesas.com/en/document/mah/sh7214-group-sh7216-group-users-manual-hardware)
 
 For a register read from a target device, firmware can follow the Renesas EEPROM sequence. [Renesas EEPROM application note, figures 7–13](https://www.renesas.com/en/document/apn/readingwriting-eeprom-using-i2c-bus-interface-3)
 
@@ -36,7 +52,7 @@ For a register read from a target device, firmware can follow the Renesas EEPROM
 
 In target receive mode, the first ICDRR value is the matched address byte. Read it to release SCL for the payload. The J2 target stretches between received bytes while RDRF is set and before transmitting while it awaits ICDRT. A matching read address switches TRS to transmit. An external STOP or repeated START ends the previous selection.
 
-This model implements the IIC3 byte-oriented I²C format. The Renesas clocked synchronous serial format, variable-length frames, and programmable bit-counter readback are outside its scope. Board integration and electrical timing validation are separate from the standalone RTL simulations.
+This model implements the IIC3 byte-oriented I²C format. The Renesas clocked synchronous serial format, variable-length frames, and programmable bit-counter readback are outside its scope.
 
 ## Verification
 

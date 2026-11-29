@@ -5,6 +5,7 @@
 #include "flash.h"
 #include "intc.h"
 #include "irq_driver.h"
+#include "j2_i2c.h"
 #include "pio.h"
 #include "scif.h"
 #include "uart.h"
@@ -14,6 +15,63 @@
 static volatile unsigned timer_count;
 static volatile unsigned pio_count;
 static volatile uint32_t pio_flags;
+
+#ifdef J2_I2C_BASE
+#define I2C_REG(offset) J2_I2C_REG8(J2_I2C_BASE, offset)
+
+/* The board fixture resolves both pins against pull-ups and has no target. */
+static int i2c_test(void) {
+    const uint8_t controller = J2_I2C_ICCR1_ICE | J2_I2C_ICCR1_MST | 15u;
+    const uint8_t start      = J2_I2C_ICCR2_BBSY | J2_I2C_ICCR2_SDAOP;
+    const uint8_t stop       = J2_I2C_ICCR2_SDAOP;
+    I2C_REG(J2_I2C_ICCR1)    = controller | J2_I2C_ICCR1_TRS;
+    I2C_REG(J2_I2C_ICIER)    = J2_I2C_ICIER_TIE;
+    if (INTC_ISPR(0) != J2_INTC_IRQ_MASK(J2_IRQ_I2C_TXI)) {
+        return 1;
+    }
+
+    I2C_REG(J2_I2C_ICIER) = J2_I2C_ICIER_TEIE | J2_I2C_ICIER_ACKE;
+    I2C_REG(J2_I2C_ICCR2) = start;
+    I2C_REG(J2_I2C_ICDRT) = 0xa1;
+    while (!(I2C_REG(J2_I2C_ICSR) & J2_I2C_ICSR_NACKF)) {
+    }
+    if (INTC_ISPR(0) != J2_INTC_IRQ_MASK(J2_IRQ_I2C_TEI)) {
+        return 1;
+    }
+
+    I2C_REG(J2_I2C_ICIER) = J2_I2C_ICIER_NAKIE;
+    if (INTC_ISPR(0) != J2_INTC_IRQ_MASK(J2_IRQ_I2C_NAKI)) {
+        return 1;
+    }
+
+    I2C_REG(J2_I2C_ICSR)  = 0;
+    I2C_REG(J2_I2C_ICCR1) = controller | J2_I2C_ICCR1_RCVD;
+    I2C_REG(J2_I2C_ICIER) = J2_I2C_ICIER_RIE | J2_I2C_ICIER_ACKBT;
+    (void)I2C_REG(J2_I2C_ICDRR);
+    while (!(I2C_REG(J2_I2C_ICSR) & J2_I2C_ICSR_RDRF)) {
+    }
+    if (INTC_ISPR(0) != J2_INTC_IRQ_MASK(J2_IRQ_I2C_RXI)) {
+        return 1;
+    }
+
+    I2C_REG(J2_I2C_ICIER) = J2_I2C_ICIER_STIE;
+    I2C_REG(J2_I2C_ICCR2) = stop;
+    while (!(I2C_REG(J2_I2C_ICSR) & J2_I2C_ICSR_STOP)) {
+    }
+    if (I2C_REG(J2_I2C_ICDRR) != UINT8_MAX) {
+        return 1;
+    }
+
+    if (INTC_ISPR(0) != J2_INTC_IRQ_MASK(J2_IRQ_I2C_STPI)) {
+        return 1;
+    }
+
+    I2C_REG(J2_I2C_ICIER) = 0;
+    I2C_REG(J2_I2C_ICCR1) = 0;
+
+    return 0;
+}
+#endif
 
 static void __attribute__((interrupt_handler)) pio_isr(void) {
     uint32_t flags  = PIO_ISR;
@@ -108,6 +166,14 @@ static const uintptr_t vectors[64 + J2_INTC_SOURCE_COUNT]
 void boot_main(void) {
     *(volatile uint8_t *)(J2_PIO_BASE + 0x07) = 0xff; /* DIR low byte. */
     RESULT                                    = 1;
+#ifdef J2_I2C_BASE
+    if (i2c_test()) {
+        RESULT = 0x55;
+        for (;;) {
+        }
+    }
+
+#endif
     /* Exercise the real flash driver's cache invalidation at the profile's
      * address, and SPI control readback without requiring a flash model. */
     flash_refresh_cache();

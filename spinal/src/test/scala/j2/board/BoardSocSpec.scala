@@ -45,6 +45,8 @@ class BoardSocSpec extends munit.FunSuite {
     }
     if (board == "tang-primer") {
       val soc = new J2TangPrimerSoc(config)
+      // Resolve the open-drain outputs against pull-ups on an empty I2C bus.
+      soc.io.i2c.read := soc.io.i2c.write | ~soc.io.i2c.writeEnable
       connect(soc.io.memory, soc.io.uartRx, soc.io.uartTx, soc.io.gpio, soc.io.spiData)
     } else {
       val soc = new J2WukongSoc(config)
@@ -71,7 +73,8 @@ class BoardSocSpec extends munit.FunSuite {
             sramBytes           = 65536,
             scifFifoDepth       = 16,
             interruptSources =
-              Seq("PIO", "SCIF_BRI", "SCIF_RXI", "CMT1", "SCIF_TXI", "CMT0", "SCIF_ERI")
+              Seq("PIO", "SCIF_BRI", "SCIF_RXI", "CMT1", "SCIF_TXI", "CMT0", "SCIF_ERI") ++
+                defaults.interruptSources.filter(_.startsWith("I2C_")).reverse
           )
         else defaults.copy(romHex = hex.toString)
       val boardHeader = Paths.get(s"../fpga/$board/board.h").toAbsolutePath.normalize

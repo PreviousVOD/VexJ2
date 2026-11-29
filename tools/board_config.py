@@ -19,7 +19,7 @@ MACROS = {
     "flashOffset": "J2_FLASH_OFFSET", "memoryBase": "J2_MEMORY_BASE", "memoryBytes": "J2_MEMORY_BYTES",
     "configurationFlashBytes": "J2_CONFIGURATION_FLASH_BYTES",
     "configurationSlotBytes": "J2_CONFIGURATION_SLOT_BYTES", "coreCount": "J2_CORE_COUNT",
-    "ipcBase": "J2_IPC_BASE", "coreControlBase": "J2_CORE_CONTROL_BASE",
+    "i2cBase": "J2_I2C_BASE", "ipcBase": "J2_IPC_BASE", "coreControlBase": "J2_CORE_CONTROL_BASE",
 }
 
 
@@ -45,7 +45,7 @@ def validate(values):
     if number("memoryBase") % 16:
         raise ValueError("memory base must be 16-byte aligned")
     control_keys = ("scifBase", "cmtBase", "spiControlBase", "xipCacheControlBase")
-    control_keys += tuple(key for key in ("ipcBase", "coreControlBase") if key in values)
+    control_keys += tuple(key for key in ("ipcBase", "coreControlBase", "i2cBase") if key in values)
     for key in control_keys:
         base = number(key)
         if base % 4096 or not 0x40000000 <= base < base + 4096 <= 0x50000000:
