@@ -266,7 +266,8 @@ registered aggregate request; changing them does not clear pending flags.
 New edges win over simultaneous W1C. See [PIO](pio.md) for synchronization,
 byte strobes and firmware migration.
 
-Tang exposes all 32 GPIO bits. Wukong exposes 24 pads corresponding to software
+Both Tang targets use bits 0–2 for the RGB LED. DATA bits 3–31 read zero.
+Wukong exposes 24 pads corresponding to software
 bits 0–15 and 24–31; inputs 16–23 read zero and their output registers cannot
 drive the J11 flash pins. Software numbering and register behavior are preserved.
 Pad primitives and pin assignments are board-specific; see

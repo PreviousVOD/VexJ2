@@ -32,7 +32,7 @@ final class J2TangPrimer(
     val rstN: Bool          = in Bool ()
     val uartRx: Bool        = in Bool ()
     val uartTx: Bool        = out Bool ()
-    val gpio: Bits          = inout(Analog(Bits(32 bits)))
+    val rgbLed: Bits        = inout(Analog(Bits(3 bits)))
     val spiClk: Bool        = out Bool ()
     val spiCs: Bool         = out Bool ()
     val spiData: Bits       = inout(Analog(Bits(4 bits)))
@@ -46,7 +46,7 @@ final class J2TangPrimer(
   io.rstN.setName("rst_n")
   io.uartRx.setName("uart_rx")
   io.uartTx.setName("uart_tx")
-  io.gpio.setName("gpio")
+  io.rgbLed.setName("rgb_led")
   io.spiClk.setName("spi_clk")
   io.spiCs.setName("spi_cs")
   io.spiData.setName("spi_data")
@@ -97,9 +97,12 @@ final class J2TangPrimer(
   soc.io.uartRx := io.uartRx
   io.uartTx     := soc.io.uartTx
   if (udiEnabled) soc.io.udi <> io.udi
-  private val gpioPads = Seq.fill(32)(new Eg4IoBuf)
-  for (bit <- 0 until 32)
-    Eg4IoBuf.connect(gpioPads(bit), soc.io.gpio, bit, io.gpio(bit))
+
+  private val ledPads = Seq.fill(io.rgbLed.getWidth)(new Eg4IoBuf)
+  for (bit <- ledPads.indices)
+    Eg4IoBuf.connect(ledPads(bit), soc.io.gpio, bit, io.rgbLed(bit))
+  soc.io.gpio.read(soc.io.gpio.read.high downto io.rgbLed.getWidth) := 0
+
   io.spiClk                      := soc.io.spiClk
   io.spiCs                       := soc.io.spiCs
   if (!forFpga) io.spiDataEnable := soc.io.spiData.writeEnable

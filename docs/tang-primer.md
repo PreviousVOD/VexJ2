@@ -37,6 +37,7 @@ flowchart LR
   BIU --> BRIDGE[AHB5 to APB4 bridge]
   BRIDGE --> PB[APB matrix]
   PB --> GPIO[32-bit GPIO<br/>0x40000000]
+  GPIO -->|bits 0–2| LED[Onboard RGB LED]
   PB --> UART[J2SCIF<br/>0x40001000]
   PB -->|flash control| CTRL[J2SpiFlash control<br/>0x40002000]
   PB --> TIMER[J2CMT<br/>0x40003000]
@@ -92,16 +93,14 @@ a copy of the bitstream and timing reports are under
 
 ## GPIO pads
 
-The Tang Primer top instantiates 32 `EG_PHY_PAD` primitives with `MODE="BI"`,
-`TSMUX="TS"`, `DRIVE="12"`, and `IOTYPE="LVCMOS33"`. `ts` is the inverse of the
-native output-enable signal: zero drives the pad, one makes it high impedance.
-The simulation-only model is `verilog/verif/vendor/anlogic/eg4_iobuf_model.v`.
+Both Tang Primer targets connect GPIO bits 0, 1 and 2 to the onboard RGB LED
+at FPGA balls R3, J14 and P13, respectively. Each channel uses a bidirectional
+`EG_PHY_PAD` so firmware can set its direction and read the pad level.
+GPIO bits 3–31 are unconnected and always read zero in DATA.
 
-GPIO 0–2 retain the RGB LED locations R3/J14/P13. GPIO 3–31 use free
-display/camera header pins listed in `fpga/tang-primer/j2_tang_primer.adc`.
-All external pins are LVCMOS33. The native validation ROM enables outputs through DIR at `0x40000004` before
-writing DATA at `0x40000008`. [J2PIO](pio.md) supplies synchronized pin reads and
-input edge interrupts through the board INTC map.
+Firmware enables the LED outputs through DIR at `0x40000004` before writing
+DATA at `0x40000008`. [J2PIO](pio.md) supplies synchronized pad reads and input
+edge interrupts through the board INTC map.
 
 ## Clock and FPGA build
 

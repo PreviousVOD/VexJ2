@@ -44,7 +44,7 @@ Tang UDI configuration:
 | GND | Ground | GND | J3 pin 14 | — | Common ground |
 
 Use 3.3 V signaling and drive D4 high during scans. The five UDI ports use
-dedicated header nets, leaving all 32 GPIO bits available to software.
+dedicated header nets. GPIO bits 0–2 drive the onboard RGB LED.
 The UDI build applies pull-downs to TCK/nTRST and pull-ups to TMS/TDI.
 
 Inputs pass through system-clock synchronizers. TDO changes following the sampled

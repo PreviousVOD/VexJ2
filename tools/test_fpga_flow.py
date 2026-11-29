@@ -82,6 +82,8 @@ class FlowTests(unittest.TestCase):
             expected = {"udi_tck", "udi_tdi", "udi_tms", "udi_trst_n"} if board == "tang-primer-udi" else set()
             self.assertEqual(inputs, expected)
         normal, debug = (pins[board] for board in boards)
+        self.assertEqual({k: v for k, v in normal.items() if k.startswith(("gpio", "rgb_led"))},
+                         {"rgb_led[0]": "R3", "rgb_led[1]": "J14", "rgb_led[2]": "P13"})
         self.assertFalse(any(name.startswith("udi_") for name in normal))
         self.assertEqual(debug, dict(normal, udi_tck="N5", udi_tdi="P5", udi_tdo="T7",
                                      udi_tms="R7", udi_trst_n="C15"))

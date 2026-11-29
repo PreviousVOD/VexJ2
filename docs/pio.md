@@ -4,7 +4,8 @@
 
 `j2.periph.J2PIO` exposes 32 logical `TriStateArray` pins, a 32-bit APB4 port
 and one registered interrupt output. Both board SoCs map it at `0x40000000`.
-Tang exposes all pins; Wukong exposes pins 0–15 and 24–31, keeping 16–23 tied
+Both Tang targets connect pins 0–2 to the onboard RGB LED and tie inputs 3–31
+to zero. Wukong exposes pins 0–15 and 24–31, keeping 16–23 tied
 to zero and physically separate from the SF3 pins.
 
 ## Registers

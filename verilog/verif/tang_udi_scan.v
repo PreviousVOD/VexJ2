@@ -14,7 +14,7 @@ module tang_udi_scan;
 
   j2_tang_primer_udi dut (
     .clk24(clk), .rst_n(rst_n), .uart_rx(1'b1),
-    .uart_tx(), .gpio(), .spi_clk(), .spi_cs(), .spi_data(), .spi_data_enable(),
+    .uart_tx(), .rgb_led(), .spi_clk(), .spi_cs(), .spi_data(), .spi_data_enable(),
     .udi_tck(tck), .udi_tms(tms), .udi_tdi(tdi), .udi_trst_n(trst_n), .udi_tdo(tdo)
   );
   always #16 clk = ~clk;
