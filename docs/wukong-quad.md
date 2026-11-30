@@ -222,7 +222,7 @@ that unrelated BIUs remain independent; check both properties explicitly.
 `J2BiuQuadSpec` instantiates eight independent AHB managers, three stand-alone
 `J2Biu` boundaries, two modeled native AHB memory targets and an actual
 AHB5-to-APB4 bridge/matrix feeding two modeled peripherals. It uses the current
-32-bit SH-2 bus profile, including BE32 APB byte lanes, IDs 0–7 and D-only APB
+32-bit SH-2 bus profile, including LE APB byte lanes, IDs 0–7 and D-only APB
 connectivity. These are bus drivers, not four instantiated CPU cores.
 
 Seven new tests pass:

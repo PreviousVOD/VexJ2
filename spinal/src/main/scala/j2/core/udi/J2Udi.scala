@@ -108,7 +108,8 @@ final class J2Udi(idcode: BigInt) extends Component {
         } otherwise { error := True }
       } elsewhen (loading && !active) {
         transaction.offset := cursor
-        transaction.data   := tap.io.received.payload
+        // Scan payload places the first image byte in bits 31:24.
+        transaction.data   := tap.io.received.payload.subdivideIn(8 bits).reverse.asBits()
         transaction.write  := True
         loaderCycle        := True
         active             := True; sent := False

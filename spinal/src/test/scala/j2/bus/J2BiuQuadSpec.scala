@@ -45,7 +45,7 @@ class J2BiuQuadSpec extends munit.FunSuite {
     }
     for (i <- memoryBases.indices)
       io.memories(i) <> bius(i).io.subordinate
-    val bridge: Ahb5ToApb4Bridge = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
+    val bridge: Ahb5ToApb4Bridge = new Ahb5ToApb4Bridge(J2Ahb.config)
     bridge.io.ahb <> bius(4).io.subordinate
     val apb: Apb4Matrix = new Apb4Matrix(
       bridge.apbConfig,
@@ -88,7 +88,7 @@ class J2BiuQuadSpec extends munit.FunSuite {
     def read(address: Int): BigInt =
       words.getOrElse(address & ~3, BigInt(0x5a000000L | (address & ~3)))
     def lanes(request: Request): Int = ((1 << (1 << request.size)) - 1) <<
-      (4 - (1 << request.size) - (request.address & 3))
+      (request.address & 3)
     def store(address: Int, data: BigInt, strobe: Int): Unit = {
       val mask = (0 until 4)
         .filter(i => (strobe & (1 << i)) != 0)
@@ -488,7 +488,7 @@ class J2BiuQuadSpec extends munit.FunSuite {
     run { r =>
       for (domain <- 0 until 3; offset <- 0 until 4) {
         val address = domain * 0x1000 + 0x100 + offset
-        val shift   = (3 - offset) * 8
+        val shift   = offset * 8
         val mask    = BigInt(255) << shift
         val initial = BigInt("11223344", 16) & (BigInt("ffffffff", 16) ^ mask)
         r.words(address & ~3) = initial

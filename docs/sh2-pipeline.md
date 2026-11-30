@@ -75,9 +75,9 @@ elsewhere. This avoids a branch-T-to-ROM-enable path; an address tag prevents
 unused or stale ROM responses from entering EX after a redirect. System entry
 can add a read cycle; memory and multiply stalls do not stop the ROM engine.
 
-IF receives two instructions per aligned BE32 transfer. In little-endian mode
+IF receives two instructions per aligned LE transfer. In big-endian mode
 it reverses the bytes within each instruction. After
-an upper-half fetch, the unused lower half is retained for the next sequential
+a low-half fetch, the unused upper half is retained for the next sequential
 request. A hit needs no additional bus transfer or issue bubble. Redirects
 always refetch, including targets in the same word, so jumping back to patched
 SRAM/SDRAM code sees the new instructions. Odd PCs fault locally; bus errors
@@ -107,7 +107,7 @@ Multiplier tests additionally check randomized products/accumulation and exact
 2/4-clock completion during CPU stalls. Pipeline tests check MA retention and
 selective cancellation. Fetch tests check transfer reuse, both halfword entry
 positions, branch flushes, patched code, discarded illegal halfwords and the
-saved PC of a failed lower-half fetch. The board application also places taken
+saved PC of a failed second-halfword fetch. The board application also places taken
 BT/BF in SDRAM's last halfword, so their discarded fallthrough fetch reaches
 unmapped space. Sequencer tests check direct-word
 retention, stalled continuation addresses and persistent interrupt entry.

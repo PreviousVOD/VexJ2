@@ -43,7 +43,7 @@ invalidate the cache automatically.
 The APB control register at local offset zero reads busy in bit 1. Writing
 bit 0 with PSTRB[0] set invalidates all lines; other offsets report PSLVERR.
 Its SoC address is `xipCacheControlBase` in the board profile (currently
-`0x40004000`). On SH-2 BE32, the low byte is at base+3. Invalidation is not a
+`0x40004000`). The low byte is at the register base. Invalidation is not a
 writeback operation: this cache never holds dirty data.
 
 ## Validation

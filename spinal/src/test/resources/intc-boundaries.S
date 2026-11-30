@@ -18,11 +18,10 @@
 .global start, boundary, after_boundary, unmasked, branch_target, low_handler, high_handler, low_wait
 start:
   mov.l intc_base,r1
-  mov #3,r0
+  mov.l enable_le,r0
   mov.l r0,@(16,r1)
   mov.l ipr_base,r1
-  mov #0xa6,r0
-  extu.b r0,r0
+  mov.l priorities_le,r0
   mov.l r0,@r1
   mov.l report_base,r8
 #if CASE == 6 || CASE == 7
@@ -97,6 +96,8 @@ failed:
 .align 2
 intc_base: .long 0xe0000900
 ipr_base: .long 0xe0000a00
+enable_le: .byte 3,0,0,0
+priorities_le: .byte 0xa6,0,0,0
 report_base: .long 0x600
 sr_address: .long 0x700
 tas_address: .long 0x704

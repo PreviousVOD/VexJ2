@@ -60,14 +60,14 @@ final class J2PpbRouter extends Component {
   io.external.HWDATA := io.input.HWDATA
 }
 
-/** Check the original access width before the BE32 bridge aligns the APB word address. */
+/** Check the original access width before the bridge aligns the APB word address. */
 final class J2PpbBridge extends Component {
   val io: Io = new Io
   class Io extends Bundle {
     val bus: Ahb5 = slave(J2Ahb.subordinate())
     val apb: Apb4 = master(Apb4(Apb4Config(32, 32)))
   }
-  private val bridge = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
+  private val bridge = new Ahb5ToApb4Bridge(J2Ahb.config)
   private val error  = new Ahb5DefaultSubordinate(J2Ahb.config)
   private val bus    = io.bus
   private val addr   = bus.address.HADDR

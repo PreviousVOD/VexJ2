@@ -281,7 +281,7 @@ make BOARD=wukong-v1 uart-test  # volatile JTAG download and loader UART validat
 ```
 
 `J2AhbDdrBridge` serializes each accepted AHB beat into a 16-byte MIG burst.
-BE32 byte masks preserve unrelated bytes. Request/response mailboxes hold
+LE byte masks preserve unrelated bytes. Request/response mailboxes hold
 payloads stable across the 72 MHz / 83.333 MHz crossing, with receiving-clock
 max-delay and bus-skew constraints. Reset must cover both sides and MIG.
 Timeouts, calibration loss or malformed read completion fail the transaction

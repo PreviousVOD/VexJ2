@@ -29,7 +29,9 @@ MARKERS = (
 
 
 def validate(text):
-    for marker in MARKERS:
+    little = os.environ.get("J2_ENDIAN", "big") == "little"
+    expected_bytes = "44332211" if little else "11223344"
+    for marker in (*MARKERS, "SRAM bytes at increasing addresses: " + expected_bytes):
         if marker not in text:
             raise ValueError("missing completion marker: " + marker)
     if "FAIL" in text or "failed" in text or "Verify error" in text:

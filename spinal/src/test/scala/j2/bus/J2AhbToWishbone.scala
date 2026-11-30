@@ -9,7 +9,7 @@ import scala.language.postfixOps
 /** Compatibility boundary for existing leaf IP. Address and data are captured in their AHB phases,
   * exactly one classic request is issued, and ERR becomes the required two-cycle ERROR. Reservation
   * arbitration belongs to the AHB BIU; the sampled lock is also exposed for legacy verification
-  * fixtures. No byte swapping or speculative accesses occur here.
+  * fixtures. Their Wishbone memory models use BE32 lanes.
   */
 final class J2AhbToWishbone extends Component {
   val io: Io = new Io
@@ -42,13 +42,13 @@ final class J2AhbToWishbone extends Component {
   io.wb.LOCK       := locked
   io.wb.ADR        := address.HADDR
   io.wb.WE         := address.HWRITE
-  io.wb.SEL        := J2Ahb.select(address.HADDR, address.HSIZE)
-  io.wb.DAT_MOSI   := writeData
+  io.wb.SEL        := J2Ahb.select(address.HADDR, address.HSIZE).reversed
+  io.wb.DAT_MOSI   := writeData.subdivideIn(8 bits).reverse.asBits()
   switch(state) {
     is(State.CAPTURE) { writeData := io.ahb.HWDATA; state := State.ACCESS }
     is(State.ACCESS) {
       when(io.wb.ACK || io.wb.ERR) {
-        readData := io.wb.DAT_MISO
+        readData := io.wb.DAT_MISO.subdivideIn(8 bits).reverse.asBits()
         error    := io.wb.ERR
         state    := Mux(io.wb.ERR, State.ERROR, State.RESPONSE)
       }

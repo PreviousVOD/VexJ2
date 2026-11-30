@@ -37,17 +37,23 @@ class J2BootUartIrqSpec extends munit.FunSuite {
     val b: Wishbone    = core.io.dbus
     val selected: Bool = b.ADR(31 downto 12) === U(0x40001, 20 bits)
     for ((target, choose) <- Seq(io.data -> !selected, bridge.io.input -> selected)) {
-      target.CYC      := b.CYC && choose
-      target.STB      := b.STB && choose
-      target.ADR      := (if (target eq bridge.io.input) b.ADR & U(0xfffffffcL, 32 bits) else b.ADR)
-      target.WE       := b.WE
-      target.DAT_MOSI := b.DAT_MOSI
-      target.SEL      := b.SEL
-      target.LOCK     := b.LOCK
+      target.CYC := b.CYC && choose
+      target.STB := b.STB && choose
+      target.ADR := (if (target eq bridge.io.input) b.ADR & U(0xfffffffcL, 32 bits) else b.ADR)
+      target.WE  := b.WE
+      target.DAT_MOSI := (if (target eq bridge.io.input)
+                            b.DAT_MOSI.subdivideIn(8 bits).reverse.asBits()
+                          else b.DAT_MOSI)
+      target.SEL  := (if (target eq bridge.io.input) b.SEL.reversed else b.SEL)
+      target.LOCK := b.LOCK
     }
-    b.ACK      := Mux(selected, bridge.io.input.ACK, io.data.ACK)
-    b.ERR      := Mux(selected, bridge.io.input.ERR, io.data.ERR)
-    b.DAT_MISO := Mux(selected, bridge.io.input.DAT_MISO, io.data.DAT_MISO)
+    b.ACK := Mux(selected, bridge.io.input.ACK, io.data.ACK)
+    b.ERR := Mux(selected, bridge.io.input.ERR, io.data.ERR)
+    b.DAT_MISO := Mux(
+      selected,
+      bridge.io.input.DAT_MISO.subdivideIn(8 bits).reverse.asBits(),
+      io.data.DAT_MISO
+    )
   }
 
   for ((depth, interrupts) <- Seq((0, true), (16, true), (4, false)))
@@ -102,8 +108,9 @@ class J2BootUartIrqSpec extends munit.FunSuite {
         Files.readAllBytes(bin).zipWithIndex.foreach { case (v, i) => mem(i.toLong) = v & 255 }
         def word(a: Long): Long =
           (0 until 4).foldLeft(0L)((v, i) => (v << 8) | mem.getOrElse(a + i, 0))
-        def setWord(a: Long, value: Long): Unit = for (i <- 0 until 4)
-          mem(a + i) = ((value >> (8 * (3 - i))) & 255).toInt
+        def deviceWord(a: Long): Long = Integer.reverseBytes(word(a).toInt).toLong & 0xffffffffL
+        def setDeviceWord(a: Long, value: Long): Unit = for (i <- 0 until 4)
+          mem(a + i) = ((value >> (8 * i)) & 255).toInt
         dut.io.instruction.ACK      #= false; dut.io.instruction.ERR #= false;
         dut.io.instruction.DAT_MISO #= 0
         dut.io.data.ACK #= false; dut.io.data.ERR         #= false; dut.io.data.DAT_MISO #= 0
@@ -132,14 +139,14 @@ class J2BootUartIrqSpec extends munit.FunSuite {
           }
           edge(); cycles += 1
           assert(
-            word(0x40000008L) == 0 || word(0x40000008L) == 0x600d,
-            s"firmware failure ${word(0x40000008L)} at phase ${word(0x40000000L)}"
+            deviceWord(0x40000008L) == 0 || deviceWord(0x40000008L) == 0x600d,
+            s"firmware failure ${deviceWord(0x40000008L)} at phase ${deviceWord(0x40000000L)}"
           )
         }
         def until(condition: => Boolean): Unit = {
           val limit = cycles + 300000
           while (!condition && cycles < limit) tick()
-          assert(condition, s"firmware timeout at phase ${word(0x40000000L)}")
+          assert(condition, s"firmware timeout at phase ${deviceWord(0x40000000L)}")
         }
         def send(value: Int, parity: Boolean = false): Unit = {
           dut.io.rx #= false; tick(256)
@@ -149,27 +156,27 @@ class J2BootUartIrqSpec extends munit.FunSuite {
           } // deliberately wrong even parity
           dut.io.rx #= true; tick(256)
         }
-        until(word(0x40000000L) == 1)
+        until(deviceWord(0x40000000L) == 1)
         if (interrupts) {
           for (n <- 0 until 512) send(n & 255)
-          tick(2000); setWord(0x40000004L, 1)
-          until(word(0x40000000L) == 2)
+          tick(2000); setDeviceWord(0x40000004L, 1)
+          until(deviceWord(0x40000000L) == 2)
           for (n <- 0 to depth.max(1)) send(0x31 + n)
-          tick(2000); setWord(0x40000004L, 2)
-          until(word(0x40000000L) == 3)
-          send(0x55, parity = true); tick(2000); setWord(0x40000004L, 3)
-          until(word(0x40000000L) == 4)
+          tick(2000); setDeviceWord(0x40000004L, 2)
+          until(deviceWord(0x40000000L) == 3)
+          send(0x55, parity = true); tick(2000); setDeviceWord(0x40000004L, 3)
+          until(deviceWord(0x40000000L) == 4)
           for (n <- 0 until 8) send(0xa0 + n)
-          tick(2000); setWord(0x40000004L, 4)
+          tick(2000); setDeviceWord(0x40000004L, 4)
         } else {
           for (n <- 0 to depth) send(0x31 + n)
-          tick(2000); setWord(0x40000004L, 1)
-          until(word(0x40000000L) == 2)
-          send(0x55, parity = true); tick(2000); setWord(0x40000004L, 2)
-          until(word(0x40000000L) == 3)
+          tick(2000); setDeviceWord(0x40000004L, 1)
+          until(deviceWord(0x40000000L) == 2)
+          send(0x55, parity = true); tick(2000); setDeviceWord(0x40000004L, 2)
+          until(deviceWord(0x40000000L) == 3)
           for (n <- 0 until 256) send(n & 255)
         }
-        until(word(0x40000008L) == 0x600d)
+        until(deviceWord(0x40000008L) == 0x600d)
       }
     }
 }

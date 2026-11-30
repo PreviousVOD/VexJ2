@@ -15,7 +15,7 @@
 #define J2_UBC_ASE_STATUS          UINT32_C(0xf0)
 #define J2_UBC_BBR0                UINT32_C(0xa0)
 #define J2_UBC_BBR1                UINT32_C(0xb0)
-#define J2_USER_UBC_BBR_WORD_SHIFT UINT32_C(0x10)
+#define J2_USER_UBC_BBR_WORD_SHIFT UINT32_C(0x0)
 #define J2_UBC_BBR_INSTRUCTION     UINT32_C(0x54)
 #define J2_UBC_BBR_DATA_READ       UINT32_C(0x64)
 #define J2_UBC_BBR_DATA_WRITE      UINT32_C(0x68)

@@ -5,7 +5,7 @@
 #include "cmt.h"
 #include "mmio.h"
 
-#define SPI_REG(index) J2_BE32(J2_SPI_CONTROL_BASE + (index) * 4u)
+#define SPI_REG(index) J2_LE32(J2_SPI_CONTROL_BASE + (index) * 4u)
 #define SF3_ID         0x20ba19u
 
 static int array_ready(void);
@@ -293,8 +293,8 @@ int flash_init_and_test(void) {
         volatile const uint32_t *mapped = (volatile const uint32_t *)(J2_XIP_BASE + offsets[i]);
         for (unsigned word = 0; word < 8; ++word) {
             const uint8_t *b        = &reference[i][word * 4];
-            uint32_t       expected = ((uint32_t)b[0] << 24) | ((uint32_t)b[1] << 16) | ((uint32_t)b[2] << 8) | b[3];
-            if (J2_BE32(mapped + word) != expected) {
+            uint32_t       expected = ((uint32_t)b[3] << 24) | ((uint32_t)b[2] << 16) | ((uint32_t)b[1] << 8) | b[0];
+            if (J2_LE32(mapped + word) != expected) {
                 return 0;
             }
         }
@@ -306,8 +306,8 @@ int flash_init_and_test(void) {
 /* ROM runs outside XIP throughout updates. Offsets are relative to the
  * application partition; neither bulk erase nor config-flash access exists. */
 void flash_refresh_cache(void) {
-    J2_BE32(J2_XIP_CACHE_CONTROL_BASE) = 1;
-    while (J2_BE32(J2_XIP_CACHE_CONTROL_BASE) & 2) {
+    J2_LE32(J2_XIP_CACHE_CONTROL_BASE) = 1;
+    while (J2_LE32(J2_XIP_CACHE_CONTROL_BASE) & 2) {
     }
 }
 

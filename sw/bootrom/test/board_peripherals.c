@@ -76,9 +76,9 @@ static int i2c_test(void) {
 static void __attribute__((interrupt_handler)) pio_isr(void) {
     uint32_t flags  = PIO_ISR;
     pio_flags      |= flags;
-    /* Exercise BE32 byte/halfword W1C lanes for pins 31 and 8. */
-    *(volatile uint8_t *)(J2_PIO_BASE + 0x0c)  = (uint8_t)(flags >> 24);
-    J2_BE16(J2_PIO_BASE + 0x0e)                = (uint16_t)flags;
+    /* Exercise LE byte/halfword W1C lanes for pins 31 and 8. */
+    *(volatile uint8_t *)(J2_PIO_BASE + 0x0f) = (uint8_t)(flags >> 24);
+    J2_LE16(J2_PIO_BASE + 0x0c)               = (uint16_t)flags;
     (void)PIO_ISR;
     ++pio_count;
 }
@@ -87,7 +87,7 @@ static int pio_test(void) {
     const uint32_t pins                        = (UINT32_C(1) << 8) | (UINT32_C(1) << 31);
     PIO_CR                                     = 0;
     PIO_ISR                                    = UINT32_MAX;
-    J2_BE16(J2_PIO_BASE + 0x10)                = 1; /* ICR0 pin 8, upper halfword. */
+    J2_LE16(J2_PIO_BASE + 0x12)                = 1; /* ICR0 pin 8, upper halfword. */
     PIO_ICR(1)                                 = PIO_ICR_FIELD(31, PIO_IRQ_RISING) | UINT32_C(0x5555);
     intc_set_priority(J2_IRQ_PIO, 9);
     intc_enable(J2_IRQ_PIO);
@@ -164,7 +164,7 @@ static const uintptr_t vectors[64 + J2_INTC_SOURCE_COUNT]
 
 /* Linked with the production ROM startup and UART driver. */
 void boot_main(void) {
-    *(volatile uint8_t *)(J2_PIO_BASE + 0x07) = 0xff; /* DIR low byte. */
+    *(volatile uint8_t *)(J2_PIO_BASE + 0x04) = 0xff; /* DIR low byte. */
     RESULT                                    = 1;
 #ifdef J2_I2C_BASE
     if (i2c_test()) {
@@ -178,14 +178,14 @@ void boot_main(void) {
      * address, and SPI control readback without requiring a flash model. */
     flash_refresh_cache();
     uintptr_t spi_interrupt = J2_SPI_CONTROL_BASE + 0x0c;
-    J2_BE32(spi_interrupt)  = 1;
-    if ((J2_BE32(spi_interrupt) & 3) != 1) {
+    J2_LE32(spi_interrupt)  = 1;
+    if ((J2_LE32(spi_interrupt) & 3) != 1) {
         RESULT = 0x55;
         for (;;) {
         }
     }
 
-    J2_BE32(spi_interrupt) = 0;
+    J2_LE32(spi_interrupt) = 0;
     uart_init();
     uart_rx_irq_start();
     RESULT = 2;

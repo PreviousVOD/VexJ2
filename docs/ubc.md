@@ -29,7 +29,7 @@ SH-2F profiles such as 7125F do share BRCR; that is a different layout.
 J2 relocates the SH-2A channelized offsets and implements a documented subset.
 Most registers use aligned 32-bit accesses. Application BBR0/BBR1 also support
 the documented 16-bit accesses at +0xA0/+0xB0. In a 32-bit access, the BBR value
-occupies bits 31:16 because the bus is BE32; the lower halfword is reserved.
+occupies bits 15:0. The upper halfword is reserved.
 ASE BBR uses the recovered word-access convention with its value in bits 15:0.
 Byte accesses and halfword accesses elsewhere in the register banks fault.
 Unsupported fields read zero and ignore writes. The complete register header is
@@ -52,7 +52,7 @@ unselected bytes; an empty write has no effect.
 | `0x10*n + 4` | BAMR | n=0,1 | n=0,1,2 |
 | `0x10*n + 8` | BDR | n=0,1 | n=0,1 |
 | `0x10*n + 0xC` | BDMR | n=0,1 | n=0,1 |
-| `0xA0`, `0xB0` | BBR0, BBR1 | Native 16-bit; upper half of word | Word access, low 16 bits |
+| `0xA0`, `0xB0` | BBR0, BBR1 | Native 16-bit; low half of word | Word access, low 16 bits |
 | `0xC0` | BRCR | PCB and match flags | PCB only |
 | `0xCC` | ASE enable | Reserved | Bits 0..9 arm channels 0..9 |
 | `0xF0` | ASE match status | Reserved | Flags listed below |
@@ -110,7 +110,7 @@ Park unused ASE PC channels on odd BAR values and clear old flags before running
 ## RAM and reset
 
 ASE RAM is a slave on the core-private APB4 matrix. It supports
-naturally aligned byte, halfword and word data transfers with BE32 lanes, and
+naturally aligned byte, halfword and word data transfers with LE lanes, and
 word instruction fetches. The address decoder checks the full 4 KiB window before
 truncation. Misaligned or unsupported-width transfers return AHB ERROR.
 
@@ -126,7 +126,7 @@ RAM contents.
 `J2UbcPlugin` observes qualified instruction admission and successful CPU operand
 completion before private/external routing. Fetch faults, illegal instructions,
 misaligned/failed data accesses, reset vectors and exception-entry transactions
-do not create successful corresponding observations. Reads use addressed BE32
+do not create successful corresponding observations. Reads use addressed LE
 lanes, while writes use replicated source data.
 
 With UDI enabled and a completed TAP monitor upload, an armed ASE before-execution PC

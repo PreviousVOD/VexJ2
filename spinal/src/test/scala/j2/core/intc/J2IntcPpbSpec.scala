@@ -46,7 +46,7 @@ class J2IntcPpbSpec extends munit.FunSuite {
     io.candidate <> intc.io.candidate
   }
 
-  test("PPB base translation and BE32 bridge reach the correct INTC banks") {
+  test("PPB base translation and LE bridge reach the correct INTC banks") {
     SimConfig.withVerilator.compile(new Probe).doSim { dut =>
       val b = dut.io.bus
       dut.clockDomain.clockSim #= false

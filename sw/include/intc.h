@@ -10,7 +10,7 @@
 #include "j2_intc_regs.h"
 
 #define J2_INTC_BASE     UINT32_C(0xe0000900)
-#define INTC_REG(offset) J2_BE32(J2_INTC_BASE + (offset))
+#define INTC_REG(offset) J2_LE32(J2_INTC_BASE + (offset))
 #define INTC_ISER(word)  INTC_REG(J2_INTC_ISER_OFFSET + 4U * (word))
 #define INTC_ICER(word)  INTC_REG(J2_INTC_ICER_OFFSET + 4U * (word))
 #define INTC_ISPR(word)  INTC_REG(J2_INTC_ISPR_OFFSET + 4U * (word))

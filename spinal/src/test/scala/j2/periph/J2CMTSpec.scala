@@ -22,7 +22,7 @@ class J2CMTSpec extends munit.FunSuite {
       b.PADDR #= address; sleep(1); b.PRDATA.toLong
     }
     def half(address: Int): Int =
-      ((peek(address & ~3) >> (if ((address & 2) == 0) 16 else 0)) & 65535).toInt
+      ((peek(address & ~3) >> ((address & 2) * 8)) & 65535).toInt
     def access(
         address: Int,
         data: Long = 0,
@@ -39,7 +39,7 @@ class J2CMTSpec extends munit.FunSuite {
       value
     }
     def word(address: Int, data: Int): Unit = {
-      val shift = if ((address & 2) == 0) 16 else 0
+      val shift = (address & 2) * 8
       access(address & ~3, data.toLong << shift, 3 << (shift / 8))
     }
     def untilBefore(divisor: Int): Unit = while (cycles % divisor != divisor - 2) tick()
@@ -49,10 +49,10 @@ class J2CMTSpec extends munit.FunSuite {
 
   test("CMT reset map, reserved bits, byte lanes, paired writes and errors") {
     run { r =>
-      assertEquals(r.peek(0), 0L); assertEquals(r.peek(4), 65535L)
-      assertEquals(r.peek(8), 0L); assertEquals(r.peek(12), 0xffff0000L)
-      r.access(0, 0xfffcffbfL, 15)
-      assertEquals(r.peek(0), 3L) // STR=0, CMIE=0; writing CMF=1 cannot set it.
+      assertEquals(r.peek(0), 0L); assertEquals(r.peek(4), 0xffff0000L)
+      assertEquals(r.peek(8), 0L); assertEquals(r.peek(12), 65535L)
+      r.access(0, 0xffbffffcL, 15)
+      assertEquals(r.peek(0), 0x30000L) // STR=0, CMIE=0; writing CMF=1 cannot set it.
       r.access(4, 0x12345678L, 15)
       assertEquals(r.peek(4), 0x12345678L)
       r.access(4, 0xaabbccddL, 8); assertEquals(r.peek(4), 0xaa345678L)
@@ -60,8 +60,8 @@ class J2CMTSpec extends munit.FunSuite {
       r.access(4, 0xaabbccddL, 2); assertEquals(r.peek(4), 0xaabbcc78L)
       r.access(4, 0xaabbccddL, 1); assertEquals(r.peek(4), 0xaabbccddL)
       r.access(4, 0, 0); assertEquals(r.peek(4), 0xaabbccddL)
-      r.access(8, 0x00831234L, 15); assertEquals(r.peek(8), 0x00031234L)
-      r.access(12, 0x5678ffffL, 15); assertEquals(r.peek(12), 0x56780000L)
+      r.access(8, 0x12340083L, 15); assertEquals(r.peek(8), 0x12340003L)
+      r.access(12, 0xffff5678L, 15); assertEquals(r.peek(12), 0x5678L)
       r.access(16, error = true); r.access(1, write = false, error = true)
     }
   }
@@ -122,7 +122,7 @@ class J2CMTSpec extends munit.FunSuite {
       r.word(6, 0xffff); r.word(4, 0x12ff); r.word(0, 1)
       r.untilBefore(8)
       val before = r.half(4)
-      r.access(4, 0xaa000000L, 8)
+      r.access(4, 0xaa00L, 2)
       assertEquals(r.half(4), 0xaa00 | (before & 255))
       r.untilBefore(8); r.word(4, 0x1234); assertEquals(r.half(4), 0x1234)
       r.word(0, 0); r.word(4, 7); r.word(6, 7)

@@ -74,11 +74,11 @@ trait J2ExternalService {
   def coreReset: Bool
 }
 
-/** Convert between architectural byte order and the physical BE32 bus lanes. */
+/** Convert between architectural byte order and the physical little-endian bus lanes. */
 object J2Endian {
   def convert(value: Bits, littleEndian: Bool): Bits = {
     val swapped = (0 until value.getWidth by 8).map(bit => value(bit, 8 bits)).reduce(_ ## _)
-    Mux(littleEndian, swapped, value)
+    Mux(littleEndian, value, swapped)
   }
 }
 

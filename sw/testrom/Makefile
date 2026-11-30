@@ -13,10 +13,12 @@ LDFLAGS := -m2 $(ENDIAN) -nostdlib -T $(SRC)/startup/sh32.x -Wl,-Map,$(OUT)/main
 
 UART    ?= uartlite
 TESTROM_PIO_DATA_ADDRESS := 0xff000004
+TESTROM_PIO_BYTES := 0, 0, 0, 0x\2
 OBJS  := entry.o gdb.o sh2.o main.o version.o $(UART).o
 ifeq ($(UART),uart16550)
 CFLAGS += -DJ2_NATIVE_PIO
 TESTROM_PIO_DATA_ADDRESS := 0x40000008
+TESTROM_PIO_BYTES := 0x\2, 0, 0, 0
 OBJS += scif_uart.o
 endif
 TESTS := testbra testmov testmov2 testalu testshift testmul testmulu testmuls testmull \
@@ -46,7 +48,7 @@ $(OUT)/tests/%.s: $(SRC)/tests/%.s Makefile
 	@mkdir -p $(@D)
 	# Preserve the bytes of each PIO indication in either instruction byte order.
 	sed -E -e 's/^_ppass_addr: .long 0xFF000004$$/_ppass_addr: .long $(TESTROM_PIO_DATA_ADDRESS)/' \
-	    -e 's/^(_ppass[0-9]*_value:) .long 0x000000([0-9a-fA-F]{2})$$/\1 .byte 0, 0, 0, 0x\2/' $< > $@
+	    -e 's/^(_ppass[0-9]*_value:) .long 0x000000([0-9a-fA-F]{2})$$/\1 .byte $(TESTROM_PIO_BYTES)/' $< > $@
 $(OUT)/tests/%.o: $(OUT)/tests/%.s Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(AS_ENDIAN) -Wa,-isa=sh2 -c $< -o $@

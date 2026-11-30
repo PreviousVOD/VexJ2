@@ -6,9 +6,9 @@
 #include "uart.h"
 
 /* Simulation-only rendezvous registers; production polling has no hooks. */
-#define PHASE   J2_BE32(0x40000000)
-#define RELEASE J2_BE32(0x40000004)
-#define RESULT  J2_BE32(0x40000008)
+#define PHASE   J2_LE32(0x40000000)
+#define RELEASE J2_LE32(0x40000004)
+#define RESULT  J2_LE32(0x40000008)
 
 static void check(int condition, unsigned code) {
     if (!condition) {

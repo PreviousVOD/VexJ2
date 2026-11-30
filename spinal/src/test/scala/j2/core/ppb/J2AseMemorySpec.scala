@@ -10,7 +10,7 @@ import j2.bus.ahb5.Ahb5Master
 import scala.language.postfixOps
 
 class J2AseMemorySpec extends munit.FunSuite {
-  test("ASE RAM has BE32 lanes, bounded decode, reset retention and per-core isolation") {
+  test("ASE RAM has LE lanes, bounded decode, reset retention and per-core isolation") {
     class Probe extends Component {
       val io: Io = new Io
       class Io extends Bundle {
@@ -69,11 +69,11 @@ class J2AseMemorySpec extends munit.FunSuite {
       }
       val userBbr = -0xfc60
       access(0, userBbr, Some(0x00540054L), size = 1)
-      assertEquals(access(0, userBbr), 0x00540000L)
-      assertEquals(access(0, userBbr, size = 1), 0x00540000L)
+      assertEquals(access(0, userBbr), 0x54L)
+      assertEquals(access(0, userBbr, size = 1), 0x54L)
       access(0, userBbr, Some(0xffffffffL), size     = 0, error = true)
       access(0, userBbr + 2, Some(0xffffffffL), size = 1, error = true)
-      assertEquals(access(0, userBbr), 0x00540000L)
+      assertEquals(access(0, userBbr), 0x54L)
       access(0, -0xfd60, size = 1, error = true) // ASE BBR remains word-wide
       access(0, 0, Some(0x11223344L)); access(1, 0, Some(0x88776655L))
       val aseBar  = -0xfe00
@@ -86,17 +86,17 @@ class J2AseMemorySpec extends munit.FunSuite {
       assertEquals(access(1, userBar), 0x44444444L)
       access(0, 1, Some(0xaaaaaaaaL), size = 0)
       access(0, 2, Some(0xbbccbbccL), size = 1)
-      assertEquals(access(0, 0, instruction = true), 0x11aabbccL)
+      assertEquals(access(0, 0, instruction = true), 0xbbccaa44L)
       assertEquals(access(1, 0), 0x88776655L)
       access(0, 0xffc, Some(0xdeadbeefL)); assertEquals(access(0, 0xffc), 0xdeadbeefL)
       access(0, 1, Some(0xffffffffL), size = 1, error                       = true)
       access(0, 2, Some(0xffffffffL), size = 2, error                       = true)
       access(0, 0, size                    = 3, error                       = true)
       access(0, -4, error                  = true); access(0, 0x1000, error = true)
-      assertEquals(access(0, 0), 0x11aabbccL)
+      assertEquals(access(0, 0), 0xbbccaa44L)
       dut.clockDomain.assertReset(); edge(3)
       dut.clockDomain.deassertReset(); edge()
-      assertEquals(access(0, 0), 0x11aabbccL)
+      assertEquals(access(0, 0), 0xbbccaa44L)
       assertEquals(access(1, 0), 0x88776655L)
       assertEquals(access(0, aseBar), 0L)
       assertEquals(access(1, userBar), 0L)

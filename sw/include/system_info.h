@@ -8,7 +8,7 @@
 #define J2_SYSTEM_INFO_ADDRESS UINT32_C(0xe0000000)
 
 static inline uint32_t system_info(void) {
-    return J2_BE32(J2_SYSTEM_INFO_ADDRESS);
+    return J2_LE32(J2_SYSTEM_INFO_ADDRESS);
 }
 
 static inline unsigned system_core_id(void) {

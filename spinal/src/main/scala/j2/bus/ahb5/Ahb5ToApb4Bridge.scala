@@ -6,7 +6,7 @@ import j2.bus.apb._
 import scala.language.postfixOps
 
 /** Same-clock, non-posted AHB5 to APB4 bridge with matching bus widths. wordInvariantBigEndian
-  * selects AHB word-invariant big-endian lanes (the SH-2 profile). Little-endian and BE8 use the
+  * selects AHB word-invariant big-endian lanes. Little-endian and BE8 use the
   * default lane selection. APB addresses are word aligned. Reads fetch the complete APB word; AHB
   * managers select lanes. HSIZE/HADDR determine active write lanes; optional HWSTRB further
   * restricts them.

@@ -159,7 +159,7 @@ class J2SpiFlashSpec extends munit.FunSuite {
         val reads              = ArrayBuffer.empty[Long]
         def byte(a: Long): Int = (((a * 37) ^ (a >> 7) ^ 0xa5).toInt & 255) ^ salt
         def expected(a: Long): Long =
-          (0 until 4).foldLeft(0L)((v, i) => (v << 8) | byte((a & ~3L) + i))
+          (0 until 4).foldLeft(0L)((v, i) => v | (byte((a & ~3L) + i).toLong << (8 * i)))
         def pins(): Unit = {
           val clk = dut.io.spi.clk.toBoolean
           val cs  = dut.io.spi.cs.toBoolean

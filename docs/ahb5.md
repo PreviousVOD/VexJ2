@@ -209,7 +209,7 @@ accepted addresses from pending data responses. It checks:
 - Direct decoder pipelining, stalled data selection and the default subordinate.
 
 The system boundary tests (`testOnly j2.bus.J2AhbBoundarySpec`) additionally
-check following-phase write-data capture, all BE32 byte/halfword lanes, waited
+check following-phase write-data capture, LE AHB to legacy BE32 Wishbone byte/halfword lanes, waited
 leaf accesses, exactly two ERROR cycles, response-edge address acceptance,
 upstream HSEL qualification and peripheral decoder response ownership.
 

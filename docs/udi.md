@@ -202,9 +202,11 @@ big-endian longwords giving the ASE-relative section offset (zero) and byte
 length. The payload starts with the ASE vector header. For a little-endian CPU,
 use `make J2_ENDIAN=little ase-monitor` and upload `build/little/ase/monitor.shbin`.
 Upload in file-byte order. A completed image survives local reset, so replace it
-when changing the CPU strap. Memory commands transfer CPU-native numeric values.
-When addressing fixed big-endian device registers, the debugger must apply the
-register byte order for 16- and 32-bit accesses.
+when changing the CPU strap. Memory commands transfer CPU-native values for RAM and instruction memory.
+For word accesses to the UDI and ASE breakpoint registers at `0xe0000100–0xe00002ff`,
+the monitor converts the fixed LE registers to numeric OpenOCD values in either CPU mode.
+For other device registers, a BE debugger must apply the register byte order for
+16- and 32-bit accesses.
 
 Command bits 23–16 select the operation. Bits 31–24 carry the parameter.
 Each following operand or result takes one 32-bit mailbox exchange. Block

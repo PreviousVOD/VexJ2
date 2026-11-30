@@ -71,10 +71,9 @@ The bridge supports matching AHB/APB widths and naturally aligned accesses
 of any size up to that width. Unsupported HSIZE or misalignment produces AHB
 ERROR without selecting APB. The APB address is always aligned to the bus word.
 Data is not byte-swapped. `wordInvariantBigEndian = false` selects the lane mapping
-shared by little-endian and byte-invariant big-endian (BE8) AHB. The SoC selects `true` for SH-2
-word-invariant big-endian (BE32), which this bridge supports on 32-bit buses.
-This setting applies in both CPU modes. Device registers retain their published
-big-endian layout. Firmware uses the natural-width `J2_BE16` and `J2_BE32`
+shared by little-endian and byte-invariant big-endian (BE8) AHB. Both SH-2 CPU modes use the LE mapping. The optional
+word-invariant big-endian mapping is available for other 32-bit integrations.
+Device registers have fixed LE layout. Firmware uses the natural-width `J2_LE16` and `J2_LE32`
 accessors for halfwords and longwords. Byte registers use ordinary volatile byte accesses.
 This parameter determines active byte lanes, not data byte swapping. AHB
 IHI0033C §6.2 defines these distinct mappings; §3.5.2 requires HSIZE/HADDR
@@ -87,8 +86,8 @@ For the 32-bit SH-2 profile:
 
 | AHB access | Aligned APB offset | PSTRB |
 | --- | --- | --- |
-| Byte at base + 0 / +1 / +2 / +3 | 0 | 1000 / 0100 / 0010 / 0001 |
-| Halfword at base + 0 / +2 | 0 | 1100 / 0011 |
+| Byte at base + 0 / +1 / +2 / +3 | 0 | 0001 / 0010 / 0100 / 1000 |
+| Halfword at base + 0 / +2 | 0 | 0011 / 1100 |
 | Word at base | 0 | 1111 |
 | Any read | 0 | 0000 |
 
@@ -118,7 +117,7 @@ semantics; they do not roll back side effects.
 `J2SCIF` uses the SCIF register map at every FIFO depth, with byte data/baud
 registers and halfword control/status registers on separate APB words. Read
 completion at SCFRDR pops one byte; reads of adjacent status words have no FIFO
-side effects. Writes honor BE32 PSTRB lanes, and flags use ordinary W0C. See
+side effects. Writes honor LE PSTRB lanes, and flags use ordinary W0C. See
 [SCIF](scif.md) for supported features and buffering.
 
 `J2CMT` uses a native APB4 register map with two halfword-register channels.

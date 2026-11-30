@@ -41,7 +41,7 @@ class J2MailboxFabricSpec extends munit.FunSuite {
     bius(0).io.subordinate.HREADYOUT := True
     bius(0).io.subordinate.HRESP     := False
     bius(0).io.subordinate.HRDATA    := B(0x12345678L, 32 bits)
-    val bridge: Ahb5ToApb4Bridge = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
+    val bridge: Ahb5ToApb4Bridge = new Ahb5ToApb4Bridge(J2Ahb.config)
     bridge.io.ahb <> bius(1).io.subordinate
     val apb: Apb4Matrix = new Apb4Matrix(bridge.apbConfig, Seq(SizeMapping(0x2000, 0x1000)))
     apb.io.input <> bridge.io.apb
@@ -218,22 +218,22 @@ class J2MailboxFabricSpec extends munit.FunSuite {
     }
   }
 
-  test("BE32 byte strobes, partial data ignored, and instruction ports cannot access APB") {
+  test("LE byte strobes, partial data ignored, and instruction ports cannot access APB") {
     run { r =>
       for (i <- Seq(0, 2, 4, 6)) r.single(i, Request(0x2008, write = true, data = 123), fail = true)
       assertEquals(r.commits.size, 0)
-      r.write(1, 0, 0xffffffffL, size = 0) // MSB/RO depth field
+      r.write(1, 3, 0xffffffffL, size = 0) // MSB/RO depth field
       assertEquals(r.read(1, 0), 4L << 27)
-      r.write(1, 3, 0x11, size = 0) // low byte: IE and watermark
+      r.write(1, 0, 0x11, size = 0) // low byte: IE and watermark
       assertEquals(r.read(1, 0), (4L << 27) | 0x11)
       r.write(3, 8, 0xdeadbeefL, size = 1)
       r.write(5, 11, 0xab, size       = 0)
       assertEquals(r.read(7, 4), 0L)
       for (i <- 1 to 5) r.write(1, 8, i)
       assertEquals(r.read(1, 4), 0x43L)
-      r.write(3, 4, 0x03000000, size = 0)
+      r.write(3, 7, 0x03000000, size = 0)
       assertEquals(r.read(1, 4), 0x43L)
-      r.write(3, 7, 2, size = 0)
+      r.write(3, 4, 2, size = 0)
       assertEquals(r.read(1, 4), 0x41L)
     }
   }

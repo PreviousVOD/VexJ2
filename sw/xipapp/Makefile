@@ -62,3 +62,4 @@ $(OBJS): $(ROOT)/sw/include/intc.h $(ROOT)/sw/include/j2_intc_regs.h
 $(OBJS): $(shell command -v $(CC))
 
 $(OBJS): $(ROOT)/sw/include/mmio.h
+$(OUT)/main.o: $(ROOT)/sw/include/j2_i2c.h

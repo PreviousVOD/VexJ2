@@ -2,7 +2,7 @@
 //
 // The system model is reused from the archived verification infrastructure.
 // Addresses are sampled before the edge; write data belongs to the following phase.
-// Instruction responses are full aligned big-endian words;
+// Instruction responses are full aligned little-endian bus words;
 // the core selects and retains their instruction halfwords.
 #include <cstdint>
 #include <cstdio>
@@ -161,7 +161,7 @@ int main(int argc, char **argv) {
         uint32_t data = 0;
         top.io_ibus_HREADY =
             ibus.step(ir, ia, iaddr, false, 2, 0, data, [&](uint32_t address, bool, unsigned, uint32_t) {
-                uint32_t value = sys.fetch32(address);
+                uint32_t value = __builtin_bswap32(sys.fetch32(address));
                 if (cycles >= bus_log_from) {
                     printf("%9llu IF adr=%08x data=%04x\n", (unsigned long long)cycles, address, value);
                 }
@@ -173,6 +173,9 @@ int main(int argc, char **argv) {
         top.io_dbus_HREADY =
             dbus.step(dr, da, daddr, dwrite, dsize, top.io_dbus_HWDATA, data,
                       [&](uint32_t address, bool write, unsigned select, uint32_t value) {
+                          // The reference bus uses BE32 data. The select mask already
+                          // follows the reference bus lane numbering.
+                          value = __builtin_bswap32(value);
                           // Event injection and TEST_RESULT are simulator calls carrying
                           // CPU values.
                           if (littleEndian && (address & 0xffff0000u) == SysBus::MAGIC_BASE) {
@@ -185,7 +188,7 @@ int main(int argc, char **argv) {
                                      write ? "WR" : "RD", address, select, write ? value : result);
                           }
 
-                          return result;
+                          return __builtin_bswap32(result);
                       });
         top.io_dbus_HRDATA = data;
 

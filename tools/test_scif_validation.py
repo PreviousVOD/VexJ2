@@ -32,6 +32,13 @@ class ScifBootSynchronizationTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "ROM/application failure"):
             serial.until(b"Send U to load\r\n")
 
+    def test_tang_reconfiguration_noise_after_banner(self):
+        banner = b"tang-primer platform ROM\r\xff"
+        prompt = b"Send U to load\r\n"
+        serial = ScriptedSerial([banner, b"\r\n" + prompt])
+        self.assertEqual(serial.wait_for_boot("tang-primer"), b"")
+        self.assertEqual(serial.until(prompt), banner + b"\r\n" + prompt)
+
     def test_old_traffic_without_new_banner_cannot_pass(self):
         serial = ScriptedSerial([b"Receive timeout\r\nJ2 loader\r\n"])
         with self.assertRaises(TimeoutError):

@@ -41,7 +41,7 @@ the implementation outside these components; see [memory backends](memory-infere
 | Subsystem | State and responsibilities |
 |---|---|
 | `reset` | System-domain hold/drain state, internal quiescence service, local reset synchronization |
-| `fetch` | Aligned word request, retained lower halfword, opcode/address/first control word, fetch fault |
+| `fetch` | Aligned word request, retained second halfword, opcode/address/first control word, fetch fault |
 | `decode` | Direct first operation, rising-edge continuation ROM, sequencer, hazards |
 | `schedule` | Registered slot enable, generic pipeline graph, final builder |
 | `regfile` | Register file, W/Z writeback selection and suppression |
@@ -78,10 +78,10 @@ from address decoding, including waits, faults and private/external transitions.
 
 The private aperture is `0xe0000000`–`0xefffffff`; the entire range is executable
 and non-cacheable. A two-input private BIU arbitrates fetch and data requests and
-returns each response to its issuing port. One BE32 AHB5-to-APB4 bridge feeds
+returns each response to its issuing port. One LE AHB5-to-APB4 bridge feeds
 the private APB4 matrix. Mapped register words can supply instructions. Unassigned
 addresses fault locally on either port. The ASE RAM slave at
-`0xe0010000–0xe0010fff` supports naturally aligned BE32 byte, halfword and word
+`0xe0010000–0xe0010fff` supports naturally aligned LE byte, halfword and word
 accesses and retains its contents across reset. Subword register accesses
 fault except for the application UBC BBR0/BBR1 native halfwords.
 Independent ASE and application UBC banks occupy `0xe0000200` and `0xe0000300`.
@@ -170,7 +170,7 @@ The FPGA BRAM wrapper uses the same rising edge and read enable as simulation;
 there is no inverted microcode clock or half-cycle control-ROM path.
 
 IF requests aligned 32-bit words. PC bit 1 selects the physical halfword.
-In little-endian mode IF swaps the two opcode bytes on both direct and buffered fetches. Following a successful upper-half fetch, it retains the lower
+In big-endian mode IF swaps the two opcode bytes on both direct and buffered fetches. Following a successful low-half fetch, it retains the upper
 half for one sequential request. A buffer hit supplies the response without
 an external transfer or the bus-issue stall. Redirects refetch even within the
 same word, and errors never populate the buffer. A non-delayed redirect also
@@ -227,8 +227,8 @@ before reading the initial PC and SP. Hold the mode and vector table stable at
 release. A change during execution takes effect on the next release, including
 when a reset request must first drain a locked transfer.
 
-Both ports use physical BE32 lanes in either mode. Address offset zero is always
-bits 31–24. For loads the core selects the addressed bytes, interprets the
+Both ports use physical little-endian lanes in either mode. Address offset zero is always
+bits 7–0. For loads the core selects the addressed bytes, interprets the
 operand in the captured order, then sign-extends it. Stores place bytes in the
 same lanes. UBC compares the architectural value, with narrow operands repeated
 across the comparison word.

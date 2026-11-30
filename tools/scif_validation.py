@@ -25,7 +25,9 @@ from isa_validation import validate as validate_isa
 class ScifSerial(Serial):
     def wait_for_boot(self, board, timeout=90):
         """Separate old firmware's UART traffic from the next programmed image."""
-        banner = f"{board} platform ROM\r\n".encode()
+        # FPGA reconfiguration can disturb the line ending after the board name.
+        # The caller waits for the complete loader prompt before sending anything.
+        banner = f"{board} platform ROM".encode()
         deadline = time.monotonic() + timeout
         while banner not in self.buffer:
             self.fill(deadline)

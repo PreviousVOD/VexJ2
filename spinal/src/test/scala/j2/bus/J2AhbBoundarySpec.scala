@@ -53,7 +53,7 @@ class J2AhbBoundarySpec extends munit.FunSuite {
         for (_ <- 0 until 3) {
           assert(!b.HREADY.toBoolean && w.CYC.toBoolean && w.STB.toBoolean)
           assertEquals(w.ADR.toBigInt, BigInt(address)); assertEquals(w.SEL.toInt, select)
-          assertEquals(w.DAT_MOSI.toBigInt, BigInt(0x12345678))
+          assertEquals(w.DAT_MOSI.toBigInt, BigInt(0x78563412))
           edge()
         }
         w.ACK #= true; edge(); w.ACK #= false
@@ -72,7 +72,7 @@ class J2AhbBoundarySpec extends munit.FunSuite {
       assertEquals(w.ADR.toBigInt, BigInt(0x200))
       w.ACK #= true; w.DAT_MISO #= 0x89abcdefL; edge(); w.ACK #= false
       assert(b.HREADY.toBoolean && !b.HRESP.toBoolean)
-      assertEquals(b.HRDATA.toBigInt, BigInt(0x89abcdefL))
+      assertEquals(b.HRDATA.toBigInt, BigInt(0xefcdab89L))
       edge()
     }
   }

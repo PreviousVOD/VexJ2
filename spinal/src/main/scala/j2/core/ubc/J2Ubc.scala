@@ -10,7 +10,7 @@ object J2UbcRegisters {
   val brcr: Int                 = 0xc0
   val aseEnable: Int            = 0xcc
   val aseStatus: Int            = 0xf0
-  val userBbrShift: Int         = 16
+  val userBbrShift: Int         = 0
   def bar(channel: Int): Int    = channel * 0x10
   def bamr(channel: Int): Int   = bar(channel) + 4
   def bdr(channel: Int): Int    = bar(channel) + 8
@@ -70,7 +70,7 @@ $body
   }
 }
 
-/** A successful CPU operand transfer; data is the addressed value replicated to BE32 lanes. */
+/** A successful CPU operand transfer; data is the addressed value replicated across the comparison word. */
 case class J2UbcDataAccess() extends Bundle {
   val address: UInt = UInt(32 bits)
   val data: Bits    = Bits(32 bits)
@@ -84,7 +84,7 @@ case class J2UbcMatches(channels: Int) extends Bundle {
   val after: Bits  = Bits(channels bits)
 }
 
-/** Reusable independent application or ASE bank. Application BBR occupies the upper halfword. PCB
+/** Reusable independent application or ASE bank. Application BBR occupies the lower halfword. PCB
   * retains before/after selection; the later execution controller owns precise entry.
   */
 final class J2Ubc(ase: Boolean) extends Component {

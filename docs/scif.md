@@ -19,9 +19,9 @@ capacity. The software interface is identical at every depth.
 
 ## Registers and APB accesses
 
-The APB4 interface is 32-bit BE32. Registers are spaced four bytes apart, so
+The APB4 interface is 32-bit little-endian. Registers are spaced four bytes apart, so
 reading SCFSR cannot accidentally pop SCFRDR. Halfword registers occupy lanes
-3/2; byte registers occupy lane 3. Write strobes preserve unselected bytes.
+1 and 0. Byte registers occupy lane 0. Write strobes preserve unselected bytes.
 Zero-strobe writes have no effect. Reserved lanes/fields read zero and ignore
 writes; addresses beyond `0x28` and unaligned APB addresses return a bus error.
 A completed read of the SCFRDR word pops exactly one byte; APB setup cycles do

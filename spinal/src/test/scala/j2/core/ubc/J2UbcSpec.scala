@@ -37,9 +37,7 @@ class J2UbcSpec extends munit.FunSuite {
         result
       }
       def wr(offset: Int, value: Long, strobes: Int = 15): Unit = {
-        val word =
-          if (!ase && (offset == 0xa0 || offset == 0xb0)) (value & 0xffffL) << 16 else value
-        access(offset, Some(word), strobes); ()
+        access(offset, Some(value), strobes); ()
       }
       def instruction(pc: Long, before: Long, after: Long): Unit = {
         dut.io.instruction.payload #= pc; dut.io.instruction.valid #= true; sleep(1)
@@ -55,7 +53,7 @@ class J2UbcSpec extends munit.FunSuite {
       wr(0, 0xffffffffL, 0); assertEquals(access(0), 0x12bb5678L)
       wr(0x70, 0xffffffffL); if (!ase) assertEquals(access(0x70), 0L)
       wr(0xa0, 0xffffffffL)
-      assertEquals(access(0xa0), if (ase) 0x10ffL else 0x30ff0000L)
+      assertEquals(access(0xa0), if (ase) 0x10ffL else 0x30ffL)
       wr(0, 0x100); wr(4, 0); wr(0xa0, 0x54 | (if (ase) 0 else 0x2000))
       instruction(0x100, 0, 0) // disarmed requests still record comparison flags
       assertEquals(access(status) & flag0, flag0)

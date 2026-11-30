@@ -3,12 +3,13 @@
 /* App */
 #include "cmt.h"
 #include "intc.h"
+#include "j2_i2c.h"
 #include "uart.h"
 
 #define LITTLE_ENDIAN_CPU (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
 #define SDRAM_BASE        0x80000000
 #define SDRAM_EXEC_BASE   0x80700000
-#define XIP_CACHE_CONTROL J2_BE32(J2_XIP_CACHE_CONTROL_BASE)
+#define XIP_CACHE_CONTROL J2_LE32(J2_XIP_CACHE_CONTROL_BASE)
 
 extern void sdram_test_function(void);
 extern int  isa_test(void);
@@ -27,7 +28,7 @@ static int cache_test(void) {
              * The invalidate command self-clears; only the busy bit may read as one.
              */
             if (pass & 1) {
-                *(volatile uint8_t *)(J2_XIP_CACHE_CONTROL_BASE + 3) = 1;
+                *(volatile uint8_t *)(J2_XIP_CACHE_CONTROL_BASE) = 1;
             } else {
                 XIP_CACHE_CONTROL = 1;
             }
@@ -108,48 +109,62 @@ static int apb_test(void) {
     volatile uint8_t  *bytes = (volatile uint8_t *)pair;
     unsigned           index;
 
+#ifdef J2_I2C_BASE
+    const uintptr_t filter = J2_I2C_BASE + J2_I2C_NF2CYC;
+    J2_I2C_REG8(filter, 0) = 1;
+    J2_I2C_REG8(filter, 3) = 0;
+    if (J2_LE32(filter) != 1u) {
+        return 0;
+    }
+
+    J2_I2C_REG8(filter, 0) = 0;
+    if (J2_LE32(filter) != 0u) {
+        return 0;
+    }
+
+#endif
     CMT_CMSTR    = 0;
     CMT_CMCSR(0) = 0;
-    J2_BE32(pair) = 0x11223344;
+    J2_LE32(pair) = 0x44332211;
     for (index = 0; index < 4; ++index) {
         if (bytes[index] != (0x11U * (index + 1))) {
             return 0;
         }
     }
 
-    if (CMT_CMCNT(0) != 0x1122) {
+    if (CMT_CMCNT(0) != 0x2211) {
         return 0;
     }
 
-    if (CMT_CMCOR(0) != 0x3344) {
+    if (CMT_CMCOR(0) != 0x4433) {
         return 0;
     }
 
     for (index = 0; index < 4; ++index) {
-        uint32_t shift  = (3 - index) * 8;
-        uint32_t before = J2_BE32(pair);
+        uint32_t shift  = index * 8;
+        uint32_t before = J2_LE32(pair);
         bytes[index]    = 0xa0 + index;
-        if (J2_BE32(pair) != ((before & ~(0xffU << shift)) | ((0xa0U + index) << shift))) {
+        if (J2_LE32(pair) != ((before & ~(0xffU << shift)) | ((0xa0U + index) << shift))) {
             return 0;
         }
     }
 
     CMT_CMCNT(0) = 0xbeef;
-    if (J2_BE32(pair) != 0xbeefa2a3) {
+    if (J2_LE32(pair) != 0xa3a2beef) {
         return 0;
     }
 
     CMT_CMCOR(0) = 0x1234;
-    if (J2_BE32(pair) != 0xbeef1234) {
+    if (J2_LE32(pair) != 0x1234beef) {
         return 0;
     }
 
-    *(volatile uint8_t *)CMT_CMSTR_ADDRESS = 1;
+    *(volatile uint8_t *)(CMT_CMSTR_ADDRESS + 1) = 1;
     if (CMT_CMSTR != 0) {
         return 0;
     }
 
-    *(volatile uint8_t *)(CMT_CMSTR_ADDRESS + 1) = CMT_STR(0);
+    *(volatile uint8_t *)CMT_CMSTR_ADDRESS = CMT_STR(0);
     if (CMT_CMSTR != CMT_STR(0)) {
         return 0;
     }
@@ -272,6 +287,14 @@ void xip_main(void) {
     }
 
     uart_puts("Startup initialization passed\n");
+    volatile uint32_t       native_word  = 0x11223344;
+    const volatile uint8_t *native_bytes = (const volatile uint8_t *)&native_word;
+    uart_puts("SRAM bytes at increasing addresses: ");
+    for (unsigned i = 0; i < sizeof(native_word); ++i) {
+        uart_hex(native_bytes[i], 2);
+    }
+
+    uart_tx('\n');
     if (!apb_test()) {
         uart_puts("APB4 subword tests failed\n");
         for (;;) {

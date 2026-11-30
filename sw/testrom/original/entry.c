@@ -255,8 +255,8 @@ __asm__(
 "pio_addr:     .long " TESTROM_PIO_DATA_ASM "\n"
 "pio_direction_addr: .long " TESTROM_PIO_DIR_ASM "\n"
 "pio_output_enable: .long 0xFFFFFFFF\n"
-"start_leds:   .byte 0, 0, 0, 0xff\n"
-"start1_leds:   .byte 0, 0, 0, 0x4f\n"
-"jsr_leds:     .byte 0, 0, 0, 0x11\n"
+"start_leds:   " TESTROM_PIO_BYTES("0xff") "\n"
+"start1_leds:   " TESTROM_PIO_BYTES("0x4f") "\n"
+"jsr_leds:     " TESTROM_PIO_BYTES("0x11") "\n"
 );
 

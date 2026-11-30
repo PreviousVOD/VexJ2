@@ -98,12 +98,12 @@ final class J2MemoryPlugin(masterId: Int = 1) extends FiberPlugin with J2MemoryS
     val byte: Bits = ma
       .address(1 downto 0)
       .mux(
-        0 -> io.HRDATA(31 downto 24),
-        1 -> io.HRDATA(23 downto 16),
-        2 -> io.HRDATA(15 downto 8),
-        3 -> io.HRDATA(7 downto 0)
+        0 -> io.HRDATA(7 downto 0),
+        1 -> io.HRDATA(15 downto 8),
+        2 -> io.HRDATA(23 downto 16),
+        3 -> io.HRDATA(31 downto 24)
       )
-    val selected: Bits = Mux(ma.address(1), io.HRDATA(15 downto 0), io.HRDATA(31 downto 16))
+    val selected: Bits = Mux(ma.address(1), io.HRDATA(31 downto 16), io.HRDATA(15 downto 0))
     val word: Bits     = J2Endian.convert(selected, littleEndian)
     val longword: Bits = J2Endian.convert(io.HRDATA, littleEndian)
     val aligned: UInt = ma.size.mux(

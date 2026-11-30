@@ -26,8 +26,7 @@ and ignore writes, while unaligned APB accesses return PSLVERR.
 Pin n uses ICR[n/16] bits `2*(n%16)+1 : 2*(n%16)`: 00 disabled, 01 rising,
 10 falling, 11 reserved/disabled. The reserved encoding retains its written
 value. DIR and DATA use architectural bit n for pin n, independent of byte
-order. The SH-2 BE32 bridge places the low byte at register address+3 and the
-low halfword at address+2.
+order. The LE bridge places both the low byte and the low halfword at the register base.
 
 DATA reads the actual sampled pad, including when configured as an output;
 it does not read the output latch. A write to an input pin is ignored and

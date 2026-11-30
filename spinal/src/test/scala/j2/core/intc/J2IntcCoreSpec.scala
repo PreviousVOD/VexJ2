@@ -17,15 +17,15 @@ class J2IntcCoreSpec extends munit.FunSuite {
         val code  = mutable.Map[Long, Int]()
         val program =
           if (fault)
-            Seq(0xd107, 0xd208, 0xe001, 0x1104, 0xe006, 0x2202, 0xd408, 0xe000, 0x400e, 0x6042,
+            Seq(0xd107, 0xd208, 0xd00b, 0x1104, 0xd00b, 0x2202, 0xd408, 0xe000, 0x400e, 0x6042,
               0xd304, 0xe04d, 0x2302, 0xaffe, 9)
           else
             Seq(
               0xd107,
               0xd208,
-              0xe001,
+              0xd00b,
               0x1104,
-              0xe006,
+              0xd00b,
               0x2202,
               if (nmi) 0xe0f0 else 0xe000,
               0x400e,
@@ -46,6 +46,8 @@ class J2IntcCoreSpec extends munit.FunSuite {
           0x2cL -> 0x2000L,
           0x24L -> 0x2000L,
           0x1030L -> 0x300L,
+          0x1034L -> 0x01000000L, // BE stores to LE ISER and priority registers
+          0x1038L -> 0x06000000L,
           0x1020L -> 0xe0000900L,
           0x1024L -> 0xe0000a00L,
           0x1028L -> 0x400L,

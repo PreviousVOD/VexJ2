@@ -165,7 +165,7 @@ logs are under `build/logs/td_verilog`.
 by the application's external-memory, cache, APB4, CMT, INTC and ISA checks.
 `make isa-hw` builds, checks timing, programs volatile FPGA SRAM and uploads
 the application. See [SCIF](scif.md) for the dedicated FIFO/error tests and
-recorded hardware runs at the current four-byte FIFO depth.
+recorded hardware runs at the current four-byte FIFO depth. The [LE fabric qualification](le-bus-plan.md#tang-primer-implementation-results) records the production strap measurements and routed resource comparison.
 
 The `tang-primer-udi` board target exposes TCK, TDI, TDO and TMS on side header
 J3 and nTRST on J2. See the FT232H wiring table and build instructions in

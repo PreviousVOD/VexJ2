@@ -13,28 +13,28 @@ int main(void) {
         volatile uint32_t *bank = &registers[core * 4];
 
         assert(mailbox_bank(base, core) == bank);
-        J2_BE32(bank + 0) = UINT32_C(15) << 27;
+        J2_LE32(bank + 0) = UINT32_C(15) << 27;
         assert(mailbox_depth(base, core) == 15);
         mailbox_configure(base, core, true, 9);
-        assert(J2_BE32(bank + 0) == UINT32_C(0x91));
+        assert(J2_LE32(bank + 0) == UINT32_C(0x91));
         mailbox_configure(base, core, false, 31);
-        assert(J2_BE32(bank + 0) == UINT32_C(0xf0));
-        J2_BE32(bank + 1) = UINT32_C(0xa3);
+        assert(J2_LE32(bank + 0) == UINT32_C(0xf0));
+        J2_LE32(bank + 1) = UINT32_C(0xa3);
         assert(mailbox_status(base, core) == UINT32_C(0xa3));
         assert(mailbox_count(mailbox_status(base, core)) == 10);
         mailbox_send(base, core, UINT32_C(0x80000000) | core);
-        assert(J2_BE32(bank + 2) == (UINT32_C(0x80000000) | core));
-        assert(mailbox_peek(base, core) == J2_BE32(bank + 2));
+        assert(J2_LE32(bank + 2) == (UINT32_C(0x80000000) | core));
+        assert(mailbox_peek(base, core) == J2_LE32(bank + 2));
         const uint8_t *sent = (const uint8_t *)&registers[core * 4 + 2];
-        assert(sent[0] == 0x80 && sent[1] == 0 && sent[2] == 0 && sent[3] == core);
-        J2_BE32(bank + 3) = UINT32_C(0x76543210) | core;
-        assert(mailbox_receive(base, core) == J2_BE32(bank + 3));
+        assert(sent[0] == core && sent[1] == 0 && sent[2] == 0 && sent[3] == 0x80);
+        J2_LE32(bank + 3) = UINT32_C(0x76543210) | core;
+        assert(mailbox_receive(base, core) == J2_LE32(bank + 3));
         mailbox_acknowledge(base, core, J2_MAILBOX_IF);
-        assert(J2_BE32(bank + 1) == 1);
+        assert(J2_LE32(bank + 1) == 1);
         mailbox_acknowledge(base, core, J2_MAILBOX_OVERRUN);
-        assert(J2_BE32(bank + 1) == 2);
+        assert(J2_LE32(bank + 1) == 2);
         mailbox_acknowledge(base, core, UINT32_MAX);
-        assert(J2_BE32(bank + 1) == 3);
+        assert(J2_LE32(bank + 1) == 3);
     }
 
     return 0;

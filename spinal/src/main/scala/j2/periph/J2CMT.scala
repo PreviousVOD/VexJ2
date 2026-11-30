@@ -6,7 +6,7 @@ import spinal.lib._
 import j2.bus.apb.Apb4
 import scala.language.postfixOps
 
-/** SH7124/SH7125 two-channel CMT register layout, packed in BE32 APB words. The enclosing APB clock
+/** SH7124/SH7125 two-channel CMT register layout, packed in little-endian APB words. The enclosing APB clock
   * is PCLK/Pphi. Divided clocks are clock enables only. CMF uses ordinary W0C semantics; reads have
   * no side effects.
   */
@@ -25,7 +25,7 @@ final class J2CMT extends Component {
   io.bus.PSLVERR := io.bus.access && !validAddress
   io.bus.PRDATA  := 0
   private val write                      = io.bus.fire && io.bus.PWRITE && validAddress
-  private def shift(offset: Int): Int    = if ((offset & 2) == 0) 16 else 0
+  private def shift(offset: Int): Int    = (offset & 2) * 8
   private def data(offset: Int): Bits    = io.bus.PWDATA(shift(offset), 16 bits)
   private def strobes(offset: Int): Bits = io.bus.PSTRB(shift(offset) / 8, 2 bits)
   private def writing(offset: Int): Bool =

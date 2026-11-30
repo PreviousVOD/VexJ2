@@ -89,7 +89,7 @@ FPGA generation and simulation instantiate the same board-specific SoC.
 ## Bus matrix
 
 `Ahb5RoutingMatrix` connects the 32-bit CPU instruction and data ports.
-Both CPU modes use BE32 physical byte lanes throughout the matrix. Single-core targets use HMASTER values 0 and 1; quad Wukong uses eight
+Both CPU modes use LE physical byte lanes throughout the matrix. Single-core targets use HMASTER values 0 and 1; quad Wukong uses eight
 ports, with I/D IDs `2 * core` and `2 * core + 1`. Both use SINGLE transfers and separate
 address/data phases. The I-bus reaches ROM, SRAM, XIP and external memory; the
 D-bus additionally reaches the peripheral domain. Unmapped or forbidden
@@ -98,7 +98,7 @@ accesses return the standard two-cycle AHB ERROR response.
 Before reaching this shared matrix, both CPU ports route `0xe0000000–0xefffffff`
 to the core-private PPB. That entire range is executable and non-cacheable;
 a two-input private BIU sequences the owning CPU’s fetch and data requests
-through one BE32 AHB5-to-APB4 bridge into the PPB matrix. In UDI builds the
+through one LE AHB5-to-APB4 bridge into the PPB matrix. In UDI builds the
 debug port joins at the ASE RAM leaf.
 
 ROM, SRAM, XIP and external memory remain on AHB5, each behind an independent
@@ -135,9 +135,8 @@ See [native AHB memory paths](ahb-memory.md) for phase timing and backend contra
 
 Board peripheral registers support naturally aligned byte, halfword and word AHB
 accesses. The bridge aligns the APB address and generates `PSTRB` for writes;
-the CPU selects read lanes from the returned word. The SoC uses word-invariant
-big-endian lanes: within a 32-bit register, its low byte is at base + 3 and low
-halfword at base + 2. CMT packs 16-bit registers. SCIF byte and halfword
+the CPU selects read lanes from the returned word. Both CPU modes use little-endian register lanes. The low byte and the low
+halfword of a 32-bit register start at its base address. CMT packs 16-bit registers. SCIF byte and halfword
 registers occupy separate APB words; reading SCFRDR pops one received byte. SPI command writes
 require their complete payload lanes; see the [APB4 contract](apb.md).
 
@@ -197,7 +196,7 @@ of the core and SoC; the address map and storage sizes are unchanged.
 SPI offset translation, refill hold and invalidation together. Each board
 instantiates this reusable endpoint and maps its two APB control ports.
 `J2SpiFlash` wraps native `Apb4SpiXdrMasterCtrl`. Responses are assembled in
-big-endian order and aligned to 32-bit words before the CPU selects a byte
+little-endian bus order and aligned to 32-bit words before the CPU selects a byte
 or halfword lane. The physical `toSpi()` adapter registers outputs and inputs
 to match the controller's receive pipeline; the raw XDR interface must not
 drive pins directly. Flash protocol setup differs between
@@ -292,7 +291,7 @@ See [CMT behavior and software migration](cmt.md).
 | `0x0a` | CMCNT1 | `0x0000` |
 | `0x0c` | CMCOR1 | `0xffff` |
 
-Registers are halfwords, packed into BE32 APB words. Byte and halfword writes
+Registers are halfwords, packed into LE APB words. Byte and halfword writes
 preserve adjacent fields; aligned longword accesses cover both halfwords.
 CMF is sticky W0C: write zero to clear, one to preserve; reads have no side effects.
 On a match, the counter clears and resumes periodic counting, with period

@@ -40,7 +40,7 @@ class J2NativeMemorySpec extends munit.FunSuite {
         master.access(0x8000 + size, error = true)
       }
   }
-  test("native SRAM BE32 lanes, phase ownership, illegal sizes and back-to-back beats") {
+  test("native SRAM LE lanes, phase ownership, illegal sizes and back-to-back beats") {
     SimConfig.withVerilator.compile(new J2Sram).doSim { dut =>
       dut.clockDomain.clockSim #= false
       def edge(): Unit = {
@@ -54,7 +54,7 @@ class J2NativeMemorySpec extends munit.FunSuite {
       for (size <- 0 to 2; offset <- 0 until 4 by (1 << size)) {
         master.access(0x8100, true, 0x11223344L)
         master.access(0x8100 + offset, true, 0xaabbccddL, size)
-        val mask     = ((BigInt(1) << (8 * (1 << size))) - 1) << ((4 - offset - (1 << size)) * 8)
+        val mask     = ((BigInt(1) << (8 * (1 << size))) - 1) << (offset * 8)
         val expected = (BigInt(0x11223344L) & ~mask) | (BigInt(0xaabbccddL) & mask)
         assertEquals(master.access(0x8100), expected)
       }

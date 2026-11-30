@@ -66,6 +66,28 @@ establish a pass: the runner checks expected CRCs, timer readings, iteration
 counts, upstream error output, and CMT ISR counts consistent with elapsed ticks.
 Firmware is built under `build/sw/coremark/<board>/<clock>/<seed>-<iterations>/`.
 
+## Tang Primer with the LE fabric (2026-11-29)
+
+Both production CPU straps ran on the same Tang Primer at 32 MHz. GCC 16.2.0
+built SH-2 firmware at `-O2` for each CPU byte order. Each run executed 300
+iterations with code and constants in cached SPI XIP and data and stack in SRAM.
+
+| CPU byte order | Seed set | Seconds | Iterations/s | CoreMark/MHz |
+| --- | --- | ---: | ---: | ---: |
+| Big-endian | Performance | 35.561168 | 8.436168 | 0.263630 |
+| Big-endian | Validation | 35.578928 | 8.431957 | 0.263499 |
+| Little-endian | Performance | 35.630608 | 8.419727 | 0.263116 |
+| Little-endian | Validation | 35.620640 | 8.422083 | 0.263190 |
+
+Each run passed the upstream CRCs and serviced 33 CMT interrupts. Final CRCs
+were `0x5275` for performance and `0x8803` for validation in both modes.
+Relative to the preceding BE-fabric hardware results below, the performance
+score changed by +0.24% for BE and −0.21% for LE. These are single runs.
+
+Results and UART logs are under `build/coremark/tang-primer/le-bus-final/hardware/`
+for BE and `build/little/coremark/tang-primer/le-bus-final/hardware/` for LE.
+[Routed area and hardware qualification](le-bus-plan.md#tang-primer-implementation-results)
+
 ## Tang Primer bi-endian hardware results (2026-11-29)
 
 The same 32 MHz Tang Primer ran 300 iterations per seed set with each production

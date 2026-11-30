@@ -46,7 +46,7 @@ class J2AhbDdrBridgeSpec extends munit.FunSuite {
         val address = 0x80000100L + slot * 4
         master.access(address, true, 0x10203040L)
         master.access(address + offset, true, 0xa1b2c3d4L, size)
-        val mask     = ((BigInt(1) << (8 * (1 << size))) - 1) << ((4 - offset - (1 << size)) * 8)
+        val mask     = ((BigInt(1) << (8 * (1 << size))) - 1) << (offset * 8)
         val expected = (BigInt(0x10203040L) & ~mask) | (BigInt(0xa1b2c3d4L) & mask)
         assertEquals(master.access(address), expected)
         assertEquals(BigInt(model.word(address - 0x80000000L)), expected)
@@ -66,7 +66,7 @@ class J2AhbDdrBridgeSpec extends munit.FunSuite {
       for (_ <- 0 until 20) master.tick()
       assertEquals(model.commands, locked)
       master.access(0x80000000L, true, 0x80808080L, 0)
-      assertEquals(master.access(0x80000000L), BigInt(0x80000000L))
+      assertEquals(master.access(0x80000000L), BigInt(0x80L))
       dut.io.bus.address.HMASTLOCK #= false
       // A future unselected address cannot cancel an already accepted read.
       model.deliverReads = false

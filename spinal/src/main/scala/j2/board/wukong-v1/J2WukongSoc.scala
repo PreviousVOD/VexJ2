@@ -92,7 +92,7 @@ final class J2WukongSoc(config: J2SocConfig) extends J2WukongSocBase {
   }
   private val peripheralBiu = new J2Biu(J2Ahb.config, 2)
   peripheralBiu.io.managers <> matrix.io.destinations(4)
-  private val peripheralBridge = new Ahb5ToApb4Bridge(J2Ahb.config, wordInvariantBigEndian = true)
+  private val peripheralBridge = new Ahb5ToApb4Bridge(J2Ahb.config)
   peripheralBridge.io.ahb <> peripheralBiu.io.subordinate
   private val peripheralBus = new Apb4Matrix(peripheralBridge.apbConfig, apbMappings)
   peripheralBus.io.input <> peripheralBridge.io.apb

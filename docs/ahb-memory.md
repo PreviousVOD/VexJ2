@@ -35,7 +35,7 @@ HTRANS cannot cancel an already accepted operation. Common reset discards
 pending state and must reset the attached memory controller too.
 
 HSIZE supports byte, naturally aligned halfword and naturally aligned word
-accesses. SH-2 BE32 maps offset zero to lane 3. ROM writes remain acknowledged
+accesses. Both CPU byte orders map offset zero to physical lane 0. ROM writes remain acknowledged
 and ignored, preserving prior behavior; XIP-cache writes return ERROR.
 Locks and HMASTER ownership remain in the destination arbiter, including TAS
 gaps. Memory leaves neither release nor reinterpret those reservations.
@@ -44,7 +44,7 @@ gaps. Memory leaves neither release nor reinterpret those reservations.
 
 - ROM/SRAM retain their 32 KiB sizes, synchronous reads and generic block-memory
   implementation policies. SRAM writes happen only on command acceptance;
-  stalls cannot repeat a write. Four byte banks preserve BE32 lane selection.
+  stalls cannot repeat a write. Four byte banks preserve LE lane selection.
 - Each core also has 4 KiB of APB4 ASE RAM at `0xe0010000`. Its private APB4
   matrix decodes the complete window before address narrowing. Both CPU ports
   can access the four byte banks. Reset preserves the stored bytes.
@@ -60,7 +60,7 @@ gaps. Memory leaves neither release nor reinterpret those reservations.
   existing toggle mailboxes. Both the DDR bridge and `J2MigBackend` live in
   `j2.board.wukong_v1`; Tang's SDRAM controller lives in `j2.board.tang_primer`.
   The common SoC exposes only an AHB memory port. `J2MigBackend` keeps the tested 16-byte burst
-  packing, byte swap, write-data-before-command ordering, timeout poisoning
+  packing, native byte masks, write-data-before-command ordering, timeout poisoning
   and coordinated-reset behavior. The mailboxes are at
   `bridge/{requests,responses}`; CDC constraints also recognize the historical
   wrapped hierarchy when analyzing old checkpoints.
@@ -72,7 +72,7 @@ pipelined outstanding memory operations or DDR burst aggregation.
 ## Verification
 
 `J2NativeMemorySpec` exercises HREADY/HSEL gating, IDLE/BUSY, back-to-back
-address/data phases, BE32 lanes, malformed accesses and every ROM word.
+address/data phases, LE lanes, malformed accesses and every ROM word.
 `J2AhbDdrBridgeSpec` uses independent bus/UI clocks and randomized MIG stalls,
 checking all legal lane masks and burst slots, bounds, locks, late replies,
 timeout/calibration poisoning and reset with traffic in flight.
@@ -153,7 +153,7 @@ other destinations during a held reservation.
   Arbitration retains the requesting physical port; it does not merge a CPU's
   I and D identities. Existing I-port access restrictions remain enforced by
   the matrix connections.
-- Address ranges, BE32 byte lanes and endpoint responses retain their current
+- Address ranges, LE byte lanes and endpoint responses retain their current
   behavior, including acknowledged/ignored ROM writes and XIP write errors.
 - Local CPU reset drains transactions and locks before assertion. Shared BIUs,
   caches and memory controllers remain under system reset, allowing other

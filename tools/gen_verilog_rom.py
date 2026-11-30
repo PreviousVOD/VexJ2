@@ -19,7 +19,7 @@ def main():
     words = []
     for offset in range(0, args.words * 4, 4):
         chunk = data[offset:offset + 4].ljust(4, b"\0")
-        words.append(int.from_bytes(chunk, "big"))
+        words.append(int.from_bytes(chunk, "little"))
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text("".join(f"{word:08x}\n" for word in words))

@@ -69,13 +69,13 @@ final class J2MigBackend(base: BigInt, size: BigInt, timeoutBits: Int = 20) exte
   io.native.enable      := state === State.COMMAND && io.calibrated && !poisoned
   io.native.writeEnable := state === State.DATA && io.calibrated && !poisoned
   io.native.writeEnd    := True
-  // Lowest MIG byte is lowest memory address; SH-2 lane 3 is SH-2's first byte.
+  // The lowest MIG byte and AHB lane 0 both hold the lowest address.
   io.native.writeData := 0
   io.native.writeMask := B(0xffff, 16 bits)
   for (word <- 0 until 4; byte <- 0 until 4)
     when(slot === word) {
-      io.native.writeData((word * 4 + byte) * 8, 8 bits) := request.data((3 - byte) * 8, 8 bits)
-      io.native.writeMask(word * 4 + byte)               := !request.select(3 - byte)
+      io.native.writeData((word * 4 + byte) * 8, 8 bits) := request.data(byte * 8, 8 bits)
+      io.native.writeMask(word * 4 + byte)               := !request.select(byte)
     }
   val readWord: Bits = io.native.readData.subdivideIn(32 bits)(slot)
   when(state === State.DATA || state === State.COMMAND || state === State.READ) {
@@ -98,7 +98,7 @@ final class J2MigBackend(base: BigInt, size: BigInt, timeoutBits: Int = 20) exte
     state := Mux(request.write, State.RESPONSE, State.READ); watchdog := 0
   }
   when(state === State.READ && io.native.readValid) {
-    for (byte <- 0 until 4) response.data((3 - byte) * 8, 8 bits) := readWord(byte * 8, 8 bits)
+    response.data := readWord
     response.error                                                := !io.native.readEnd
     when(!io.native.readEnd)(poisoned := True)
     state                                                         := State.RESPONSE

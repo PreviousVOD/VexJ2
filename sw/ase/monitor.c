@@ -2,6 +2,7 @@
 #include <stdint.h>
 
 /* App */
+#include "j2_ubc_regs.h"
 #include "mmio.h"
 
 #define ASE_ERROR 0xbad00000u
@@ -24,7 +25,7 @@ enum ase_command {
 };
 
 struct udi_registers {
-    struct j2_be32 instruction, handshake, data, status, pc, sr, sp;
+    struct j2_le32 instruction, handshake, data, status, pc, sr, sp;
 };
 
 static volatile struct udi_registers *const udi = (void *)UDI_BASE;
@@ -51,6 +52,12 @@ static uint32_t reject(void) {
     return ASE_ERROR;
 }
 
+/* OpenOCD programs hardware breakpoints and reads saved context by register
+ * value. These two private APB banks accept word accesses only. */
+static bool debug_register(uintptr_t address) {
+    return address >= UDI_BASE && address < J2_USER_UBC_BASE;
+}
+
 static uint32_t read_unit(uintptr_t address, uint32_t width) {
     if (width == 1) {
         return *(volatile uint8_t *)address;
@@ -58,6 +65,10 @@ static uint32_t read_unit(uintptr_t address, uint32_t width) {
 
     if (width == 2) {
         return *(volatile uint16_t *)address;
+    }
+
+    if (debug_register(address)) {
+        return J2_LE32(address);
     }
 
     return *(volatile uint32_t *)address;
@@ -77,7 +88,11 @@ static uint32_t write_half(uintptr_t address, uint32_t data) {
 }
 
 static uint32_t write_long(uintptr_t address, uint32_t data) {
-    *(volatile uint32_t *)address = data;
+    if (debug_register(address)) {
+        J2_LE32(address) = data;
+    } else {
+        *(volatile uint32_t *)address = data;
+    }
 
     return 0;
 }

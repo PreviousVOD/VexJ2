@@ -14,7 +14,7 @@ faults as unmapped otherwise.
 
 `J2PpbPlugin` routes each CPU's private instruction and data accesses to a two-input
 `J2Biu`. It arbitrates competing requests round-robin, tracks response ownership
-and holds a private TAS reservation across the read and write. A single BE32
+and holds a private TAS reservation across the read and write. A single LE
 AHB5-to-APB4 bridge generates SETUP and ACCESS for each granted transfer.
 External accesses bypass the private BIU and bridge. The private APB4 matrix decodes all PPB leaves,
 including ASE RAM. Instruction fetches retain the instruction attribute in
@@ -80,7 +80,7 @@ halfword and misaligned accesses; no old Renesas width contract is retained.
 Honor APB4 PSTRB on writes: expand each strobe to its eight data bits before
 applying set/clear masks or priority updates. Zero strobes change nothing.
 Bit numbering refers to the architectural 32-bit register value; use the
-existing SH-2 BE32 bridge lane mapping. Reads have no side effects. Valid word
+existing SH-2 LE bridge lane mapping. Reads have no side effects. Valid word
 accesses to reserved locations succeed without bus errors.
 
 ## Pending and arbitration

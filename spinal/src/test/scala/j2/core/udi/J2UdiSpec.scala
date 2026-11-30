@@ -199,12 +199,11 @@ class J2UdiSpec extends munit.FunSuite {
       assertEquals(exchange(0), 0x12345679L)
       def writeWord(address: Long, value: Long): Unit = {
         exchange(0x02010000); exchange(address);
-        exchange(if (address >= 0xe0000200L && address < 0xe0000300L) busWord(value) else value)
+        exchange(value)
       }
       def readWord(address: Long): Long = {
         exchange(0x02020000); exchange(address)
-        val value = exchange(0)
-        if (address >= 0xe0000200L && address < 0xe0000300L) busWord(value) else value
+        exchange(0)
       }
       // The application runs out of ordinary instruction memory. BAR4 deliberately
       // watches the UBC vector's monitor handler while BAR3 watches application code.

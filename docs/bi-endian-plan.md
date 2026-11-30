@@ -1,5 +1,7 @@
 # Bi-endian SH-2 implementation plan
 
+This document records the original BE32 implementation. The current bus and register ABI is described in the [LE fabric migration](le-bus-plan.md).
+
 Research baseline `fffdcf3`. The requested interface is an external mode input on the reusable core. The requested software toolchain is one crosstool-NG multilib build. The reset sampling point, bus convention and device register ABI below are proposed design decisions.
 
 ## Core and bus contract

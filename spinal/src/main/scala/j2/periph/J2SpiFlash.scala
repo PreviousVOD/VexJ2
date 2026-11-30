@@ -65,11 +65,11 @@ final class J2SpiFlash(lineBytes: Int = 32) extends Component {
   controller.io.xip.rsp.ready := !responseValid || io.xip.rsp.ready
   when(io.xip.rsp.fire)(responseValid := False)
   when(controller.io.xip.rsp.fire) {
-    assembly  := assembly(15 downto 0) ## controller.io.xip.rsp.fragment
+    assembly  := controller.io.xip.rsp.fragment ## assembly(23 downto 8)
     byteIndex := byteIndex + 1
     when(byteIndex === 3 || controller.io.xip.rsp.last) {
       responseValid := True
-      responseData  := assembly ## controller.io.xip.rsp.fragment
+      responseData  := controller.io.xip.rsp.fragment ## assembly
       responseLast  := controller.io.xip.rsp.last
       responseError := byteIndex =/= 3
     }

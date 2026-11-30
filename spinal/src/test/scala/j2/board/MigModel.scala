@@ -24,7 +24,7 @@ final class MigModel(port: J2MigPort, clock: ClockDomain, seed: Int = 923) {
   val random: Random                = new scala.util.Random(seed)
   def reset(): Unit                 = { writes.clear(); reads.clear() }
   def word(address: Long): Long =
-    (0 until 4).foldLeft(0L)((v, b) => (v << 8) | bytes.getOrElse(address + b, 0))
+    (0 until 4).foldLeft(0L)((v, b) => v | (bytes.getOrElse(address + b, 0).toLong << (8 * b)))
   def start(): Unit = {
     port.ready     #= false; port.writeReady #= false
     port.readValid #= false; port.readEnd    #= true; port.readData #= 0

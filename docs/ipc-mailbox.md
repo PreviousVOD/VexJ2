@@ -172,7 +172,7 @@ Tests and reproduction commands:
   at depths 1, 3, 4 and 15 (including one and 32 banks).
 - `j2.bus.J2MailboxFabricSpec`: eight synthetic I/D managers, real matrix/BIU,
   AHB-to-APB bridge, APB matrix, mailbox and four private INTCs. Exercises concurrent
-  producers, exactly-once commits, no-fault overflow, BE32 byte lanes, instruction
+  producers, exactly-once commits, no-fault overflow, LE byte lanes, instruction
   access rejection, lock isolation, IRQ routing and whole-system reset.
 - `python3 -m unittest discover -s tools -p test_mailbox.py`: host test of software
   bank selection, register encodings and independent W1C stores, plus freestanding

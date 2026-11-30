@@ -140,7 +140,7 @@ class J2DeviceAddressSpec extends munit.FunSuite {
         assert(cycles < 5000, "program did not complete")
         assert(privateSeen)
         for ((address, i) <- addresses.zipWithIndex) {
-          val expected = if (address == 0xe0000000L) 0x00010000L else 0x12340000L + i
+          val expected = if (address == 0xe0000000L) 0x00000100L else 0x12340000L + i
           assertEquals(memory.get(0x500L + i * 4), Some(expected))
           assertEquals(reads.contains(address), address != 0xe0000000L)
         }
@@ -214,7 +214,7 @@ class J2DeviceAddressSpec extends munit.FunSuite {
         edge(); cycles += 1
       }
       assert(cycles < 5000, "private execution did not return")
-      assertEquals(memory.get(0x400L), Some(0x00010000L))
+      assertEquals(memory.get(0x400L), Some(0x00000100L))
       assert(privateFetches.contains(entry))
       assert(privateFetches.contains(entry + 4))
     }
@@ -232,12 +232,13 @@ class J2DeviceAddressSpec extends munit.FunSuite {
         memory(nextLiteral) = value; nextLiteral += 4
       }
       def write(address: Long, value: Long): Unit = {
-        literal(1, address); literal(0, value); emit(0x2102)
+        literal(1, address); literal(0, Integer.reverseBytes(value.toInt).toLong & 0xffffffffL);
+        emit(0x2102)
       }
       literal(4, 0x400)
       write(0xe0000200L, 0x180); write(0xe00002a0L, 0x54); write(0xe00002ccL, 1)
-      write(0xe0000300L, 0x180); write(0xe00003a0L, 0x00540000L)
-      write(0xe0000310L, 0xe00002f0L); write(0xe0000318L, 0x20); write(0xe00003b0L, 0x10670000L)
+      write(0xe0000300L, 0x180); write(0xe00003a0L, 0x54L)
+      write(0xe0000310L, 0xe00002f0L); write(0xe0000318L, 0x20000000L); write(0xe00003b0L, 0x1067L)
       assert(pc < 0x17c)
       emit(0xa000 | (((0x180 - (pc + 4)) / 2).toInt & 0xfff)); emit(9)
       pc = 0x180
@@ -275,8 +276,8 @@ class J2DeviceAddressSpec extends munit.FunSuite {
         edge(); cycles += 1
       }
       assert(cycles < 10000, "UBC diagnostic program did not complete")
-      assertEquals(memory.get(0x400L), Some(0x20L))
-      assertEquals(memory.get(0x404L), Some(0xc000L))
+      assertEquals(memory.get(0x400L), Some(0x20000000L))
+      assertEquals(memory.get(0x404L), Some(0x00c00000L))
     }
   }
 }

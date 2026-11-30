@@ -48,12 +48,12 @@ class J2I2CSpec extends munit.FunSuite {
         offset: Int,
         writing: Boolean,
         value: Int = 0,
-        lanes: Int = 8,
+        lanes: Int = 1,
         error: Boolean = false
     ): Int = {
       b.PADDR   #= offset
       b.PWRITE  #= writing
-      b.PWDATA  #= value.toLong << 24
+      b.PWDATA  #= value.toLong
       b.PSTRB   #= (if (writing) lanes else 0)
       b.PSEL    #= 1
       b.PENABLE #= false
@@ -63,11 +63,11 @@ class J2I2CSpec extends munit.FunSuite {
       assert(b.PREADY.toBoolean)
       assertEquals(b.PSLVERR.toBoolean, error)
       val result = b.PRDATA.toLong
-      assertEquals(result & 0xffffff, 0L)
+      assertEquals(result & 0xffffff00L, 0L)
       tick()
       b.PSEL    #= 0
       b.PENABLE #= false
-      (result >>> 24).toInt
+      result.toInt
     }
     def write(offset: Int, value: Int): Unit = access(offset, true, value)
     def read(offset: Int): Int               = access(offset, false)
@@ -185,7 +185,7 @@ class J2I2CSpec extends munit.FunSuite {
       assertEquals(reset.toList, List(0, 0x7d, 0x38, 0, 0, 0, 255, 255, 0))
       r.access(1, true, 0xff, error = true)
       r.access(0x24, false, error   = true)
-      for (lanes <- 0 until 8) r.access(0, true, 0xff, lanes)
+      for (lanes <- 0 until 16 by 2) r.access(0, true, 0xff, lanes)
       assertEquals(r.read(0), 0)
       r.write(0, 0x80)
       r.write(4, 0x50)
@@ -346,7 +346,7 @@ class J2I2CSpec extends munit.FunSuite {
         r.pullData = false
         val busy = (0 until 10).map { _ =>
           r.tick()
-          (r.b.PRDATA.toLong & 0x80000000L) != 0
+          (r.b.PRDATA.toLong & 0x80L) != 0
         }
         assertEquals(busy.contains(true), width >= 2 + filter)
       }

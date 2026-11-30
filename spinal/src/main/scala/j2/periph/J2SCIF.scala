@@ -80,13 +80,13 @@ final class J2SCIF(val fifoDepth: Int = 0) extends Component {
   io.bus.PRDATA  := 0
   private def writing(offset: Int, lane: Int): Bool =
     io.bus.fire && io.bus.PWRITE && io.bus.PADDR === offset && io.bus.PSTRB(lane)
-  // BE32: halfwords occupy lanes 3/2; bytes occupy lane 3. Lower lanes are holes.
-  private def lowWrite(offset: Int): Bool = writing(offset, 2)
-  private val lowData                     = io.bus.PWDATA(23 downto 16)
+  // The first byte of each register occupies lane 0.
+  private def lowWrite(offset: Int): Bool = writing(offset, 0)
+  private val lowData                     = io.bus.PWDATA(7 downto 0)
   private def read16(offset: Int, value: Bits): Unit =
-    when(io.bus.PADDR === offset)(io.bus.PRDATA(31 downto 16) := value.resize(16))
+    when(io.bus.PADDR === offset)(io.bus.PRDATA(15 downto 0) := value.resize(16))
   private def read8(offset: Int, value: Bits): Unit =
-    when(io.bus.PADDR === offset)(io.bus.PRDATA(31 downto 24) := value)
+    when(io.bus.PADDR === offset)(io.bus.PRDATA(7 downto 0) := value)
   read16(0, smr); read8(4, brr.asBits); read16(8, scr)
   // Write-only SCFTDR reads as zero; only reading its separate SCFRDR word pops.
   read8(0x14, rxFifo.head(7 downto 0))
@@ -96,7 +96,7 @@ final class J2SCIF(val fifoDepth: Int = 0) extends Component {
   read16(0x24, orer.asBits)
   // SCEMR, synchronous/external clocks, modem control and loopback are unsupported.
   when(lowWrite(0))(smr    := lowData & B(0x7b, 8 bits))
-  when(writing(4, 3))(brr  := io.bus.PWDATA(31 downto 24).asUInt)
+  when(writing(4, 0))(brr  := io.bus.PWDATA(7 downto 0).asUInt)
   when(lowWrite(8))(scr    := lowData & B(0xf8, 8 bits))
   when(lowWrite(0x18))(fcr := lowData & B(0xf6, 8 bits))
   when(lowWrite(0x20)) { portOutput := lowData(1); portData := lowData(0) }
@@ -111,8 +111,8 @@ final class J2SCIF(val fifoDepth: Int = 0) extends Component {
   }
   txFifo.flush := fcr(2) || (lowWrite(0x18) && lowData(2))
   rxFifo.flush := fcr(1) || (lowWrite(0x18) && lowData(1))
-  txFifo.push  := writing(0x0c, 3)
-  txFifo.input := io.bus.PWDATA(31 downto 24)
+  txFifo.push  := writing(0x0c, 0)
+  txFifo.input := io.bus.PWDATA(7 downto 0)
   txFifo.pop   := False
   rxFifo.pop   := io.bus.fire && !io.bus.PWRITE && io.bus.PADDR === 0x14
 

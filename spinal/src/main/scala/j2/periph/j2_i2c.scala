@@ -72,22 +72,22 @@ final class j2_i2c extends Component {
   io.bus.PRDATA  := 0
   private def read(offset: Int): Bool = io.bus.fire && !io.bus.PWRITE && io.bus.PADDR === offset
   private def write(offset: Int): Bool =
-    io.bus.fire && io.bus.PWRITE && io.bus.PADDR === offset && io.bus.PSTRB(3)
-  private val data    = io.bus.PWDATA(31 downto 24)
+    io.bus.fire && io.bus.PWRITE && io.bus.PADDR === offset && io.bus.PSTRB(0)
+  private val data    = io.bus.PWDATA(7 downto 0)
   private val writeTx = write(0x18)
   private val readRx  = read(0x1c)
   private val cr2 =
     busy ## True ## !io.sdaDriveLow ## True ## !io.sclDriveLow ## True ## resetControl ## True
   switch(io.bus.PADDR) {
-    is(0x00)(io.bus.PRDATA(31 downto 24) := control)
-    is(0x04)(io.bus.PRDATA(31 downto 24) := cr2)
-    is(0x08)(io.bus.PRDATA(31 downto 24) := B(0x38, 8 bits))
-    is(0x0c)(io.bus.PRDATA(31 downto 24) := enables(7 downto 2) ## ackReceived ## enables(0))
-    is(0x10)(io.bus.PRDATA(31 downto 24) := status)
-    is(0x14)(io.bus.PRDATA(31 downto 24) := address ## False)
-    is(0x18)(io.bus.PRDATA(31 downto 24) := txData)
-    is(0x1c)(io.bus.PRDATA(31 downto 24) := rxData)
-    is(0x20)(io.bus.PRDATA(24)           := filterLong)
+    is(0x00)(io.bus.PRDATA(7 downto 0) := control)
+    is(0x04)(io.bus.PRDATA(7 downto 0) := cr2)
+    is(0x08)(io.bus.PRDATA(7 downto 0) := B(0x38, 8 bits))
+    is(0x0c)(io.bus.PRDATA(7 downto 0) := enables(7 downto 2) ## ackReceived ## enables(0))
+    is(0x10)(io.bus.PRDATA(7 downto 0) := status)
+    is(0x14)(io.bus.PRDATA(7 downto 0) := address ## False)
+    is(0x18)(io.bus.PRDATA(7 downto 0) := txData)
+    is(0x1c)(io.bus.PRDATA(7 downto 0) := rxData)
+    is(0x20)(io.bus.PRDATA(0)           := filterLong)
   }
   when(write(0x00)) {
     control := data

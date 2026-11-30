@@ -36,11 +36,11 @@ class J2SCIFSpec extends munit.FunSuite {
     }
     def write(offset: Int, value: Int): Unit = {
       val byte = offset == 4 || offset == 12 || offset == 20
-      access(offset, value.toLong << (if (byte) 24 else 16), if (byte) 8 else 12)
+      access(offset, value.toLong, if (byte) 1 else 3)
     }
     def read(offset: Int): Int = {
       val byte = offset == 4 || offset == 12 || offset == 20
-      ((access(offset, write = false) >> (if (byte) 24 else 16)) & (if (byte) 255 else 65535)).toInt
+      (access(offset, write = false) & (if (byte) 255 else 65535)).toInt
     }
     def configure(mode: Int = 0, rate: Int = 0, control: Int = 0x30, triggers: Int = 0): Unit = {
       write(8, 0); write(0, mode); write(4, rate)
@@ -105,8 +105,8 @@ class J2SCIFSpec extends munit.FunSuite {
       r.write(24, 65535); assertEquals(r.read(24), 0xf6)
       r.write(40, 65535); assertEquals(r.read(40), 0)
       r.write(16, 65535); assertEquals(r.read(16), 0x60)
-      r.access(0, 0, 3); assertEquals(r.read(0), 0x7b)
-      r.access(0, 0, 8); assertEquals(r.read(0), 0x7b)
+      r.access(0, 0, 12); assertEquals(r.read(0), 0x7b)
+      r.access(0, 0, 2); assertEquals(r.read(0), 0x7b)
       r.access(0, 0, 0); assertEquals(r.read(0), 0x7b)
       r.access(4, 0, 4); assertEquals(r.read(4), 255)
       r.access(44, error = true); r.access(1, write = false, error = true)

@@ -6,7 +6,7 @@
 #include "mmio.h"
 
 #define J2_PIO_BASE              UINT32_C(0x40000000)
-#define PIO_REG(offset)          J2_BE32(J2_PIO_BASE + (offset))
+#define PIO_REG(offset)          J2_LE32(J2_PIO_BASE + (offset))
 #define PIO_CR                   PIO_REG(0x00)
 #define PIO_DIR                  PIO_REG(0x04)
 #define PIO_DATA                 PIO_REG(0x08)

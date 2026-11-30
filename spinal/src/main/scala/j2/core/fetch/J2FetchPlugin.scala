@@ -90,7 +90,7 @@ final class J2FetchPlugin(masterId: Int = 0, udiEnabled: Boolean = false)
     io.HWDATA := 0
     when(a.active && !a.addressSent && !memory.locked && io.HREADY)(a.addressSent := True)
     val littleEndian: Bool = host[J2ResetService].reset.littleEndian
-    val selected: Bits = Mux(a.address(1), io.HRDATA(15 downto 0), io.HRDATA(31 downto 16))
+    val selected: Bits = Mux(a.address(1), io.HRDATA(31 downto 16), io.HRDATA(15 downto 0))
     when(a.active && a.addressSent && io.HREADY) {
       a.nextFault := io.HRESP
       a.next := Mux(
@@ -98,7 +98,7 @@ final class J2FetchPlugin(masterId: Int = 0, udiEnabled: Boolean = false)
         U(0x0009, 16 bits),
         J2Endian.convert(selected, littleEndian).asUInt
       )
-      a.followingOpcode := J2Endian.convert(io.HRDATA(15 downto 0), littleEndian).asUInt
+      a.followingOpcode := J2Endian.convert(io.HRDATA(31 downto 16), littleEndian).asUInt
       a.wordAddress     := a.address(31 downto 2)
       a.wordValid       := !io.HRESP && !a.address(1)
       a.pending         := True

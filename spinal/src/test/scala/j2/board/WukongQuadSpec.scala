@@ -14,7 +14,7 @@ import scala.language.postfixOps
 class WukongQuadSpec extends munit.FunSuite {
   override val munitTimeout: FiniteDuration = 10.minutes
   private val build = if (J2WukongQuadSoc.config.littleEndian) "../build/little" else "../build"
-  class Probe(config: J2SocConfig) extends Component {
+  class Probe(config: J2SocConfig, mixedEndian: Boolean = false) extends Component {
     val io: Io = new Io
     class Io extends Bundle {
       val clock: Bool       = in Bool ()
@@ -32,6 +32,9 @@ class WukongQuadSpec extends munit.FunSuite {
     val memoryDomain: ClockDomain =
       ClockDomain(io.memoryClock, io.reset, frequency = FixedFrequency(83333333 Hz))
     val soc: J2WukongQuadSoc = busDomain(new J2WukongQuadSoc(config))
+    if (mixedEndian) soc.rework {
+      soc.cpus(1).io.littleEndian.allowOverride() := True
+    }
     soc.io.uartRx       := True
     soc.io.gpio.read    := 0
     soc.io.spiData.read := 15
@@ -123,11 +126,72 @@ class WukongQuadSpec extends munit.FunSuite {
       assertEquals(seenPorts, 255)
       assertEquals(
         memory.word(0x100),
-        if (config.littleEndian) 0x40000000L else 64L,
+        if (config.littleEndian) 64L else 0x40000000L,
         "DDR counter must include all four CPUs"
       )
       assert(memory.readCommands > 100 && memory.writeCommands > 64)
       println(s"Quad seed=$seed PASS cycles=$cycles DDR commands=${memory.commands}")
+    }
+  }
+
+  test("BE primary and LE worker exchange DDR bytes and numeric mailboxes across local reset") {
+    val out  = Files.createTempDirectory("j2-mixed-rom-")
+    val tool = Paths.get("../tools/local/sh-none-elf/bin/sh-none-elf-").toAbsolutePath.toString
+    val rom  = new Array[Byte](8192)
+    for ((mode, base, stack) <- Seq(("-mb", 0, "0xfffc"), ("-ml", 4096, "0xeffc"))) {
+      val elf = out.resolve(s"core-$base.elf").toString
+      val bin = out.resolve(s"core-$base.bin")
+      assertEquals(
+        Seq(
+          tool + "gcc",
+          "-m2",
+          mode,
+          "-Os",
+          "-ffreestanding",
+          "-nostdlib",
+          "-I../sw/include",
+          "-include",
+          "../fpga/wukong-v1-quad/board.h",
+          s"-DJ2_TEST_STACK=\"$stack\"",
+          f"-Wl,--section-start=.vectors=0x$base%x",
+          f"-Wl,-Ttext=0x${base + 8}%x",
+          "-Wl,-e,_mixed_entry",
+          "../sw/tests/quad_mixed_endian.c",
+          "-o",
+          elf
+        ).!,
+        0
+      )
+      assertEquals(
+        Seq(tool + "objcopy", "-O", "binary", "-j", ".text", "-j", ".vectors", elf, bin.toString).!,
+        0
+      )
+      val bytes = Files.readAllBytes(bin)
+      assert(bytes.length <= 4096)
+      Array.copy(bytes, 0, rom, base, bytes.length)
+    }
+    val bin = out.resolve("rom.bin")
+    val hex = out.resolve("rom.hex")
+    Files.write(bin, rom)
+    assertEquals(Seq("python3", "../tools/gen_verilog_rom.py", bin.toString, hex.toString).!, 0)
+    val config = J2WukongQuadSoc.config.copy(romHex = hex.toString, littleEndian = false)
+    SimConfig.withVerilator.compile(new Probe(config, mixedEndian = true)).doSim { dut =>
+      dut.io.clock #= false; dut.io.memoryClock #= false; dut.io.reset #= true
+      fork(while (true) { sleep(125); dut.io.clock #= !dut.io.clock.toBoolean })
+      fork(while (true) { sleep(96); dut.io.memoryClock #= !dut.io.memoryClock.toBoolean })
+      val memory = new MigModel(dut.io.native, dut.memoryDomain, 1)
+      memory.start()
+      sleep(2501); dut.io.reset #= false
+      var cycles = 0
+      while (dut.io.result.toInt < 0x55 && cycles < 100000) {
+        dut.busDomain.waitSampling()
+        cycles += 1
+      }
+      assertEquals(dut.io.result.toInt, 0x55)
+      assertEquals(
+        (0 until 9).map(i => memory.bytes.getOrElse(i.toLong, 0)).toList,
+        List(0x11, 0x22, 0x33, 0x44, 4, 3, 2, 1, 0x80)
+      )
     }
   }
 

@@ -15,7 +15,7 @@ _xip_start:
   bf handoff_failed
   mov.l control_address,r1
   mov.w @r1,r0
-#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
   swap.b r0,r0
 #endif
   tst #0x40,r0
@@ -35,14 +35,14 @@ next_byte:
   bt finished
 wait_space:
   mov.w @r1,r5
-#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
   swap.b r5,r5
 #endif
   tst r3,r5
   bt wait_space
   mov.b r0,@r2
   mov #-97,r0
-#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
   swap.b r0,r0
 #endif
   mov.w r0,@r1
