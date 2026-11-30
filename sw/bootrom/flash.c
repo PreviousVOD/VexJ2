@@ -2,10 +2,10 @@
 
 /* App */
 #include "board.h"
-#include "cmt.h"
-#include "mmio.h"
+#include "j2_cmt_regs.h"
+#include "j2_spi_flash.h"
+#include "j2_xip_cache_regs.h"
 
-#define SPI_REG(index) J2_LE32(J2_SPI_CONTROL_BASE + (index) * 4u)
 #define SF3_ID         0x20ba19u
 
 static int array_ready(void);
@@ -13,19 +13,20 @@ static int array_ready(void);
 /* Initialization uses volatile protocol settings; array writes are bounded below. */
 static int enqueue(uint32_t command) {
     uint32_t timeout = 100000;
-    while ((SPI_REG(1) & 0xffff) == 0) {
+    while ((J2_SPI_REG(J2_SPI_FIFO_STATUS_OFFSET) & J2_SPI_FIFO_AVAILABLE_MASK) == 0) {
         if (--timeout == 0) {
             return 0;
         }
     }
-    SPI_REG(0) = command;
+    J2_SPI_REG(J2_SPI_DATA_OFFSET) = command;
 
     return 1;
 }
 
 static int idle(void) {
     uint32_t timeout = 100000;
-    while ((SPI_REG(1) & 0xffff) != 32 || (SPI_REG(3) & 0x10000)) {
+    while ((J2_SPI_REG(J2_SPI_FIFO_STATUS_OFFSET) & J2_SPI_FIFO_AVAILABLE_MASK) != 32 ||
+           (J2_SPI_REG(J2_SPI_INTERRUPT_OFFSET) & J2_SPI_CMD_VALID)) {
         if (--timeout == 0) {
             return 0;
         }
@@ -45,8 +46,8 @@ static int receive(uint8_t *result) {
     }
 
     do {
-        uint32_t response = SPI_REG(0);
-        if (!(response & 0x80000000u)) {
+        uint32_t response = J2_SPI_REG(J2_SPI_DATA_OFFSET);
+        if (!(response & J2_SPI_RESPONSE_EMPTY)) {
             *result = (uint8_t)response;
 
             return 1;
@@ -113,15 +114,15 @@ static uint32_t winbond_read_id(void) {
     /* A volatile Tang download can release the CPU before the flash responds.
      * Retry for one CMT0 period (1.05 s at 32 MHz). The loader
      * configures CMT0 again when it opens its UART receive window. */
-    CMT_CMSTR    = 0;
-    CMT_CMCSR(0) = CMT_CKS_DIV512;
-    CMT_CMCNT(0) = 0;
-    CMT_CMCOR(0) = UINT16_MAX;
-    CMT_CMSTR    = CMT_STR(0);
+    J2_CMT_CMSTR    = 0;
+    J2_CMT_CMCSR(0) = J2_CMT_CKS_DIV512;
+    J2_CMT_CMCNT(0) = 0;
+    J2_CMT_CMCOR(0) = UINT16_MAX;
+    J2_CMT_CMSTR    = J2_CMT_STR(0);
     do {
         id = read_id(0x9f);
-    } while (missing_id(id) && !(CMT_CMCSR(0) & CMT_CMF));
-    CMT_CMSTR = 0;
+    } while (missing_id(id) && !(J2_CMT_CMCSR(0) & J2_CMT_CMF));
+    J2_CMT_CMSTR = 0;
 
     return id;
 }
@@ -146,13 +147,14 @@ int flash_init_and_test(void) {
     uint8_t               reference[sizeof(offsets) / sizeof(offsets[0])][32];
     uint8_t               evcr, verify;
 #if J2_FLASH_MICRON
-    SPI_REG(2) = 0x10; /* mode 0, quad half duplex */
-    SPI_REG(3) = 0;
-    SPI_REG(4) = 0;
+    J2_SPI_REG(J2_SPI_CONFIG_OFFSET)    = 0x10; /* mode 0, quad half duplex */
+    J2_SPI_REG(J2_SPI_INTERRUPT_OFFSET) = 0;
+    J2_SPI_REG(0x10)                    = 0;
     /* Keep SCK at or below 4 MHz and CS setup/hold/disable at least 125 ns. */
-    SPI_REG(8) = (J2_CLOCK_HZ + 7999999u) / 8000000u - 1u;
-    SPI_REG(9) = SPI_REG(10) = SPI_REG(11) = (J2_CLOCK_HZ + 7999999u) / 8000000u - 1u;
-    SPI_REG(12)                            = 0;
+    J2_SPI_REG(J2_SPI_SCLK_TOGGLE_OFFSET) = (J2_CLOCK_HZ + 7999999u) / 8000000u - 1u;
+    J2_SPI_REG(J2_SPI_SS_SETUP_OFFSET) = J2_SPI_REG(J2_SPI_SS_HOLD_OFFSET) = J2_SPI_REG(J2_SPI_SS_DISABLE_OFFSET) =
+        (J2_CLOCK_HZ + 7999999u) / 8000000u - 1u;
+    J2_SPI_REG(J2_SPI_SS_ACTIVE_HIGH_OFFSET) = 0;
     if (read_id(0xaf) == SF3_ID) {
         if (!read_reg(0x65, &evcr)) {
             return 0;
@@ -163,7 +165,7 @@ int flash_init_and_test(void) {
         }
     }
 
-    SPI_REG(2) = 0; /* single SPI */
+    J2_SPI_REG(J2_SPI_CONFIG_OFFSET) = 0; /* single SPI */
     if (read_id(0x9f) != SF3_ID) {
         return 0;
     }
@@ -210,27 +212,27 @@ int flash_init_and_test(void) {
         return 0;
     }
 
-    SPI_REG(2)     = 0x10;
+    J2_SPI_REG(J2_SPI_CONFIG_OFFSET) = 0x10;
     flash_jedec_id = read_id(0xaf);
     if (flash_jedec_id != SF3_ID) {
         return 0;
     }
 
     /* dummyCount is byte-count minus one: four quad bytes = eight clocks. */
-    SPI_REG(17) = 0x03ff01eb;
-    SPI_REG(18) = 0x01010101;
+    J2_SPI_REG(J2_SPI_XIP_CONFIG_OFFSET) = 0x03ff01eb;
+    J2_SPI_REG(J2_SPI_XIP_MODE_OFFSET)   = 0x01010101;
     /* Qualify quad XIP at up to 36 MHz against the slow single-SPI reference.
      * Keep the conservative CS setup/hold/disable times above. */
-    SPI_REG(8) = (J2_CLOCK_HZ + 71999999u) / 72000000u - 1u;
+    J2_SPI_REG(J2_SPI_SCLK_TOGGLE_OFFSET) = (J2_CLOCK_HZ + 71999999u) / 72000000u - 1u;
 #else
     (void)evcr;
     (void)verify;
-    SPI_REG(2) = 0; /* Winbond 1-4-4: single-bit commands, quad XIP address/data. */
-    SPI_REG(3) = 0;
-    SPI_REG(4) = 0;
-    SPI_REG(8) = (J2_CLOCK_HZ + 15999999u) / 16000000u - 1u;
-    SPI_REG(9) = SPI_REG(10) = SPI_REG(11) = 1;
-    SPI_REG(12)                            = 0;
+    J2_SPI_REG(J2_SPI_CONFIG_OFFSET)      = 0; /* Winbond 1-4-4: single-bit commands, quad XIP address/data. */
+    J2_SPI_REG(J2_SPI_INTERRUPT_OFFSET)   = 0;
+    J2_SPI_REG(0x10)                      = 0;
+    J2_SPI_REG(J2_SPI_SCLK_TOGGLE_OFFSET) = (J2_CLOCK_HZ + 15999999u) / 16000000u - 1u;
+    J2_SPI_REG(J2_SPI_SS_SETUP_OFFSET) = J2_SPI_REG(J2_SPI_SS_HOLD_OFFSET) = J2_SPI_REG(J2_SPI_SS_DISABLE_OFFSET) = 1;
+    J2_SPI_REG(J2_SPI_SS_ACTIVE_HIGH_OFFSET)                                                                      = 0;
     if (!end()) {
         return 0;
     }
@@ -283,12 +285,12 @@ int flash_init_and_test(void) {
         return 0;
     }
 
-    SPI_REG(17) = 0x02ff01eb;
-    SPI_REG(18) = 0x01010100;
+    J2_SPI_REG(J2_SPI_XIP_CONFIG_OFFSET) = 0x02ff01eb;
+    J2_SPI_REG(J2_SPI_XIP_MODE_OFFSET)   = 0x01010100;
     /* Qualify Winbond quad XIP at up to 16 MHz after the slow QE setup. */
-    SPI_REG(8) = (J2_CLOCK_HZ + 31999999u) / 32000000u - 1u;
+    J2_SPI_REG(J2_SPI_SCLK_TOGGLE_OFFSET) = (J2_CLOCK_HZ + 31999999u) / 32000000u - 1u;
 #endif
-    SPI_REG(16) = 1;
+    J2_SPI_REG(J2_SPI_XIP_ENABLE_OFFSET) = 1;
     for (unsigned i = 0; i < sizeof(offsets) / sizeof(offsets[0]); ++i) {
         volatile const uint32_t *mapped = (volatile const uint32_t *)(J2_XIP_BASE + offsets[i]);
         for (unsigned word = 0; word < 8; ++word) {
@@ -306,8 +308,8 @@ int flash_init_and_test(void) {
 /* ROM runs outside XIP throughout updates. Offsets are relative to the
  * application partition; neither bulk erase nor config-flash access exists. */
 void flash_refresh_cache(void) {
-    J2_LE32(J2_XIP_CACHE_CONTROL_BASE) = 1;
-    while (J2_LE32(J2_XIP_CACHE_CONTROL_BASE) & 2) {
+    J2_XIP_CACHE_CONTROL = J2_XIP_CACHE_INVALIDATE;
+    while (J2_XIP_CACHE_CONTROL & J2_XIP_CACHE_BUSY) {
     }
 }
 

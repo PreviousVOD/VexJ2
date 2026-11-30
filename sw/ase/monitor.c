@@ -2,14 +2,13 @@
 #include <stdint.h>
 
 /* App */
+#include "j2_mmio.h"
 #include "j2_ubc_regs.h"
-#include "mmio.h"
 
-#define ASE_ERROR 0xbad00000u
-#define ASE_BASE  0xe0010000u
-#define ASE_STACK 0xe0010c00u
-#define ASE_END   0xe0011000u
-#define UDI_BASE  0xe0000100u
+#define J2_ASE_ERROR 0xbad00000u
+#define J2_ASE_STACK 0xe0010c00u
+#define J2_ASE_END   (J2_ASE_RAM_BASE + J2_ASE_RAM_BYTES)
+#define J2_UDI_BASE  0xe0000100u
 
 enum ase_command {
     GET_VERSION,
@@ -28,7 +27,7 @@ struct udi_registers {
     struct j2_le32 instruction, handshake, data, status, pc, sr, sp;
 };
 
-static volatile struct udi_registers *const udi = (void *)UDI_BASE;
+static volatile struct udi_registers *const udi = (void *)J2_UDI_BASE;
 extern volatile uint32_t                    ase_last_error, ase_access_fault;
 extern char                                 ase_workspace_end[];
 typedef uint32_t (*operation)(uintptr_t, uint32_t);
@@ -47,15 +46,15 @@ static uint32_t exchange(uint32_t reply) {
 }
 
 static uint32_t reject(void) {
-    ase_last_error = ASE_ERROR;
+    ase_last_error = J2_ASE_ERROR;
 
-    return ASE_ERROR;
+    return J2_ASE_ERROR;
 }
 
 /* OpenOCD programs hardware breakpoints and reads saved context by register
  * value. These two private APB banks accept word accesses only. */
 static bool debug_register(uintptr_t address) {
-    return address >= UDI_BASE && address < J2_USER_UBC_BASE;
+    return address >= J2_UDI_BASE && address < J2_USER_UBC_BASE;
 }
 
 static uint32_t read_unit(uintptr_t address, uint32_t width) {
@@ -98,11 +97,11 @@ static uint32_t write_long(uintptr_t address, uint32_t data) {
 }
 
 static bool private_write(uintptr_t address) {
-    if (address >= ASE_BASE && address < (uintptr_t)ase_workspace_end) {
+    if (address >= J2_ASE_RAM_BASE && address < (uintptr_t)ase_workspace_end) {
         return true;
     }
 
-    if (address >= ASE_STACK && address < ASE_END) {
+    if (address >= J2_ASE_STACK && address < J2_ASE_END) {
         return true;
     }
 
@@ -138,13 +137,13 @@ static uint32_t memory_command(unsigned command, unsigned parameter) {
                 failed = true;
             } else {
                 reply  = ase_call(store, address, data);
-                failed = reply == ASE_ERROR;
+                failed = reply == J2_ASE_ERROR;
             }
         } else if (failed) {
             reply = reject();
         } else {
             reply = ase_call(read_unit, address, width);
-            /* A valid word can equal ASE_ERROR. The separate guard flag
+            /* A valid word can equal J2_ASE_ERROR. The separate guard flag
              * distinguishes that value from an exception. */
             failed = ase_access_fault != 0;
         }
@@ -188,11 +187,11 @@ static uint32_t execute(unsigned count) {
     uint32_t input     = exchange(0);
     /* The injected MOV.L reads and writes this scratch word in CPU byte order.
      * Normal scan exchanges resume after the sequence returns. */
-    volatile uint32_t *operand = (volatile uint32_t *)(UDI_BASE + 8);
+    volatile uint32_t *operand = (volatile uint32_t *)(J2_UDI_BASE + 8);
     *operand                   = input;
     ase_call((operation)(uintptr_t)opcodes, (uintptr_t)operand, (uintptr_t)(operand + 1));
     if (ase_access_fault) {
-        return ASE_ERROR;
+        return J2_ASE_ERROR;
     }
 
     return *operand;

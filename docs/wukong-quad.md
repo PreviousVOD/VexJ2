@@ -94,7 +94,7 @@ initial PC at +0 and initial SP at +4. CPU0 writes tables/code/stacks before
 clearing the appropriate reset bits. Each CPU snapshots its table base on reset
 exit and performs the two reset reads through its D bus. Later vector-register
 writes affect the next reset only; ordinary addresses 0/4 are not remapped. VBR
-still initializes to zero. `sw/include/core_control.h` provides access helpers.
+still initializes to zero. `sw/include/j2_core_control.h` provides access helpers.
 There is no descriptor block, stackless worker BootROM dispatcher or caller-ID
 register in this shared peripheral.
 
@@ -128,7 +128,7 @@ Each private PPB exposes a read-only **System Info** word at `0xe0000000`:
 Single-core configurations return `0x00010000`. Writes are ignored and reserved
 words in `0xe0000000–0xe00000ff` read zero. The entire PPB range is executable and
 non-cacheable; register leaves support aligned words, with application UBC BBR
-halfwords also supported. `sw/include/system_info.h` lets every worker use the same
+halfwords also supported. `sw/include/j2_system_info.h` lets every worker use the same
 entry function and select its mailbox/per-core state without shared-bus identity
 metadata. Each core also owns 4 KiB ASE RAM at `0xe0010000` and independent
 ASE/application UBC banks at `0xe0000200`/`0xe0000300`; see [their contract](ubc.md).

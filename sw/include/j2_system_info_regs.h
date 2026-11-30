@@ -1,0 +1,10 @@
+#ifndef J2_SYSTEM_INFO_REGS_H
+#define J2_SYSTEM_INFO_REGS_H
+
+#include <stdint.h>
+
+#define J2_SYSTEM_INFO_ADDRESS          UINT32_C(0xe0000000)
+#define J2_SYSTEM_INFO_CORE_ID_MASK     UINT32_C(0xffff)
+#define J2_SYSTEM_INFO_CORE_COUNT_SHIFT 16
+
+#endif

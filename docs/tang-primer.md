@@ -40,7 +40,7 @@ flowchart LR
   GPIO -->|bits 0–2| LED[Onboard RGB LED]
   PB --> UART[J2SCIF<br/>0x40001000]
   PB -->|flash control| CTRL[J2SpiFlash control<br/>0x40002000]
-  PB --> I2C[j2_i2c<br/>0x40005000]
+  PB --> I2C[J2I2C<br/>0x40005000]
   PB --> TIMER[J2CMT<br/>0x40003000]
   PB -->|cache control| CACHE
   CTRL -->|APB| XIP
@@ -73,7 +73,7 @@ recorded in [native AHB memory paths](ahb-memory.md).
 
 ## I²C header
 
-Both `tang-primer` and `tang-primer-udi` map `j2_i2c` at `J2_I2C_BASE` (`0x40005000`). Use byte accesses through `J2_I2C_REG8(J2_I2C_BASE, offset)`. The five interrupt sources TXI, TEI, RXI, NAKI and STPI occupy INTC indices 7–11 and vectors 71–75, in that order. [I²C programming guide](j2_i2c.md)
+Both `tang-primer` and `tang-primer-udi` map `J2I2C` at `J2_I2C_BASE` (`0x40005000`). Use byte accesses through `J2_REG8(J2_I2C_BASE, offset)`. The five interrupt sources TXI, TEI, RXI, NAKI and STPI occupy INTC indices 7–11 and vectors 71–75, in that order. [I²C programming guide](j2_i2c.md)
 
 | Signal | J2 header | Board net | FPGA ball |
 |---|---|---|---|

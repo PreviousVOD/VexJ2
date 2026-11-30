@@ -15,7 +15,7 @@ The SoC does not implement the Renesas CPG module-standby register; the block is
 accessible after reset and both STR bits reset to zero.
 
 See the [SoC register table](soc.md#compare-match-timer) and shared software
-header `sw/include/cmt.h` for offsets, reset values and masks. Reserved bits read
+header `sw/include/j2_cmt_regs.h` for offsets, reset values and masks. Reserved bits read
 zero, writes are ignored, and the unused halfword at offset 0x0e reads zero.
 Unmapped or unaligned APB word addresses return PSLVERR. APB PSTRB qualifies each
 written byte, including packed longword writes to two adjacent registers.

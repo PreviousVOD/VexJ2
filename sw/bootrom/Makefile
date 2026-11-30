@@ -37,8 +37,10 @@ $(OUT)/boot.hex: $(OUT)/main.bin $(ROOT)/tools/gen_verilog_rom.py
 $(OUT)/main.lst: $(OUT)/main.elf
 	$(CROSS)objdump -d $< > $@
 
-$(OBJS): $(ROOT)/sw/include/cmt.h $(ROOT)/sw/include/scif.h
+$(OBJS): $(ROOT)/sw/include/j2_cmt_regs.h $(ROOT)/sw/include/j2_scif.h $(ROOT)/sw/include/j2_scif_regs.h
 
 $(OBJS): $(shell command -v $(CC))
 
-$(OBJS): $(ROOT)/sw/include/mmio.h
+$(OBJS): $(ROOT)/sw/include/j2_mmio.h
+$(OUT)/flash.o $(OUT)/main.o $(OUT)/loader.o: $(ROOT)/sw/include/j2_spi_flash.h $(ROOT)/sw/include/j2_spi_flash_regs.h
+$(OUT)/flash.o: $(ROOT)/sw/include/j2_xip_cache_regs.h

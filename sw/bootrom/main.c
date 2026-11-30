@@ -1,7 +1,7 @@
 /* App */
 #include "board.h"
-#include "flash.h"
-#include "uart.h"
+#include "j2_scif.h"
+#include "j2_spi_flash.h"
 
 void application_loader(void);
 

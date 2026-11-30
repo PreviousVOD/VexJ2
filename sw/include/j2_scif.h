@@ -1,7 +1,9 @@
-#ifndef XIP_UART_H
-#define XIP_UART_H
+#ifndef J2_SCIF_H
+#define J2_SCIF_H
 
 #include <stdint.h>
+
+#include "j2_scif_regs.h"
 
 void    uart_init(void);
 void    uart_tx(uint8_t data);

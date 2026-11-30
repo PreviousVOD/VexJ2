@@ -2,7 +2,7 @@
 #include <stdint.h>
 
 /* App */
-#include "mailbox.h"
+#include "j2_mailbox.h"
 
 /* Register-address/encoding test, not an emulation of FIFO side effects. */
 int main(void) {

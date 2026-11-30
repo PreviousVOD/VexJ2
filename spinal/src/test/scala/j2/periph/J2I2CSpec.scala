@@ -4,7 +4,7 @@ import spinal.core.sim._
 import scala.collection.mutable.ArrayBuffer
 
 class J2I2CSpec extends munit.FunSuite {
-  private class Rig(val dut: j2_i2c) {
+  private class Rig(val dut: J2I2C) {
     val b: j2.bus.apb.Apb4                  = dut.io.bus
     var pullClock: Boolean                  = false
     var pullData: Boolean                   = false
@@ -29,7 +29,7 @@ class J2I2CSpec extends munit.FunSuite {
         tick()
         remaining -= 1
       }
-      assert(condition, "timed out waiting for j2_i2c")
+      assert(condition, "timed out waiting for J2I2C")
     }
     b.PSEL                   #= 0
     b.PENABLE                #= false
@@ -176,7 +176,7 @@ class J2I2CSpec extends munit.FunSuite {
     r.monitor = observe
   }
 
-  private lazy val compiled                = SimConfig.withVerilator.compile(new j2_i2c)
+  private lazy val compiled                = SimConfig.withVerilator.compile(new J2I2C)
   private def run(body: Rig => Unit): Unit = compiled.doSim(d => body(new Rig(d)))
 
   test("APB reset map, holes, write strobes, protected SDA and internal reset") {

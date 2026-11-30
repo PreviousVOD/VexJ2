@@ -97,13 +97,14 @@ $(OUT)/%.o: $(UPSTREAM)/%.c $(UPSTREAM)/coremark.h core_portme.h Makefile
 $(OUT)/core_portme.o: core_portme.c core_portme.h Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(OUT)/quad_port.o: quad_port.c core_portme.h Makefile $(ROOT)/sw/include/mailbox.h $(ROOT)/sw/include/core_control.h $(ROOT)/sw/include/system_info.h
+$(OUT)/quad_port.o: quad_port.c core_portme.h Makefile $(ROOT)/sw/include/j2_mailbox.h $(ROOT)/sw/include/j2_core_control.h $(ROOT)/sw/include/j2_system_info.h \
+                   $(ROOT)/sw/include/j2_mailbox_regs.h $(ROOT)/sw/include/j2_core_control_regs.h $(ROOT)/sw/include/j2_system_info_regs.h
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(OUT)/entry.o: entry.S Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(OUT)/uart.o: $(ROOT)/sw/bootrom/uart.c $(ROOT)/sw/bootrom/uart.h Makefile
+$(OUT)/uart.o: $(ROOT)/sw/bootrom/uart.c $(ROOT)/sw/include/j2_scif.h Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(OUT)/main.elf: $(OBJS) $(LINKER) Makefile
@@ -118,13 +119,13 @@ $(OUT)/main.lst: $(OUT)/main.elf
 
 $(OBJS) $(SIM_OUT)/sim_entry.o: $(ROOT)/fpga/$(BOARD)/board.h $(ROOT)/tools/board_config.py
 
-$(OBJS): $(ROOT)/sw/include/cmt.h $(ROOT)/sw/include/scif.h
+$(OBJS): $(ROOT)/sw/include/j2_cmt_regs.h $(ROOT)/sw/include/j2_scif.h $(ROOT)/sw/include/j2_scif_regs.h
 
-$(OBJS): $(ROOT)/sw/include/intc.h $(ROOT)/sw/include/j2_intc_regs.h
+$(OBJS): $(ROOT)/sw/include/j2_intc.h $(ROOT)/sw/include/j2_intc_regs.h
 
 $(OBJS) $(SIM_OUT)/sim_entry.o: $(shell command -v $(CC))
 
-$(OBJS): $(ROOT)/sw/include/mmio.h
+$(OBJS): $(ROOT)/sw/include/j2_mmio.h
 
 $(OBJS): $(OUT)/.j2-endian
 $(SIM_OUT)/sim_entry.o: $(SIM_OUT)/.j2-endian

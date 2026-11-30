@@ -29,7 +29,7 @@ class MailboxHeaderTests(unittest.TestCase):
             source.write_text('''#include <stdint.h>
 
 /* App */
-#include "mailbox.h"
+#include "j2_mailbox.h"
 
 uint32_t receive(uintptr_t base, unsigned core) {
     return mailbox_receive(base, core);

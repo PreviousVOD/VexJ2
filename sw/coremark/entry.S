@@ -1,4 +1,4 @@
-#include "cmt.h"
+#include "j2_cmt_regs.h"
 #include "board.h"
 
 .section .text.start
@@ -103,7 +103,7 @@ coremark_cmt_increment:
   nop
 .align 2
 overflow_address: .long _cmt_overflows
-cmt_csr_address: .long CMT_CMCSR_ADDRESS(0)
+cmt_csr_address: .long J2_CMT_CMCSR_ADDRESS(0)
 .align 4
 coremark_vectors:
   .rept J2_VECTOR_CMT0

@@ -1,14 +1,14 @@
 #include <stdint.h>
 
 /* App */
-#include "cmt.h"
-#include "core_control.h"
-#include "intc.h"
-#include "mailbox.h"
-#include "pio.h"
-#include "system_info.h"
+#include "j2_cmt_regs.h"
+#include "j2_core_control.h"
+#include "j2_intc.h"
+#include "j2_mailbox.h"
+#include "j2_pio_regs.h"
+#include "j2_system_info.h"
 #ifdef J2_QUAD_BOOT_UART
-#include "uart.h"
+#include "j2_scif.h"
 #endif
 
 /* Small ROM-resident bring-up test. CPU0 initializes BSS; workers enter directly
@@ -22,7 +22,7 @@ static volatile uint8_t  lock;
 #define TIMER_IRQS (J2_INTC_IRQ_MASK(J2_IRQ_CMT0) | J2_INTC_IRQ_MASK(J2_IRQ_CMT1))
 
 static void fail(unsigned code) {
-    PIO_DATA = 0xe0 | code;
+    J2_PIO_DATA = 0xe0 | code;
 #ifdef J2_QUAD_BOOT_UART
     uart_puts("Quad boot failed: ");
     uart_hex(code, 2);
@@ -34,11 +34,11 @@ static void fail(unsigned code) {
 
 static void check_shared_interrupts(uint32_t enabled) {
     for (unsigned timeout = 0; timeout < 1000; ++timeout) {
-        if ((INTC_ISPR(0) & TIMER_IRQS) != TIMER_IRQS) {
+        if ((J2_INTC_ISPR(0) & TIMER_IRQS) != TIMER_IRQS) {
             continue;
         }
 
-        if ((INTC_ISER(0) & TIMER_IRQS) != enabled) {
+        if ((J2_INTC_ISER(0) & TIMER_IRQS) != enabled) {
             fail(15);
         }
 
@@ -139,8 +139,8 @@ void boot_main(void) {
 #ifdef J2_QUAD_BOOT_UART
     uart_init();
 #endif
-    PIO_DIR  = 255;
-    PIO_DATA = 1;
+    J2_PIO_DIR  = 255;
+    J2_PIO_DATA = 1;
     if (system_info() != UINT32_C(0x00040000)) {
         fail(13);
     }
@@ -151,14 +151,14 @@ void boot_main(void) {
 
     /* Keep both shared timer requests asserted across worker release/reset.
      * CPU0 alone enables CMT0; SR.I remains 15 throughout this polling test. */
-    CMT_CMSTR = 0;
+    J2_CMT_CMSTR = 0;
     for (unsigned channel = 0; channel < 2; ++channel) {
-        CMT_CMCNT(channel) = 0;
-        CMT_CMCOR(channel) = 1;
-        CMT_CMCSR(channel) = CMT_CMIE | CMT_CKS_DIV8;
+        J2_CMT_CMCNT(channel) = 0;
+        J2_CMT_CMCOR(channel) = 1;
+        J2_CMT_CMCSR(channel) = J2_CMT_CMIE | J2_CMT_CKS_DIV8;
     }
     intc_enable(J2_IRQ_CMT0);
-    CMT_CMSTR = CMT_STR(0) | CMT_STR(1);
+    J2_CMT_CMSTR = J2_CMT_STR(0) | J2_CMT_STR(1);
     check_shared_interrupts(J2_INTC_IRQ_MASK(J2_IRQ_CMT0));
 
     for (unsigned core = 1; core < 4; ++core) {
@@ -211,7 +211,7 @@ void boot_main(void) {
         fail(12);
     }
 
-    PIO_DATA = 0x55;
+    J2_PIO_DATA = 0x55;
 #ifdef J2_QUAD_BOOT_UART
     uart_puts("Quad boot tests passed: shared IRQs, private enables, TAS and worker reset\n");
 #endif

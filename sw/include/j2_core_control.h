@@ -3,22 +3,20 @@
 
 #include <stdint.h>
 
-#include "mmio.h"
+#include "j2_core_control_regs.h"
+#include "j2_mmio.h"
 
 /* CR bits 0..N-1 request local reset (1 = held). CPU0's vector is fixed at zero.
  * There is no caller access check; software must serialize CR updates.
  * The SoC drains transfers and completes locked RMW before asserting reset.
  * Do not reuse a worker's memory until it has acknowledged shutdown in software.
  * A core that holds itself in reset needs another core to release it. */
-#define J2_CORE_CONTROL_CR_OFFSET    UINT32_C(0)
-#define J2_CORE_CONTROL_VECTOR(core) (UINT32_C(4) + (uint32_t)(core) * UINT32_C(4))
-
 static inline uint32_t core_control_read(uintptr_t base) {
-    return J2_LE32(base);
+    return J2_LE32(base + J2_CORE_CONTROL_CR_OFFSET);
 }
 
 static inline void core_control_write(uintptr_t base, uint32_t resets) {
-    J2_LE32(base) = resets;
+    J2_LE32(base + J2_CORE_CONTROL_CR_OFFSET) = resets;
 }
 
 /* Table contains initial PC at +0, initial SP at +4. Program before releasing.

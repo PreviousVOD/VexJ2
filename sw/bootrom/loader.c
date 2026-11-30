@@ -2,10 +2,10 @@
 
 /* App */
 #include "board.h"
-#include "cmt.h"
-#include "flash.h"
 #include "image.h"
-#include "uart.h"
+#include "j2_cmt_regs.h"
+#include "j2_scif.h"
+#include "j2_spi_flash.h"
 
 #define PAGE_BYTES 256u
 static uint8_t page[PAGE_BYTES];
@@ -23,14 +23,14 @@ static uint8_t header[IMAGE_HEADER_BYTES];
 
 static int receive(uint8_t *value, uint32_t remaining) {
     /* Poll often enough to extend the free-running 16-bit PCLK/512 counter. */
-    uint16_t previous = CMT_CMCNT(0);
+    uint16_t previous = J2_CMT_CMCNT(0);
     for (;;) {
         int received = uart_try_rx(value);
         if (received != 0) {
             return received > 0;
         }
 
-        uint16_t now   = CMT_CMCNT(0);
+        uint16_t now   = J2_CMT_CMCNT(0);
         uint16_t delta = now - previous;
         previous       = now;
         if (delta >= remaining) {
@@ -76,9 +76,9 @@ static int boot(void) {
     }
 
     uart_rx_discard();
-    CMT_CMSTR    = 0;
-    CMT_CMCSR(0) = 0;
-    CMT_CMCNT(0) = 0;
+    J2_CMT_CMSTR    = 0;
+    J2_CMT_CMCSR(0) = 0;
+    J2_CMT_CMCNT(0) = 0;
     uart_puts("Booting XIP image\n");
     ((void (*)(void))image_word(image, 1))();
     uart_puts("Application returned\n");
@@ -245,11 +245,11 @@ static int upload(void) {
 }
 
 static void timeout_start(void) {
-    CMT_CMSTR    = 0;
-    CMT_CMCSR(0) = CMT_CKS_DIV512;
-    CMT_CMCOR(0) = UINT16_MAX;
-    CMT_CMCNT(0) = 0;
-    CMT_CMSTR    = CMT_STR(0);
+    J2_CMT_CMSTR    = 0;
+    J2_CMT_CMCSR(0) = J2_CMT_CKS_DIV512;
+    J2_CMT_CMCOR(0) = UINT16_MAX;
+    J2_CMT_CMCNT(0) = 0;
+    J2_CMT_CMSTR    = J2_CMT_STR(0);
 }
 
 void application_loader(void) {

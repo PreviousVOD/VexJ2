@@ -1,6 +1,6 @@
 /* Small upload fixture. Full ISA applications are used by the boot cases and
  * hardware tests. Padding exercises page boundaries and a partial final page. */
-#include "scif.h"
+#include "j2_scif_regs.h"
 
 .section .text.start
 .align 2
@@ -56,9 +56,9 @@ handoff_failed:
   bra handoff_failed
   nop
 .align 2
-control_address: .long (SCIF_BASE + SCIF_SCSCR)
+control_address: .long (J2_SCIF_BASE + J2_SCIF_SCSCR)
 enable_address: .long 0xe0000910
-status_address: .long (SCIF_BASE + SCIF_SCFSR)
-data_address: .long (SCIF_BASE + SCIF_SCFTDR)
+status_address: .long (J2_SCIF_BASE + J2_SCIF_SCFSR)
+data_address: .long (J2_SCIF_BASE + J2_SCIF_SCFTDR)
 message: .asciz "Wukong loader app passed\r\n"
 .space 513,0x5a

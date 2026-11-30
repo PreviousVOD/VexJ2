@@ -1,12 +1,12 @@
-# j2_i2c peripheral
+# J2I2C peripheral
 
-`j2.periph.j2_i2c` is a reusable APB4 peripheral for 7-bit I²C controller and target operation. Its programming model follows the SH7214/SH7216 IIC3. The controller supports buffered writes, repeated START, multi-byte reads, clock stretching and arbitration-loss reporting. The target recognizes its programmed address and general-call writes. [Renesas hardware manual, chapter 19, especially tables 19.2–19.3](https://www.renesas.com/en/document/mah/sh7214-group-sh7216-group-users-manual-hardware)
+`j2.periph.J2I2C` is a reusable APB4 peripheral for 7-bit I²C controller and target operation. Its programming model follows the SH7214/SH7216 IIC3. The controller supports buffered writes, repeated START, multi-byte reads, clock stretching and arbitration-loss reporting. The target recognizes its programmed address and general-call writes. [Renesas hardware manual, chapter 19, especially tables 19.2–19.3](https://www.renesas.com/en/document/mah/sh7214-group-sh7216-group-users-manual-hardware)
 
 ## Integration and register map
 
 Instantiate the peripheral in the clock domain of its APB4 port. APB PCLK supplies Pφ for the CKS divider, input sampling and transfer state machine. Feed the resolved pin levels into `io.scl` and `io.sda`. Each corresponding `DriveLow` output is an active-high pad output enable with the output value tied to zero. Both lines need pull-ups. Both Tang Primer targets select base `0x40005000` and route SCL/SDA to the J2 side header. [Tang Primer pin and interrupt assignments](tang-primer.md)
 
-J2 places each byte register in bits 7–0 of a separate aligned APB word. Both CPU modes use a byte access at the listed offset. The APB bridge supplies no read-byte strobes, so isolating ICDRR ensures that reading ICSR or ICDRT cannot consume receive data. Writes require PSTRB[0]. The other lanes read zero. Unaligned APB addresses and offsets past 0x20 return PSLVERR. Firmware can use `J2_I2C_REG8(base, offset)`. [Firmware definitions](../sw/include/j2_i2c.h)
+J2 places each byte register in bits 7–0 of a separate aligned APB word. Both CPU modes use a byte access at the listed offset. The APB bridge supplies no read-byte strobes, so isolating ICDRR ensures that reading ICSR or ICDRT cannot consume receive data. Writes require PSTRB[0]. The other lanes read zero. Unaligned APB addresses and offsets past 0x20 return PSLVERR. Firmware can use `J2_REG8(base, offset)`. [Firmware definitions](../sw/include/j2_i2c_regs.h)
 
 | Offset | Register | Reset | Behavior |
 |---:|---|---:|---|
@@ -58,4 +58,4 @@ This model implements the IIC3 byte-oriented I²C format. The Renesas clocked sy
 
 ## Verification
 
-Run `source ../tools/env.sh` and `sbt -batch 'testOnly j2.periph.J2I2CSpec'` from `spinal/`. The test drives APB transactions and resolves the two open-drain lines against an independent peer. [Wire-level simulation](../spinal/src/test/scala/j2/periph/j2_i2c_spec.scala)
+Run `source ../tools/env.sh` and `sbt -batch 'testOnly j2.periph.J2I2CSpec'` from `spinal/`. The test drives APB transactions and resolves the two open-drain lines against an independent peer. [Wire-level simulation](../spinal/src/test/scala/j2/periph/J2I2CSpec.scala)

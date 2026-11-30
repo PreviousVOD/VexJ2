@@ -4,9 +4,9 @@
 #include "coremark.h"
 
 /* App */
-#include "cmt.h"
-#include "intc.h"
-#include "uart.h"
+#include "j2_cmt_regs.h"
+#include "j2_intc.h"
+#include "j2_scif.h"
 
 /* API ticks remain microseconds; hardware counts PCLK/512 with an ISR extension. */
 #define TIMER_HZ 1000000u
@@ -43,31 +43,31 @@ __attribute__((noreturn)) void abort(void) {
 
 void start_time(void) {
     interrupt_mask(15);
-    CMT_CMSTR     = 0;
-    CMT_CMCOR(0)  = UINT16_MAX;
-    CMT_CMCNT(0)  = 0;
-    CMT_CMCSR(0)  = CMT_CMIE | CMT_CKS_DIV512;
+    J2_CMT_CMSTR    = 0;
+    J2_CMT_CMCOR(0) = UINT16_MAX;
+    J2_CMT_CMCNT(0) = 0;
+    J2_CMT_CMCSR(0) = J2_CMT_CMIE | J2_CMT_CKS_DIV512;
     cmt_overflows = 0;
     intc_set_priority(J2_IRQ_CMT0, 14);
     intc_enable(J2_IRQ_CMT0);
-    CMT_CMSTR = CMT_STR(0);
+    J2_CMT_CMSTR = J2_CMT_STR(0);
     interrupt_mask(0);
 }
 
 void stop_time(void) {
     interrupt_mask(15);
-    CMT_CMSTR = 0;
+    J2_CMT_CMSTR = 0;
     intc_disable(J2_IRQ_CMT0);
     uint32_t wraps = cmt_overflows;
-    uint16_t low   = CMT_CMCNT(0);
+    uint16_t low   = J2_CMT_CMCNT(0);
     /* A stopped equality can still match. Re-read after observing CMF to
      * include a wrap which arrived after the count was first sampled. */
-    if (CMT_CMCSR(0) & CMT_CMF) {
+    if (J2_CMT_CMCSR(0) & J2_CMT_CMF) {
         ++wraps;
-        low = CMT_CMCNT(0);
+        low = J2_CMT_CMCNT(0);
     }
 
-    CMT_CMCSR(0)          = CMT_CKS_DIV512;
+    J2_CMT_CMCSR(0)       = J2_CMT_CKS_DIV512;
     uint64_t ticks        = ((uint64_t)wraps << 16) | low;
     uint64_t microseconds = ticks * 512u * TIMER_HZ / J2_CLOCK_HZ;
     elapsed               = microseconds < UINT32_MAX ? (CORE_TICKS)microseconds : UINT32_MAX;
@@ -86,8 +86,8 @@ void portable_init(core_portable *p, int *argc, char *argv[]) {
     (void)argv;
     uart_init();
     intc_reset();
-    CMT_CMSTR      = 0;
-    CMT_CMCSR(0)   = 0;
+    J2_CMT_CMSTR    = 0;
+    J2_CMT_CMCSR(0) = 0;
     p->portable_id = 1;
     ee_printf("J2 CoreMark start\nClock Hz: %lu\nTimer Hz: %lu\n", (unsigned long)J2_CLOCK_HZ, (unsigned long)TIMER_HZ);
 #ifdef J2_COREMARK_QUAD

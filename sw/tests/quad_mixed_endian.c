@@ -1,9 +1,9 @@
 #include <stdint.h>
 
 /* App */
-#include "core_control.h"
-#include "mailbox.h"
-#include "pio.h"
+#include "j2_core_control.h"
+#include "j2_mailbox.h"
+#include "j2_pio_regs.h"
 
 #define SHARED ((volatile uint32_t *)J2_MEMORY_BASE)
 #define LOCK   ((volatile uint8_t *)(J2_MEMORY_BASE + 8))
@@ -19,8 +19,8 @@ static uint32_t receive(unsigned core) {
 
 void mixed_entry(void) {
 #if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-    PIO_DIR   = 255;
-    PIO_DATA  = 1;
+    J2_PIO_DIR  = 255;
+    J2_PIO_DATA = 1;
     SHARED[0] = UINT32_C(0x11223344);
     *LOCK     = 0;
     core_control_vector(J2_CORE_CONTROL_BASE, 1, 0x1000);
@@ -28,18 +28,18 @@ void mixed_entry(void) {
         core_control_write(J2_CORE_CONTROL_BASE, 12);
         mailbox_send(J2_IPC_BASE, 1, UINT32_C(0xabcdef01) + generation);
         if (receive(0) != (UINT32_C(0x2468ace0) + generation)) {
-            PIO_DATA = 0xe1;
+            J2_PIO_DATA = 0xe1;
             break;
         }
 
         if (SHARED[1] != UINT32_C(0x04030201)) {
-            PIO_DATA = 0xe2;
+            J2_PIO_DATA = 0xe2;
             break;
         }
 
         core_control_write(J2_CORE_CONTROL_BASE, 14);
         if (generation == 1) {
-            PIO_DATA = 0x55;
+            J2_PIO_DATA = 0x55;
         }
     }
 #else

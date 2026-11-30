@@ -73,8 +73,8 @@ ERROR without selecting APB. The APB address is always aligned to the bus word.
 Data is not byte-swapped. `wordInvariantBigEndian = false` selects the lane mapping
 shared by little-endian and byte-invariant big-endian (BE8) AHB. Both SH-2 CPU modes use the LE mapping. The optional
 word-invariant big-endian mapping is available for other 32-bit integrations.
-Device registers have fixed LE layout. Firmware uses the natural-width `J2_LE16` and `J2_LE32`
-accessors for halfwords and longwords. Byte registers use ordinary volatile byte accesses.
+Device registers have fixed LE layout. Firmware uses `J2_REG8(base, offset)` and `J2_REG16(base, offset)` for byte and halfword accesses.
+Both take a byte offset. Longword accesses use `J2_LE32(address)`.
 This parameter determines active byte lanes, not data byte swapping. AHB
 IHI0033C §6.2 defines these distinct mappings; §3.5.2 requires HSIZE/HADDR
 masking even when HWSTRB is present. APB PSTRB itself is endian-independent.

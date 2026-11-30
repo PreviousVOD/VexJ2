@@ -67,6 +67,11 @@ BIU window encloses its APB targets; unmapped addresses return bus errors.
 
 Each board's `board.h` defines the corresponding `J2_SCIF_BASE`, `J2_CMT_BASE`,
 `J2_SPI_CONTROL_BASE` and `J2_XIP_CACHE_CONTROL_BASE` macros for C and assembly.
+Peripheral register macros use `J2_<MODULE>_*`. For example, the `J2I2C`, `J2CMT`
+and `J2SCIF` modules use `J2_I2C_*`, `J2_CMT_*` and `J2_SCIF_*`.
+Register offsets, masks and register macros live in `sw/include/j2_<module>_regs.h`.
+Drivers with callable APIs also provide `j2_<module>.h`, which includes the register header.
+For example, `j2_intc.h` exposes the interrupt controller functions and `j2_intc_regs.h` defines its registers.
 Rebuild RTL and firmware after changing an address. `BoardConfigSpec` checks the
 header against the Scala config used for elaboration.
 

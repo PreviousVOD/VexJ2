@@ -62,7 +62,7 @@ Each board appends `PIO` to its default interrupt map: source 6, vector 70.
 Firmware uses the board header’s `J2_IRQ_PIO` / `J2_VECTOR_PIO`, sets an INTC priority and
 enable, configures input modes, clears stale ISR bits and enables CR.IE.
 INTC acceptance does not acknowledge PIO: the ISR must clear the peripheral
-flag. `sw/include/pio.h` defines the register interface.
+flag. `sw/include/j2_pio_regs.h` defines the register interface.
 
 ## Migration and validation
 

@@ -41,7 +41,7 @@ configured core count in bits 31:16. Single-core targets return `0x00010000`;
 Wukong quad returns `0x00040000` through `0x00040003`. These are elaboration-time
 `J2CoreConfig.coreId/coreCount` constants, independent of AHB manager IDs.
 Writes are ignored; remaining words in the 256-byte block read zero. Accesses
-follow the current registers' aligned-word access rules. Firmware uses `sw/include/system_info.h`.
+follow the current registers' aligned-word access rules. Firmware uses `sw/include/j2_system_info.h`.
 
 ## INTC register map
 
@@ -112,7 +112,7 @@ Board SoCs own source wiring and ordering. Both current profiles list CMT0,
 CMT1, SCIF_ERI, SCIF_RXI, SCIF_TXI, SCIF_BRI and PIO. PIO uses vector 70 in the
 default maps; its peripheral owns edge sensing and W1C pending flags. The board’s `board.h`
 provides source indices and vector constants; do not hard-code that order in
-portable drivers. `sw/include/intc.h` supplies reset, enable/disable and
+portable drivers. `sw/include/j2_intc.h` supplies reset, enable/disable and
 priority helpers, using register definitions generated from `IntcRegisters`.
 
 Configure with interrupts masked: reset the controller, install handlers at

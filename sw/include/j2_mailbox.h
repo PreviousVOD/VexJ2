@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "mmio.h"
+#include "j2_mmio.h"
 
 /* App */
 #include "j2_mailbox_regs.h"

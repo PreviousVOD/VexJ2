@@ -102,16 +102,19 @@ class BoardConfigTests(unittest.TestCase):
                 source = source.replace(old, new)
             header.write_text(source)
             includes = ['-I', str(out), '-include', str(header), '-I', str(root / 'sw/include')]
-            source = '#include "scif.h"\n#include "cmt.h"\n#include "board.h"\n'
+            source = '#include "j2_scif_regs.h"\n#include "j2_cmt_regs.h"\n#include "board.h"\n'
             subprocess.run(['cc', *includes, '-x', 'c', '-c', '-o', str(out / 'c.o'), '-'],
-                           input=source + '_Static_assert(SCIF_BASE == 0x40006000, "SCIF base");\n'
-                           '_Static_assert(CMT_CMCSR_ADDRESS(1) == 0x40007008, "CMT base");\n'
+                           input=source + '#include "j2_intc_regs.h"\n'
+                           '_Static_assert(J2_INTC_BASE + J2_INTC_ISER_OFFSET == 0xe0000910, "INTC enable address");\n'
+                           'void enable_irq(unsigned irq) { J2_INTC_ISER(irq / 32U) = J2_INTC_IRQ_MASK(irq); }\n'
+                           '_Static_assert(J2_SCIF_BASE == 0x40006000, "SCIF base");\n'
+                           '_Static_assert(J2_CMT_CMCSR_ADDRESS(1) == 0x40007008, "CMT base");\n'
                            '_Static_assert(J2_SPI_CONTROL_BASE == 0x40008000, "SPI control");\n'
                            '_Static_assert(J2_XIP_CACHE_CONTROL_BASE == 0x40009000, "cache control");\n',
                            text=True, check=True)
             subprocess.run(['cc', *includes, '-x', 'assembler-with-cpp', '-c',
                             '-o', str(out / 'asm.o'), '-'],
-                           input=source + '.long SCIF_BASE + SCIF_SCFTDR\n.long CMT_CMCSR_ADDRESS(0)\n.long J2_VECTOR_SCIF_RXI\n.long J2_SPI_CONTROL_BASE\n.long J2_XIP_CACHE_CONTROL_BASE\n',
+                           input=source + '.long J2_SCIF_BASE + J2_SCIF_SCFTDR\n.long J2_CMT_CMCSR_ADDRESS(0)\n.long J2_VECTOR_SCIF_RXI\n.long J2_SPI_CONTROL_BASE\n.long J2_XIP_CACHE_CONTROL_BASE\n',
                            text=True, check=True)
 
 

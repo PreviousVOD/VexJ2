@@ -1,4 +1,4 @@
-#include "cmt.h"
+#include "j2_cmt_regs.h"
 #include "board.h"
 
 .section .text.start
@@ -79,9 +79,9 @@ _xip_timer_isr:
 timer_count_address:
   .long 0x80710000
 timer_enable_address:
-  .long CMT_CMSTR_ADDRESS
+  .long J2_CMT_CMSTR_ADDRESS
 timer_status_address:
-  .long CMT_CMCSR_ADDRESS(0)
+  .long J2_CMT_CMCSR_ADDRESS(0)
 
 .align 4
 .global _xip_vectors

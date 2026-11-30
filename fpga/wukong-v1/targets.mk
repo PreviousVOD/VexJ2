@@ -26,7 +26,7 @@ board-sim: $(BOARD_OUT)/probe-xip/flash.bin bootrom microcode-data $(TOOL_SBT) $
 image-test: bootrom
 	python3 tools/test_wukong_image.py
 
-$(BOARD_OUT)/probe-xip/flash.bin: sw/bootrom/test/probe.S sw/include/scif.h sw/xipapp/app.x fpga/$(BOARD)/board.h tools/xip_image.py $(TOOL_SH_GCC)
+$(BOARD_OUT)/probe-xip/flash.bin: sw/bootrom/test/probe.S sw/include/j2_scif_regs.h sw/xipapp/app.x fpga/$(BOARD)/board.h tools/xip_image.py $(TOOL_SH_GCC)
 	mkdir -p $(BOARD_OUT)/probe-xip
 	$(CROSS)gcc -m2 $(ENDIAN) -nostdlib -Isw/include -include fpga/$(BOARD)/board.h -T sw/xipapp/app.x sw/bootrom/test/probe.S -o $(BOARD_OUT)/probe-xip/main.elf
 	$(CROSS)objcopy -O binary $(BOARD_OUT)/probe-xip/main.elf $(BOARD_OUT)/probe-xip/main.bin

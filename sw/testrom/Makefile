@@ -35,7 +35,7 @@ $(OUT)/version.o: $(OUT)/version.c
 $(OUT)/main.o: $(SRC)/main.c Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -fno-inline -c $< -o $@
-$(OUT)/scif_uart.o: $(ROOT)/sw/bootrom/uart.c $(ROOT)/sw/bootrom/uart.h $(ROOT)/sw/include/scif.h Makefile
+$(OUT)/scif_uart.o: $(ROOT)/sw/bootrom/uart.c $(ROOT)/sw/include/j2_scif.h $(ROOT)/sw/include/j2_scif_regs.h Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(OUT)/uart16550.o: $(ROOT)/sw/testrom/uart16550.c Makefile
@@ -65,12 +65,12 @@ clean:
 	rm -rf $(OUT)
 .PHONY: all clean
 
-$(OBJS): $(ROOT)/sw/testrom/pio_compat.h $(ROOT)/sw/include/pio.h
+$(OBJS): $(ROOT)/sw/testrom/pio_compat.h $(ROOT)/sw/include/j2_pio_regs.h
 
 $(OBJS): $(BOARD_DIR)/board.h
 
 $(OBJS): $(shell command -v $(CC))
 
-$(OBJS): $(ROOT)/sw/include/mmio.h
+$(OBJS): $(ROOT)/sw/include/j2_mmio.h
 
 $(OBJS): $(OUT)/.j2-endian

@@ -135,7 +135,7 @@ separate startup-control block.
 
 ## Software and validation
 
-`sw/include/mailbox.h` supplies base-parameterized word-access helpers.
+`sw/include/j2_mailbox.h` supplies base-parameterized word-access helpers.
 `sw/include/j2_mailbox_regs.h` mirrors `MailboxRegisters`; a regression test checks
 that the generated header matches. No fixed board address is compiled into the
 helper. `mailbox_send` is a void store, not a multi-producer try-send guarantee.

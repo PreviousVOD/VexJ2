@@ -1,7 +1,7 @@
-#ifndef J2_I2C_H
-#define J2_I2C_H
+#ifndef J2_I2C_REGS_H
+#define J2_I2C_REGS_H
 
-/* Byte offsets from the board-selected base. Each register uses APB lane 3. */
+/* Byte offsets from the board-selected base. Each register uses APB lane 0. */
 #define J2_I2C_ICCR1  0x00
 #define J2_I2C_ICCR2  0x04
 #define J2_I2C_ICMR   0x08
@@ -42,11 +42,5 @@
 #define J2_I2C_ICSR_AL    0x04
 #define J2_I2C_ICSR_AAS   0x02
 #define J2_I2C_ICSR_ADZ   0x01
-
-#ifndef __ASSEMBLER__
-#include <stdint.h>
-
-#define J2_I2C_REG8(base, offset) (*(volatile uint8_t *)((uintptr_t)(base) + (offset)))
-#endif
 
 #endif

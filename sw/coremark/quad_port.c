@@ -4,10 +4,10 @@
 #include "coremark.h"
 
 /* App */
-#include "core_control.h"
-#include "mailbox.h"
-#include "pio.h"
-#include "system_info.h"
+#include "j2_core_control.h"
+#include "j2_mailbox.h"
+#include "j2_pio_regs.h"
+#include "j2_system_info.h"
 
 #define WORKERS 3u
 #define READY   0x100u
@@ -24,7 +24,7 @@ static unsigned      completed;
 
 static void fail(const char *reason) {
     ee_printf("ERROR! Quad CoreMark %s\n", reason);
-    PIO_DATA = 0xee;
+    J2_PIO_DATA = 0xee;
     for (;;) {
     }
 }
@@ -74,8 +74,8 @@ static void worker_entry(void) {
 }
 
 void quad_coremark_init(void) {
-    PIO_DIR  = 255;
-    PIO_DATA = 1;
+    J2_PIO_DIR  = 255;
+    J2_PIO_DATA = 1;
     if (system_info() != UINT32_C(0x00040000)) {
         fail("requires CPU0 of four-core hardware");
     }
@@ -202,5 +202,5 @@ void quad_coremark_fini(void) {
         }
     }
     ee_printf("Quad CoreMark complete: CPU1-3 CRCs validated by CPU0\n");
-    PIO_DATA = 0x55;
+    J2_PIO_DATA = 0x55;
 }

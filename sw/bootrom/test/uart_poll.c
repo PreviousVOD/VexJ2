@@ -1,9 +1,9 @@
 #include <stdint.h>
 
 /* App */
-#include "intc.h"
-#include "scif.h"
-#include "uart.h"
+#include "j2_intc.h"
+#include "j2_mmio.h"
+#include "j2_scif.h"
 
 /* Simulation-only rendezvous registers; production polling has no hooks. */
 #define PHASE   J2_LE32(0x40000000)
@@ -30,8 +30,8 @@ void boot_main(void) {
     uint32_t sr;
     __asm__ volatile("stc sr, %0" : "=r"(sr));
     check((sr & 0xf0) == 0xf0, 1);
-    check(INTC_ISER(0) == 0, 2);
-    check(!(SCIF_REG16(SCIF_SCSCR) & (SCIF_SCR_RIE | SCIF_SCR_REIE | SCIF_SCR_TIE)), 3);
+    check(J2_INTC_ISER(0) == 0, 2);
+    check(!(J2_REG16(J2_SCIF_BASE, J2_SCIF_SCSCR) & (J2_SCIF_SCR_RIE | J2_SCIF_SCR_REIE | J2_SCIF_SCR_TIE)), 3);
     check(uart_try_rx(&data) == 0, 4);
     /* Leave RX unserviced until the host overflows the four-byte FIFO. */
     rendezvous(1);
@@ -41,17 +41,17 @@ void boot_main(void) {
     check(!uart_rx_failed(), 7);
     check(uart_try_rx(&data) == 0, 8);
 
-    SCIF_REG16(SCIF_SCSCR) = 0;
-    SCIF_REG16(SCIF_SCSMR) = 0x20;
-    SCIF_REG16(SCIF_SCSCR) = SCIF_SCR_TE | SCIF_SCR_RE;
+    J2_REG16(J2_SCIF_BASE, J2_SCIF_SCSCR) = 0;
+    J2_REG16(J2_SCIF_BASE, J2_SCIF_SCSMR) = 0x20;
+    J2_REG16(J2_SCIF_BASE, J2_SCIF_SCSCR) = J2_SCIF_SCR_TE | J2_SCIF_SCR_RE;
     rendezvous(2);
     check(uart_try_rx(&data) == -1, 9);
     check(uart_rx_failed(), 10);
     uart_rx_discard();
     check(!uart_rx_failed(), 11);
-    SCIF_REG16(SCIF_SCSCR) = 0;
-    SCIF_REG16(SCIF_SCSMR) = 0;
-    SCIF_REG16(SCIF_SCSCR) = SCIF_SCR_TE | SCIF_SCR_RE;
+    J2_REG16(J2_SCIF_BASE, J2_SCIF_SCSCR) = 0;
+    J2_REG16(J2_SCIF_BASE, J2_SCIF_SCSMR) = 0;
+    J2_REG16(J2_SCIF_BASE, J2_SCIF_SCSCR) = J2_SCIF_SCR_TE | J2_SCIF_SCR_RE;
 
     /* A full loader page arrives continuously while foreground code polls. */
     PHASE = 3;
@@ -65,8 +65,8 @@ void boot_main(void) {
     }
     check(!uart_rx_failed(), 14);
     check(uart_try_rx(&data) == 0, 15);
-    check(INTC_ISER(0) == 0, 16);
-    check(!(SCIF_REG16(SCIF_SCSCR) & (SCIF_SCR_RIE | SCIF_SCR_REIE | SCIF_SCR_TIE)), 17);
+    check(J2_INTC_ISER(0) == 0, 16);
+    check(!(J2_REG16(J2_SCIF_BASE, J2_SCIF_SCSCR) & (J2_SCIF_SCR_RIE | J2_SCIF_SCR_REIE | J2_SCIF_SCR_TIE)), 17);
     RESULT = 0x600d;
     for (;;) {
     }

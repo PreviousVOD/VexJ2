@@ -1,134 +1,133 @@
 #include <stdint.h>
 
 /* App */
-#include "cmt.h"
-#include "flash.h"
-#include "intc.h"
 #include "irq_driver.h"
-#include "j2_i2c.h"
-#include "pio.h"
-#include "scif.h"
-#include "uart.h"
+#include "j2_cmt_regs.h"
+#include "j2_i2c_regs.h"
+#include "j2_intc.h"
+#include "j2_mmio.h"
+#include "j2_pio_regs.h"
+#include "j2_scif.h"
+#include "j2_spi_flash.h"
 
-#define RESULT PIO_DATA
+#define RESULT J2_PIO_DATA
 
 static volatile unsigned timer_count;
 static volatile unsigned pio_count;
 static volatile uint32_t pio_flags;
 
 #ifdef J2_I2C_BASE
-#define I2C_REG(offset) J2_I2C_REG8(J2_I2C_BASE, offset)
 
 /* The board fixture resolves both pins against pull-ups and has no target. */
 static int i2c_test(void) {
     const uint8_t controller = J2_I2C_ICCR1_ICE | J2_I2C_ICCR1_MST | 15u;
     const uint8_t start      = J2_I2C_ICCR2_BBSY | J2_I2C_ICCR2_SDAOP;
     const uint8_t stop       = J2_I2C_ICCR2_SDAOP;
-    I2C_REG(J2_I2C_ICCR1)    = controller | J2_I2C_ICCR1_TRS;
-    I2C_REG(J2_I2C_ICIER)    = J2_I2C_ICIER_TIE;
-    if (INTC_ISPR(0) != J2_INTC_IRQ_MASK(J2_IRQ_I2C_TXI)) {
+    J2_REG8(J2_I2C_BASE, J2_I2C_ICCR1) = controller | J2_I2C_ICCR1_TRS;
+    J2_REG8(J2_I2C_BASE, J2_I2C_ICIER) = J2_I2C_ICIER_TIE;
+    if (J2_INTC_ISPR(0) != J2_INTC_IRQ_MASK(J2_IRQ_I2C_TXI)) {
         return 1;
     }
 
-    I2C_REG(J2_I2C_ICIER) = J2_I2C_ICIER_TEIE | J2_I2C_ICIER_ACKE;
-    I2C_REG(J2_I2C_ICCR2) = start;
-    I2C_REG(J2_I2C_ICDRT) = 0xa1;
-    while (!(I2C_REG(J2_I2C_ICSR) & J2_I2C_ICSR_NACKF)) {
+    J2_REG8(J2_I2C_BASE, J2_I2C_ICIER) = J2_I2C_ICIER_TEIE | J2_I2C_ICIER_ACKE;
+    J2_REG8(J2_I2C_BASE, J2_I2C_ICCR2) = start;
+    J2_REG8(J2_I2C_BASE, J2_I2C_ICDRT) = 0xa1;
+    while (!(J2_REG8(J2_I2C_BASE, J2_I2C_ICSR) & J2_I2C_ICSR_NACKF)) {
     }
-    if (INTC_ISPR(0) != J2_INTC_IRQ_MASK(J2_IRQ_I2C_TEI)) {
+    if (J2_INTC_ISPR(0) != J2_INTC_IRQ_MASK(J2_IRQ_I2C_TEI)) {
         return 1;
     }
 
-    I2C_REG(J2_I2C_ICIER) = J2_I2C_ICIER_NAKIE;
-    if (INTC_ISPR(0) != J2_INTC_IRQ_MASK(J2_IRQ_I2C_NAKI)) {
+    J2_REG8(J2_I2C_BASE, J2_I2C_ICIER) = J2_I2C_ICIER_NAKIE;
+    if (J2_INTC_ISPR(0) != J2_INTC_IRQ_MASK(J2_IRQ_I2C_NAKI)) {
         return 1;
     }
 
-    I2C_REG(J2_I2C_ICSR)  = 0;
-    I2C_REG(J2_I2C_ICCR1) = controller | J2_I2C_ICCR1_RCVD;
-    I2C_REG(J2_I2C_ICIER) = J2_I2C_ICIER_RIE | J2_I2C_ICIER_ACKBT;
-    (void)I2C_REG(J2_I2C_ICDRR);
-    while (!(I2C_REG(J2_I2C_ICSR) & J2_I2C_ICSR_RDRF)) {
+    J2_REG8(J2_I2C_BASE, J2_I2C_ICSR)  = 0;
+    J2_REG8(J2_I2C_BASE, J2_I2C_ICCR1) = controller | J2_I2C_ICCR1_RCVD;
+    J2_REG8(J2_I2C_BASE, J2_I2C_ICIER) = J2_I2C_ICIER_RIE | J2_I2C_ICIER_ACKBT;
+    (void)J2_REG8(J2_I2C_BASE, J2_I2C_ICDRR);
+    while (!(J2_REG8(J2_I2C_BASE, J2_I2C_ICSR) & J2_I2C_ICSR_RDRF)) {
     }
-    if (INTC_ISPR(0) != J2_INTC_IRQ_MASK(J2_IRQ_I2C_RXI)) {
+    if (J2_INTC_ISPR(0) != J2_INTC_IRQ_MASK(J2_IRQ_I2C_RXI)) {
         return 1;
     }
 
-    I2C_REG(J2_I2C_ICIER) = J2_I2C_ICIER_STIE;
-    I2C_REG(J2_I2C_ICCR2) = stop;
-    while (!(I2C_REG(J2_I2C_ICSR) & J2_I2C_ICSR_STOP)) {
+    J2_REG8(J2_I2C_BASE, J2_I2C_ICIER) = J2_I2C_ICIER_STIE;
+    J2_REG8(J2_I2C_BASE, J2_I2C_ICCR2) = stop;
+    while (!(J2_REG8(J2_I2C_BASE, J2_I2C_ICSR) & J2_I2C_ICSR_STOP)) {
     }
-    if (I2C_REG(J2_I2C_ICDRR) != UINT8_MAX) {
+    if (J2_REG8(J2_I2C_BASE, J2_I2C_ICDRR) != UINT8_MAX) {
         return 1;
     }
 
-    if (INTC_ISPR(0) != J2_INTC_IRQ_MASK(J2_IRQ_I2C_STPI)) {
+    if (J2_INTC_ISPR(0) != J2_INTC_IRQ_MASK(J2_IRQ_I2C_STPI)) {
         return 1;
     }
 
-    I2C_REG(J2_I2C_ICIER) = 0;
-    I2C_REG(J2_I2C_ICCR1) = 0;
+    J2_REG8(J2_I2C_BASE, J2_I2C_ICIER) = 0;
+    J2_REG8(J2_I2C_BASE, J2_I2C_ICCR1) = 0;
 
     return 0;
 }
 #endif
 
 static void __attribute__((interrupt_handler)) pio_isr(void) {
-    uint32_t flags  = PIO_ISR;
+    uint32_t flags  = J2_PIO_ISR;
     pio_flags      |= flags;
     /* Exercise LE byte/halfword W1C lanes for pins 31 and 8. */
-    *(volatile uint8_t *)(J2_PIO_BASE + 0x0f) = (uint8_t)(flags >> 24);
-    J2_LE16(J2_PIO_BASE + 0x0c)               = (uint16_t)flags;
-    (void)PIO_ISR;
+    J2_REG8(J2_PIO_BASE, 0x0f)  = (uint8_t)(flags >> 24);
+    J2_REG16(J2_PIO_BASE, 0x0c) = (uint16_t)flags;
+    (void)J2_PIO_ISR;
     ++pio_count;
 }
 
 static int pio_test(void) {
     const uint32_t pins                        = (UINT32_C(1) << 8) | (UINT32_C(1) << 31);
-    PIO_CR                                     = 0;
-    PIO_ISR                                    = UINT32_MAX;
-    J2_LE16(J2_PIO_BASE + 0x12)                = 1; /* ICR0 pin 8, upper halfword. */
-    PIO_ICR(1)                                 = PIO_ICR_FIELD(31, PIO_IRQ_RISING) | UINT32_C(0x5555);
+    J2_PIO_CR                                  = 0;
+    J2_PIO_ISR                                 = UINT32_MAX;
+    J2_REG16(J2_PIO_BASE, 0x12)                = 1; /* ICR0 pin 8, upper halfword. */
+    J2_PIO_ICR(1)                              = J2_PIO_ICR_FIELD(31, J2_PIO_IRQ_RISING) | UINT32_C(0x5555);
     intc_set_priority(J2_IRQ_PIO, 9);
     intc_enable(J2_IRQ_PIO);
     __asm__ volatile("ldc %0, sr" : : "r"(0) : "memory");
     RESULT = 5;
-    while (PIO_ISR != pins) {
+    while (J2_PIO_ISR != pins) {
     }
     if (pio_count) {
         return 1;
     }
 
-    if ((PIO_DATA & (pins | UINT32_C(0x00ff0000))) != pins) {
+    if ((J2_PIO_DATA & (pins | UINT32_C(0x00ff0000))) != pins) {
         return 1;
     }
 
-    PIO_CR = PIO_CR_IE;
+    J2_PIO_CR = J2_PIO_CR_IE;
     while (pio_count == 0) {
     }
-    PIO_CR = 0;
+    J2_PIO_CR = 0;
     if (pio_flags != pins) {
         return 2;
     }
 
-    if (PIO_ISR) {
+    if (J2_PIO_ISR) {
         return 2;
     }
 
     RESULT = 6;
-    while (PIO_DATA & pins) {
+    while (J2_PIO_DATA & pins) {
     }
-    PIO_CR = PIO_CR_IE;
+    J2_PIO_CR = J2_PIO_CR_IE;
     RESULT = 7;
     while (pio_count < 2) {
     }
-    PIO_CR = 0;
+    J2_PIO_CR = 0;
     intc_disable(J2_IRQ_PIO);
     if (pio_count != 2) {
         return 3;
     }
 
-    if (PIO_ISR) {
+    if (J2_PIO_ISR) {
         return 3;
     }
 
@@ -140,9 +139,9 @@ static int pio_test(void) {
 }
 
 static void __attribute__((interrupt_handler)) timer_isr(void) {
-    CMT_CMSTR    = 0;
-    CMT_CMCSR(0) = CMT_CKS_DIV8;
-    (void)CMT_CMCSR(0);
+    J2_CMT_CMSTR    = 0;
+    J2_CMT_CMCSR(0) = J2_CMT_CKS_DIV8;
+    (void)J2_CMT_CMCSR(0);
     ++timer_count;
 }
 
@@ -164,7 +163,7 @@ static const uintptr_t vectors[64 + J2_INTC_SOURCE_COUNT]
 
 /* Linked with the production ROM startup and UART driver. */
 void boot_main(void) {
-    *(volatile uint8_t *)(J2_PIO_BASE + 0x04) = 0xff; /* DIR low byte. */
+    J2_REG8(J2_PIO_BASE, 0x04)                = 0xff; /* DIR low byte. */
     RESULT                                    = 1;
 #ifdef J2_I2C_BASE
     if (i2c_test()) {
@@ -177,15 +176,14 @@ void boot_main(void) {
     /* Exercise the real flash driver's cache invalidation at the profile's
      * address, and SPI control readback without requiring a flash model. */
     flash_refresh_cache();
-    uintptr_t spi_interrupt = J2_SPI_CONTROL_BASE + 0x0c;
-    J2_LE32(spi_interrupt)  = 1;
-    if ((J2_LE32(spi_interrupt) & 3) != 1) {
+    J2_SPI_REG(J2_SPI_INTERRUPT_OFFSET) = 1;
+    if ((J2_SPI_REG(J2_SPI_INTERRUPT_OFFSET) & 3) != 1) {
         RESULT = 0x55;
         for (;;) {
         }
     }
 
-    J2_LE32(spi_interrupt) = 0;
+    J2_SPI_REG(J2_SPI_INTERRUPT_OFFSET) = 0;
     uart_init();
     uart_rx_irq_start();
     RESULT = 2;
@@ -200,11 +198,11 @@ void boot_main(void) {
     __asm__ volatile("ldc %0, vbr" : : "r"(vectors) : "memory");
     intc_set_priority(J2_IRQ_CMT0, 14);
     intc_enable(J2_IRQ_CMT0);
-    CMT_CMSTR    = 0;
-    CMT_CMCNT(0) = 0;
-    CMT_CMCOR(0) = 63;
-    CMT_CMCSR(0) = CMT_CMIE | CMT_CKS_DIV8;
-    CMT_CMSTR    = CMT_STR(0);
+    J2_CMT_CMSTR    = 0;
+    J2_CMT_CMCNT(0) = 0;
+    J2_CMT_CMCOR(0) = 63;
+    J2_CMT_CMCSR(0) = J2_CMT_CMIE | J2_CMT_CKS_DIV8;
+    J2_CMT_CMSTR    = J2_CMT_STR(0);
     RESULT       = 3;
     __asm__ volatile("ldc %0, sr" : : "r"(0) : "memory");
     while (timer_count == 0) {
@@ -213,7 +211,7 @@ void boot_main(void) {
     int interrupt_result = intc_test();
     int pio_result       = interrupt_result == 0 ? pio_test() : 1;
     uart_tx('R');
-    while (!(SCIF_REG16(SCIF_SCFSR) & SCIF_FSR_TEND)) {
+    while (!(J2_REG16(J2_SCIF_BASE, J2_SCIF_SCFSR) & J2_SCIF_FSR_TEND)) {
     }
     RESULT = timer_count == 1 && interrupt_result == 0 && pio_result == 0 ? 0x77 : 0x55;
     for (;;) {

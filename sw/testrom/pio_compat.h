@@ -4,9 +4,9 @@
 /* Preserve the reference ROM ABI; the native-SoC build uses J2PIO. */
 #ifdef J2_NATIVE_PIO
 /* App */
-#include "pio.h"
+#include "j2_pio_regs.h"
 #define TESTROM_PIO_BYTES(value) ".byte " value ",0,0,0"
-#define TESTROM_PIO_DATA         PIO_DATA
+#define TESTROM_PIO_DATA         J2_PIO_DATA
 #define TESTROM_PIO_DATA_ASM     "0x40000008"
 #define TESTROM_PIO_DIR_ASM      "0x40000004"
 #else

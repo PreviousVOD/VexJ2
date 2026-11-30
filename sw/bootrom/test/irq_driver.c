@@ -1,10 +1,10 @@
 #include <stdint.h>
 
 /* App */
-#include "intc.h"
 #include "irq_driver.h"
-#include "scif.h"
-#include "uart.h"
+#include "j2_intc.h"
+#include "j2_mmio.h"
+#include "j2_scif.h"
 
 /* Optional ISR regression driver; not linked into the production BootROM.
  * One producer (the ISR), one foreground consumer. Leave one slot empty.
@@ -33,22 +33,22 @@ static void restore_interrupts(uint32_t sr) {
 /* ERI, RXI and BRI share one producer. Drain by count: RDF/DR are sticky,
  * and each FIFO head has its own parity/framing indication. */
 void __attribute__((interrupt_handler)) boot_uart_rx_isr(void) {
-    uint16_t status        = SCIF_REG16(SCIF_SCFSR);
-    uint16_t line          = SCIF_REG16(SCIF_SCLSR);
-    SCIF_REG16(SCIF_SCFSR) = (uint16_t)~(status & (SCIF_FSR_ER | SCIF_FSR_BRK));
-    SCIF_REG16(SCIF_SCLSR) = (uint16_t)~(line & SCIF_LSR_ORER);
-    if (status & SCIF_FSR_ERRORS) {
+    uint16_t status                       = J2_REG16(J2_SCIF_BASE, J2_SCIF_SCFSR);
+    uint16_t line                         = J2_REG16(J2_SCIF_BASE, J2_SCIF_SCLSR);
+    J2_REG16(J2_SCIF_BASE, J2_SCIF_SCFSR) = (uint16_t)~(status & (J2_SCIF_FSR_ER | J2_SCIF_FSR_BRK));
+    J2_REG16(J2_SCIF_BASE, J2_SCIF_SCLSR) = (uint16_t)~(line & J2_SCIF_LSR_ORER);
+    if (status & J2_SCIF_FSR_ERRORS) {
         rx_failed = 1;
     }
 
-    if (line & SCIF_LSR_ORER) {
+    if (line & J2_SCIF_LSR_ORER) {
         rx_failed = 1;
     }
 
-    while (SCIF_REG16(SCIF_SCFDR) & 255u) {
-        status       = SCIF_REG16(SCIF_SCFSR);
-        uint8_t data = SCIF_REG8(SCIF_SCFRDR);
-        if (status & (SCIF_FSR_FER | SCIF_FSR_PER)) {
+    while (J2_REG16(J2_SCIF_BASE, J2_SCIF_SCFDR) & 255u) {
+        status       = J2_REG16(J2_SCIF_BASE, J2_SCIF_SCFSR);
+        uint8_t data = J2_REG8(J2_SCIF_BASE, J2_SCIF_SCFRDR);
+        if (status & (J2_SCIF_FSR_FER | J2_SCIF_FSR_PER)) {
             rx_failed = 1;
         }
 
@@ -66,8 +66,8 @@ void __attribute__((interrupt_handler)) boot_uart_rx_isr(void) {
         rx_data[head] = data;
         rx_head       = next;
     }
-    SCIF_REG16(SCIF_SCFSR) = (uint16_t)~(SCIF_FSR_RDF | SCIF_FSR_DR);
-    (void)SCIF_REG16(SCIF_SCFSR);
+    J2_REG16(J2_SCIF_BASE, J2_SCIF_SCFSR) = (uint16_t)~(J2_SCIF_FSR_RDF | J2_SCIF_FSR_DR);
+    (void)J2_REG16(J2_SCIF_BASE, J2_SCIF_SCFSR);
 }
 
 void uart_rx_irq_discard(void) {
@@ -75,12 +75,13 @@ void uart_rx_irq_discard(void) {
     rx_head                = 0;
     rx_tail                = 0;
     rx_failed              = 0;
-    uint16_t control       = SCIF_REG16(SCIF_SCFCR);
-    SCIF_REG16(SCIF_SCFCR) = control | SCIF_FCR_RFRST;
-    SCIF_REG16(SCIF_SCFCR) = control & (uint16_t)~SCIF_FCR_RFRST;
-    SCIF_REG16(SCIF_SCFSR) = (uint16_t)~(SCIF_FSR_RDF | SCIF_FSR_DR | SCIF_FSR_ER | SCIF_FSR_BRK);
-    SCIF_REG16(SCIF_SCLSR) = (uint16_t)~SCIF_LSR_ORER;
-    (void)SCIF_REG16(SCIF_SCFSR);
+    uint16_t control                      = J2_REG16(J2_SCIF_BASE, J2_SCIF_SCFCR);
+    J2_REG16(J2_SCIF_BASE, J2_SCIF_SCFCR) = control | J2_SCIF_FCR_RFRST;
+    J2_REG16(J2_SCIF_BASE, J2_SCIF_SCFCR) = control & (uint16_t)~J2_SCIF_FCR_RFRST;
+    J2_REG16(J2_SCIF_BASE, J2_SCIF_SCFSR) =
+        (uint16_t)~(J2_SCIF_FSR_RDF | J2_SCIF_FSR_DR | J2_SCIF_FSR_ER | J2_SCIF_FSR_BRK);
+    J2_REG16(J2_SCIF_BASE, J2_SCIF_SCLSR) = (uint16_t)~J2_SCIF_LSR_ORER;
+    (void)J2_REG16(J2_SCIF_BASE, J2_SCIF_SCFSR);
     restore_interrupts(saved);
 }
 
@@ -95,19 +96,19 @@ void uart_rx_irq_start(void) {
     intc_enable(J2_IRQ_SCIF_ERI);
     intc_enable(J2_IRQ_SCIF_RXI);
     intc_enable(J2_IRQ_SCIF_BRI);
-    SCIF_REG16(SCIF_SCSCR) |= SCIF_SCR_RIE;
+    J2_REG16(J2_SCIF_BASE, J2_SCIF_SCSCR) |= J2_SCIF_SCR_RIE;
     restore_interrupts(saved & ~0xf0u);
 }
 
 void uart_rx_irq_stop(void) {
     (void)mask_interrupts();
-    SCIF_REG16(SCIF_SCSCR) &= (uint16_t)~(SCIF_SCR_RIE | SCIF_SCR_REIE);
+    J2_REG16(J2_SCIF_BASE, J2_SCIF_SCSCR) &= (uint16_t)~(J2_SCIF_SCR_RIE | J2_SCIF_SCR_REIE);
     intc_disable(J2_IRQ_SCIF_ERI);
     intc_disable(J2_IRQ_SCIF_RXI);
     intc_disable(J2_IRQ_SCIF_BRI);
-    INTC_ICPR(J2_IRQ_SCIF_ERI / 32u) = J2_INTC_IRQ_MASK(J2_IRQ_SCIF_ERI);
-    INTC_ICPR(J2_IRQ_SCIF_RXI / 32u) = J2_INTC_IRQ_MASK(J2_IRQ_SCIF_RXI);
-    INTC_ICPR(J2_IRQ_SCIF_BRI / 32u) = J2_INTC_IRQ_MASK(J2_IRQ_SCIF_BRI);
+    J2_INTC_ICPR(J2_IRQ_SCIF_ERI / 32u) = J2_INTC_IRQ_MASK(J2_IRQ_SCIF_ERI);
+    J2_INTC_ICPR(J2_IRQ_SCIF_RXI / 32u) = J2_INTC_IRQ_MASK(J2_IRQ_SCIF_RXI);
+    J2_INTC_ICPR(J2_IRQ_SCIF_BRI / 32u) = J2_INTC_IRQ_MASK(J2_IRQ_SCIF_BRI);
     uart_rx_irq_discard();
     /* Leave SR.I=15 while the application installs VBR, stack and .bss. */
 }

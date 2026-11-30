@@ -1,7 +1,7 @@
 #include <stdint.h>
 
 /* App */
-#include "uart.h"
+#include "j2_scif.h"
 
 extern const uint32_t isa_atomic_begin[], isa_atomic_end[];
 extern uint32_t       isa_pc_relative(void);

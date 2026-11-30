@@ -7,7 +7,7 @@ import spinal.lib._
 import scala.language.postfixOps
 
 /** Byte-oriented SH7216 IIC3 model. Instantiate in the APB PCLK domain (Pφ). */
-final class j2_i2c extends Component {
+final class J2I2C extends Component {
   class Io extends Bundle {
     val bus: Apb4         = slave(J2Apb())
     val scl: Bool         = in Bool ()

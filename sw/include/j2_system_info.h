@@ -3,20 +3,19 @@
 
 #include <stdint.h>
 
-#include "mmio.h"
-
-#define J2_SYSTEM_INFO_ADDRESS UINT32_C(0xe0000000)
+#include "j2_mmio.h"
+#include "j2_system_info_regs.h"
 
 static inline uint32_t system_info(void) {
     return J2_LE32(J2_SYSTEM_INFO_ADDRESS);
 }
 
 static inline unsigned system_core_id(void) {
-    return system_info() & UINT32_C(0xffff);
+    return system_info() & J2_SYSTEM_INFO_CORE_ID_MASK;
 }
 
 static inline unsigned system_core_count(void) {
-    return system_info() >> 16;
+    return system_info() >> J2_SYSTEM_INFO_CORE_COUNT_SHIFT;
 }
 
 #endif

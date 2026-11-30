@@ -1,0 +1,14 @@
+#ifndef J2_XIP_CACHE_REGS_H
+#define J2_XIP_CACHE_REGS_H
+
+#define J2_XIP_CACHE_CONTROL_OFFSET 0x00
+#define J2_XIP_CACHE_INVALIDATE     0x01
+#define J2_XIP_CACHE_BUSY           0x02
+
+#ifndef __ASSEMBLER__
+#include "j2_mmio.h"
+
+#define J2_XIP_CACHE_CONTROL J2_LE32(J2_XIP_CACHE_CONTROL_BASE + J2_XIP_CACHE_CONTROL_OFFSET)
+#endif
+
+#endif

@@ -55,11 +55,11 @@ clean:
 
 $(OBJS): $(ROOT)/fpga/$(BOARD)/board.h $(ROOT)/tools/board_config.py
 
-$(OBJS): $(ROOT)/sw/include/cmt.h $(ROOT)/sw/include/scif.h
+$(OBJS): $(ROOT)/sw/include/j2_cmt_regs.h $(ROOT)/sw/include/j2_scif.h $(ROOT)/sw/include/j2_scif_regs.h
 
-$(OBJS): $(ROOT)/sw/include/intc.h $(ROOT)/sw/include/j2_intc_regs.h
+$(OBJS): $(ROOT)/sw/include/j2_intc.h $(ROOT)/sw/include/j2_intc_regs.h
 
 $(OBJS): $(shell command -v $(CC))
 
-$(OBJS): $(ROOT)/sw/include/mmio.h
-$(OUT)/main.o: $(ROOT)/sw/include/j2_i2c.h
+$(OBJS): $(ROOT)/sw/include/j2_mmio.h
+$(OUT)/main.o: $(ROOT)/sw/include/j2_i2c_regs.h $(ROOT)/sw/include/j2_xip_cache_regs.h

@@ -118,7 +118,7 @@ source at index 5. There is no fixed priority imposed by this output ordering.
 
 ## Firmware and validation
 
-`sw/include/scif.h` defines the SCIF offsets and explicit byte/halfword accessors.
+`sw/include/j2_scif_regs.h` defines the SCIF offsets and masks. The UART functions are declared in `j2_scif.h`. Firmware uses the shared `J2_REG8(base, offset)` and `J2_REG16(base, offset)` accessors in `j2_mmio.h`.
 The shared UART initializer resets both FIFOs, selects RX threshold 1 and TX
 threshold 0, and polls TDFE for transmission. It works without knowing FIFO
 depth. Polling reception uses SCFDR and discards error-marked bytes.

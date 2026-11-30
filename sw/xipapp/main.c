@@ -1,15 +1,16 @@
 #include <stdint.h>
 
 /* App */
-#include "cmt.h"
-#include "intc.h"
-#include "j2_i2c.h"
-#include "uart.h"
+#include "j2_cmt_regs.h"
+#include "j2_i2c_regs.h"
+#include "j2_intc.h"
+#include "j2_mmio.h"
+#include "j2_scif.h"
+#include "j2_xip_cache_regs.h"
 
 #define LITTLE_ENDIAN_CPU (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
 #define SDRAM_BASE        0x80000000
 #define SDRAM_EXEC_BASE   0x80700000
-#define XIP_CACHE_CONTROL J2_LE32(J2_XIP_CACHE_CONTROL_BASE)
 
 extern void sdram_test_function(void);
 extern int  isa_test(void);
@@ -28,12 +29,12 @@ static int cache_test(void) {
              * The invalidate command self-clears; only the busy bit may read as one.
              */
             if (pass & 1) {
-                *(volatile uint8_t *)(J2_XIP_CACHE_CONTROL_BASE) = 1;
+                J2_REG8(J2_XIP_CACHE_CONTROL_BASE, J2_XIP_CACHE_CONTROL_OFFSET) = J2_XIP_CACHE_INVALIDATE;
             } else {
-                XIP_CACHE_CONTROL = 1;
+                J2_XIP_CACHE_CONTROL = J2_XIP_CACHE_INVALIDATE;
             }
 
-            if (XIP_CACHE_CONTROL & ~2U) {
+            if (J2_XIP_CACHE_CONTROL & ~(uint32_t)J2_XIP_CACHE_BUSY) {
                 return 0;
             }
 
@@ -50,7 +51,7 @@ static int cache_test(void) {
                 return 0;
             }
 
-            XIP_CACHE_CONTROL = 0; /* Writing zero does not invalidate. */
+            J2_XIP_CACHE_CONTROL = 0; /* Writing zero does not invalidate. */
             if (*word != expected) {
                 return 0;
             }
@@ -105,73 +106,72 @@ static int sdram_test(void) {
 
 /* The two registers share an APB word; subword writes must preserve each other. */
 static int apb_test(void) {
-    uintptr_t          pair  = CMT_CMCNT_ADDRESS(0);
-    volatile uint8_t  *bytes = (volatile uint8_t *)pair;
+    uintptr_t          pair = J2_CMT_CMCNT_ADDRESS(0);
     unsigned           index;
 
 #ifdef J2_I2C_BASE
     const uintptr_t filter = J2_I2C_BASE + J2_I2C_NF2CYC;
-    J2_I2C_REG8(filter, 0) = 1;
-    J2_I2C_REG8(filter, 3) = 0;
+    J2_REG8(filter, 0)     = 1;
+    J2_REG8(filter, 3)     = 0;
     if (J2_LE32(filter) != 1u) {
         return 0;
     }
 
-    J2_I2C_REG8(filter, 0) = 0;
+    J2_REG8(filter, 0) = 0;
     if (J2_LE32(filter) != 0u) {
         return 0;
     }
 
 #endif
-    CMT_CMSTR    = 0;
-    CMT_CMCSR(0) = 0;
+    J2_CMT_CMSTR    = 0;
+    J2_CMT_CMCSR(0) = 0;
     J2_LE32(pair) = 0x44332211;
     for (index = 0; index < 4; ++index) {
-        if (bytes[index] != (0x11U * (index + 1))) {
+        if (J2_REG8(pair, index) != (0x11U * (index + 1))) {
             return 0;
         }
     }
 
-    if (CMT_CMCNT(0) != 0x2211) {
+    if (J2_CMT_CMCNT(0) != 0x2211) {
         return 0;
     }
 
-    if (CMT_CMCOR(0) != 0x4433) {
+    if (J2_CMT_CMCOR(0) != 0x4433) {
         return 0;
     }
 
     for (index = 0; index < 4; ++index) {
         uint32_t shift  = index * 8;
         uint32_t before = J2_LE32(pair);
-        bytes[index]    = 0xa0 + index;
+        J2_REG8(pair, index) = 0xa0 + index;
         if (J2_LE32(pair) != ((before & ~(0xffU << shift)) | ((0xa0U + index) << shift))) {
             return 0;
         }
     }
 
-    CMT_CMCNT(0) = 0xbeef;
+    J2_CMT_CMCNT(0) = 0xbeef;
     if (J2_LE32(pair) != 0xa3a2beef) {
         return 0;
     }
 
-    CMT_CMCOR(0) = 0x1234;
+    J2_CMT_CMCOR(0) = 0x1234;
     if (J2_LE32(pair) != 0x1234beef) {
         return 0;
     }
 
-    *(volatile uint8_t *)(CMT_CMSTR_ADDRESS + 1) = 1;
-    if (CMT_CMSTR != 0) {
+    J2_REG8(J2_CMT_CMSTR_ADDRESS, 1) = 1;
+    if (J2_CMT_CMSTR != 0) {
         return 0;
     }
 
-    *(volatile uint8_t *)CMT_CMSTR_ADDRESS = CMT_STR(0);
-    if (CMT_CMSTR != CMT_STR(0)) {
+    J2_REG8(J2_CMT_CMSTR_ADDRESS, 0) = J2_CMT_STR(0);
+    if (J2_CMT_CMSTR != J2_CMT_STR(0)) {
         return 0;
     }
 
-    CMT_CMSTR    = 0;
-    CMT_CMCOR(0) = UINT16_MAX;
-    CMT_CMCNT(0) = 0;
+    J2_CMT_CMSTR    = 0;
+    J2_CMT_CMCOR(0) = UINT16_MAX;
+    J2_CMT_CMCNT(0) = 0;
 
     return 1;
 }
@@ -189,15 +189,15 @@ static int cmt_test(void) {
     timer_set_mask(15);
     intc_set_priority(J2_IRQ_CMT0, 14);
     intc_enable(J2_IRQ_CMT0);
-    CMT_CMSTR    = 0;
-    CMT_CMCSR(0) = CMT_CMIE | CMT_CKS_DIV32;
-    CMT_CMCNT(0) = 0;
+    J2_CMT_CMSTR    = 0;
+    J2_CMT_CMCSR(0) = J2_CMT_CMIE | J2_CMT_CKS_DIV32;
+    J2_CMT_CMCNT(0) = 0;
     TIMER_COUNT  = 0;
-    CMT_CMCOR(0) = 63;
-    CMT_CMSTR    = CMT_STR(0);
-    for (wait = 0; wait < 100000 && !(CMT_CMCSR(0) & CMT_CMF); ++wait) {
+    J2_CMT_CMCOR(0) = 63;
+    J2_CMT_CMSTR    = J2_CMT_STR(0);
+    for (wait = 0; wait < 100000 && !(J2_CMT_CMCSR(0) & J2_CMT_CMF); ++wait) {
     }
-    if (!(CMT_CMCSR(0) & CMT_CMF)) {
+    if (!(J2_CMT_CMCSR(0) & J2_CMT_CMF)) {
         return 1;
     }
 
@@ -212,54 +212,54 @@ static int cmt_test(void) {
         return 2;
     }
 
-    if (CMT_CMCSR(0) & CMT_CMF) {
+    if (J2_CMT_CMCSR(0) & J2_CMT_CMF) {
         return 2;
     }
 
-    CMT_CMCOR(0) = 127;
-    CMT_CMCNT(0) = 0;
-    CMT_CMSTR    = CMT_STR(0);
+    J2_CMT_CMCOR(0) = 127;
+    J2_CMT_CMCNT(0) = 0;
+    J2_CMT_CMSTR    = J2_CMT_STR(0);
     for (wait = 0; wait < 100000 && TIMER_COUNT == 1; ++wait) {
     }
     if (TIMER_COUNT != 2) {
         return 3;
     }
 
-    CMT_CMCOR(0) = 4999;
-    CMT_CMCNT(0) = 0;
-    CMT_CMSTR    = CMT_STR(0);
+    J2_CMT_CMCOR(0) = 4999;
+    J2_CMT_CMCNT(0) = 0;
+    J2_CMT_CMSTR    = J2_CMT_STR(0);
     __asm__ volatile("sleep" ::: "memory");
     if (TIMER_COUNT != 3) {
         return 4;
     }
 
     timer_set_mask(15);
-    CMT_CMCSR(0) = 0;
+    J2_CMT_CMCSR(0) = 0;
     /* Channel 1 polling remains independent of CMT0 interrupt service. */
-    CMT_CMCSR(1) = CMT_CKS_DIV512;
-    CMT_CMCNT(1) = 0;
-    CMT_CMCOR(1) = 7;
-    CMT_CMSTR    = CMT_STR(1);
-    for (wait = 0; wait < 100000 && !(CMT_CMCSR(1) & CMT_CMF); ++wait) {
+    J2_CMT_CMCSR(1) = J2_CMT_CKS_DIV512;
+    J2_CMT_CMCNT(1) = 0;
+    J2_CMT_CMCOR(1) = 7;
+    J2_CMT_CMSTR    = J2_CMT_STR(1);
+    for (wait = 0; wait < 100000 && !(J2_CMT_CMCSR(1) & J2_CMT_CMF); ++wait) {
     }
-    if (!(CMT_CMCSR(1) & CMT_CMF)) {
+    if (!(J2_CMT_CMCSR(1) & J2_CMT_CMF)) {
         return 5;
     }
 
-    CMT_CMSTR    = 0;
-    CMT_CMCOR(1) = UINT16_MAX;
-    CMT_CMCSR(1) = CMT_CMF | CMT_CKS_DIV512;
-    if (!(CMT_CMCSR(1) & CMT_CMF)) {
+    J2_CMT_CMSTR    = 0;
+    J2_CMT_CMCOR(1) = UINT16_MAX;
+    J2_CMT_CMCSR(1) = J2_CMT_CMF | J2_CMT_CKS_DIV512;
+    if (!(J2_CMT_CMCSR(1) & J2_CMT_CMF)) {
         return 5;
     }
 
-    CMT_CMCSR(1) = CMT_CKS_DIV512;
-    if (CMT_CMCSR(1) & CMT_CMF) {
+    J2_CMT_CMCSR(1) = J2_CMT_CKS_DIV512;
+    if (J2_CMT_CMCSR(1) & J2_CMT_CMF) {
         return 5;
     }
 
-    CMT_CMCNT(0) = 0;
-    CMT_CMCNT(1) = 0;
+    J2_CMT_CMCNT(0) = 0;
+    J2_CMT_CMCNT(1) = 0;
     intc_disable(J2_IRQ_CMT0);
 
     return 0;
@@ -321,11 +321,11 @@ void xip_main(void) {
         uart_puts("CMT tests failed: ");
         uart_hex(cmt_result, 1);
         uart_tx(' ');
-        uart_hex(CMT_CMCSR(0), 4);
+        uart_hex(J2_CMT_CMCSR(0), 4);
         uart_tx(' ');
         uart_hex(TIMER_COUNT, 8);
         uart_tx(' ');
-        uart_hex(CMT_CMCNT(0), 4);
+        uart_hex(J2_CMT_CMCNT(0), 4);
         uart_tx('\n');
         for (;;) {
         }
