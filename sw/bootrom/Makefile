@@ -10,7 +10,11 @@ EXTRA_CFLAGS ?=
 CFLAGS := -m2 $(ENDIAN) -Os -Wall -Wextra -ffreestanding -fno-builtin -nostdlib \
   -I$(ROOT)/sw/include -I$(BOARD_DIR) -include $(BOARD_DIR)/board.h \
   $(if $(J2_CLOCK_HZ),-DJ2_BOARD_CLOCK_OVERRIDE=$(J2_CLOCK_HZ)) $(if $(J2_UART_BAUD),-DJ2_UART_BAUD=$(J2_UART_BAUD)) $(EXTRA_CFLAGS)
+ifneq ($(wildcard $(BOARD_DIR)/boot.c),)
+OBJS := $(OUT)/entry.o $(OUT)/boot.o $(OUT)/uart.o
+else
 OBJS := $(addprefix $(OUT)/,entry.o main.o uart.o flash.o image.o loader.o)
+endif
 
 .PHONY: all
 all: $(OUT)/boot.hex $(OUT)/main.lst
@@ -22,6 +26,10 @@ $(OUT)/build-config: FORCE
 	@printf '%s\n' '$(CC)' '$(CFLAGS)' > $@.tmp
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
 $(OBJS): $(OUT)/build-config
+
+$(OUT)/boot.o: $(BOARD_DIR)/boot.c $(BOARD_DIR)/board.h Makefile
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+-include $(OUT)/boot.d
 
 $(OUT)/%.o: %.c $(BOARD_DIR)/board.h $(wildcard *.h) Makefile
 	$(CC) $(CFLAGS) -c $< -o $@

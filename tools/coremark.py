@@ -153,6 +153,39 @@ def program_loader(device, log_path, timeout, board="tang-primer"):
         os.close(fd)
 
 
+def run_rom_image(board, device, image_dir, firmware, log_path, timeout):
+    from check_wukong_boot import Serial
+    from fpga import load_flow, paths
+
+    flow = load_flow(board)
+    layout = paths(board, flow, image_dir)
+    bitstream = layout["work"] / (flow["top"] + ".bit")
+    words = (image_dir / "rom/override.hex").read_text().splitlines()
+    rom = b"".join(int(word, 16).to_bytes(4, "little") for word in words)
+    binary = firmware.read_bytes()
+    if len(binary) > len(rom) or rom != binary.ljust(len(rom), b"\0"):
+        raise ValueError("CoreMark firmware differs from the image ROM; rerun coremark-fpga-build")
+
+    with open(device, "rb", buffering=0) as port:
+        fd = port.fileno()
+        original = termios.tcgetattr(fd)
+        serial = Serial(fd)
+        try:
+            tty.setraw(fd)
+            attrs = termios.tcgetattr(fd)
+            attrs[4] = attrs[5] = termios.B19200
+            termios.tcsetattr(fd, termios.TCSAFLUSH, attrs)
+            with log_path.with_suffix(".program.log").open("w") as log:
+                subprocess.run(["python3", "tools/fpga.py", "--board", board, "--output-dir", image_dir, "program"],
+                               cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, timeout=90, check=True)
+            serial.until(b"J2 CoreMark start", min(timeout, 15))
+            serial.until(COMPLETE + b"\r\n", timeout)
+        finally:
+            log_path.write_bytes(serial.transcript + serial.buffer)
+            termios.tcsetattr(fd, termios.TCSANOW, original)
+    return sha(bitstream)
+
+
 def run_suite(args):
     upstream = check_sources()
     out = args.output.resolve()
@@ -161,6 +194,9 @@ def run_suite(args):
     board = args.board
     profile = load_board(board)
     clock_hz = int(profile["clockHz"])
+    rom_boot = profile.get("bramBootOnly") == "1"
+    if args.rom_memory == "ddr" and not rom_boot:
+        raise ValueError("--rom-memory ddr requires a ROM-boot board")
     device = args.device or profile["uartDevice"]
     if args.command == "sim" and board != "tang-primer":
         raise ValueError("native CoreMark simulation currently supports Tang Primer only")
@@ -169,10 +205,15 @@ def run_suite(args):
                   upstream_revision=upstream["revision"], mode=args.command, board=board,
                   compiler=subprocess.check_output([os.environ.get("CROSS", "sh-none-elf-") + "gcc", "--version"], text=True).splitlines()[0],
                   clock_hz=clock_hz, memory="code/rodata SPI XIP; data/stack SRAM", results=[])
+    if rom_boot:
+        report["memory"] = "code/rodata on-chip ROM; data/stack SRAM"
+        if args.rom_memory == "ddr":
+            report["memory"] = "code/rodata/data/stack in DDR3, initialized from on-chip ROM"
+        report["cpu_endian"] = os.environ.get("J2_ENDIAN", "big")
     report["memory_environment_sha256"] = environment_hashes(board)
     subprocess.run(["git", "archive", "--format=tar.gz", "--output=" + str(out / "source.tar.gz"), "HEAD"],
                    cwd=ROOT, check=True)
-    if args.command == "hardware":
+    if args.command == "hardware" and not rom_boot:
         from fpga import load_flow, paths
         flow = load_flow(board)
         board_paths = paths(board, flow)
@@ -195,16 +236,21 @@ def run_suite(args):
             reports = [timing]
         for path in reports:
             shutil.copy2(path, out / path.name)
-    else:
+    elif args.command == "sim":
         rtl = build_root() / "spinal/verilog"
-    shutil.copytree(rtl, out / "rtl", dirs_exist_ok=True)
-    report["rtl_sha256"] = {p.name: sha(p) for p in sorted(rtl.glob("*")) if p.is_file()}
+    if not rom_boot:
+        shutil.copytree(rtl, out / "rtl", dirs_exist_ok=True)
+        report["rtl_sha256"] = {p.name: sha(p) for p in sorted(rtl.glob("*")) if p.is_file()}
     (out / "source.patch").write_bytes(subprocess.check_output(["git", "diff", "HEAD"], cwd=ROOT))
     for directory in ("sw/coremark", "third_party/coremark", "sw/bootrom", "sw/include", "spinal/src"):
         shutil.copytree(ROOT / directory, out / "source" / directory, dirs_exist_ok=True)
+    if rom_boot:
+        shutil.copytree(ROOT / "fpga" / board, out / "source/fpga" / board, dirs_exist_ok=True)
     shutil.copy2(__file__, out / "source/coremark.py")
     for run in ("performance", "validation"):
         firmware = build_root() / f"sw/coremark/{board}/{clock_hz}/{run}-{args.iterations}"
+        if rom_boot:
+            firmware = firmware.with_name(firmware.name + "-" + args.rom_memory)
         shutil.copytree(firmware, out / run, dirs_exist_ok=True)
         log_path = out / (run + ".log")
         print(f"Running {args.command} {run}, {args.iterations} iterations", flush=True)
@@ -214,6 +260,8 @@ def run_suite(args):
                 subprocess.run([str(sim), str(firmware / "flash.bin"), "--cold-boot", "--expect", COMPLETE.decode(),
                                 "--max-cycles", str(args.max_cycles)], cwd=sim.parent,
                                stdout=log, stderr=subprocess.STDOUT, timeout=args.timeout, check=True)
+        elif rom_boot:
+            bitstream_hash = run_rom_image(board, device, out / run, firmware / "main.bin", log_path, args.timeout)
         elif board == "wukong-v1":
             if device != profile["uartDevice"]:
                 raise ValueError("Wukong UART device is selected by its board profile")
@@ -229,11 +277,14 @@ def run_suite(args):
             import xip_image
             with log_path.open("w") as log, contextlib.redirect_stdout(log):
                 xip_image.upload(firmware / "flash.bin", device, False, COMPLETE, args.timeout)
-        result = parse_result(log_path.read_text(), run, args.iterations, clock_hz,
+        transcript = log_path.read_text(errors="replace")
+        result = parse_result(transcript, run, args.iterations, clock_hz,
                               not args.allow_short)
-        result["cmt_interrupts"] = validate_cmt_interrupts(log_path.read_text(), result)
-        result["firmware_sha256"] = sha(firmware / "flash.bin")
-        result["compiler_flags"] = re.search(r"Compiler flags\s*:\s*([^\r\n]+)", log_path.read_text())[1]
+        result["cmt_interrupts"] = validate_cmt_interrupts(transcript, result)
+        result["firmware_sha256"] = sha(firmware / ("main.bin" if rom_boot else "flash.bin"))
+        result["compiler_flags"] = re.search(r"Compiler flags\s*:\s*([^\r\n]+)", transcript)[1]
+        if rom_boot:
+            result["bitstream_sha256"] = bitstream_hash
         report["results"].append(result)
         (out / "results.json").write_text(json.dumps(report, indent=2) + "\n")
         print(json.dumps(result), flush=True)
@@ -272,8 +323,9 @@ def main():
         p.add_argument("--timeout", type=int, default=1800 if name == "sim" else 300,
                        help="Wall-clock timeout per seed set (simulated time is checked separately)")
         p.add_argument("--max-cycles", type=int, default=2000000000)
-        p.add_argument("--board", choices=("tang-primer", "tang-primer-udi", "wukong-v1"), default="tang-primer")
-        p.add_argument("--device", help="override the Tang UART device")
+        p.add_argument("--board", choices=("tang-primer", "tang-primer-udi", "wukong-v1", "atk-s6-pro"), default="tang-primer")
+        p.add_argument("--rom-memory", choices=("rom", "ddr"), default="rom", help="execution memory on the ROM-boot ATK board")
+        p.add_argument("--device", help="override the board UART device")
         p.add_argument("--allow-short", action="store_true", help="Calibration only; not a reportable score")
     p = commands.add_parser("compare")
     p.add_argument("baseline", type=Path)

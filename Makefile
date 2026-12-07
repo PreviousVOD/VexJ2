@@ -16,6 +16,7 @@ TESTROM16550 := $(CURDIR)/build$(ENDIAN_DIR)/sw/testrom16550/main.bin
 XIP_IMAGE := $(BOARD_OUT)/app-xip/flash.bin
 # Keep each seed set above CoreMark's 10-second reporting minimum.
 COREMARK_ITERATIONS ?= 300
+COREMARK_FPGA_TARGET ?= fpga
 COREMARK_LABEL ?= refactored
 COREMARK_RESULTS ?= build$(ENDIAN_DIR)/coremark/$(BOARD)/$(COREMARK_LABEL)
 SIMTESTS := $(CURDIR)/build$(ENDIAN_DIR)/sw/simtests/rte.bin $(CURDIR)/build$(ENDIAN_DIR)/sw/simtests/interrupts.bin
@@ -42,14 +43,14 @@ all: spinal-test spinal-generate
 
 .PHONY: coremark-build coremark-fpga-build coremark-hw coremark-compare
 coremark-build: $(TOOL_SH_GCC)
-	$(MAKE) -C sw/coremark BOARD=$(BOARD) ITERATIONS=$(COREMARK_ITERATIONS) RUN=performance
-	$(MAKE) -C sw/coremark BOARD=$(BOARD) ITERATIONS=$(COREMARK_ITERATIONS) RUN=validation
+	$(MAKE) -C sw/coremark BOARD=$(BOARD) $(COREMARK_MEMORY_ARG) ITERATIONS=$(COREMARK_ITERATIONS) RUN=performance
+	$(MAKE) -C sw/coremark BOARD=$(BOARD) $(COREMARK_MEMORY_ARG) ITERATIONS=$(COREMARK_ITERATIONS) RUN=validation
 
 coremark-fpga-build: coremark-build
-	$(MAKE) BOARD=$(BOARD) fpga
+	$(MAKE) BOARD=$(BOARD) $(COREMARK_FPGA_TARGET)
 
 coremark-hw: coremark-build
-	python3 tools/coremark.py hardware --board $(BOARD) --iterations $(COREMARK_ITERATIONS) --output $(COREMARK_RESULTS)/hardware
+	python3 tools/coremark.py hardware --board $(BOARD) $(COREMARK_HARDWARE_ARG) --iterations $(COREMARK_ITERATIONS) --output $(COREMARK_RESULTS)/hardware
 
 coremark-compare:
 	python3 tools/coremark.py compare $(COREMARK_BASELINE) $(COREMARK_CANDIDATE)

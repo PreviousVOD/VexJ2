@@ -2,8 +2,8 @@
 
 [Project overview](../README.md) · [Development](development.md)
 
-The hardware workflow supports Tang Primer at 32 MHz and Wukong at 72 MHz,
-selected with `BOARD`. Native CoreMark simulation currently supports Tang only.
+The hardware workflow supports Tang Primer at 32 MHz, Wukong at 72 MHz, and
+ATK 超越者PRO at 25 MHz, selected with `BOARD`. Native CoreMark simulation currently supports Tang only.
 Run commands from the repository root. The later hybrid-decoder results are recorded in
 [SH-2 pipeline validation](sh2-pipeline.md#validation).
 
@@ -12,9 +12,10 @@ Run commands from the repository root. The later hybrid-decoder results are reco
 CoreMark's unmodified algorithms are vendored from EEMBC revision
 `1f483d5b8316753a742cbf5590caf5bd0a4e4777`; `third_party/coremark/UPSTREAM.json`
 pins their SHA-256 hashes. The J2 port defaults to big-endian SH-2 and accepts `J2_ENDIAN=little`. Both builds use GCC with `-O2`, no
-LTO, one context, volatile seeds, and a 2,000-byte static buffer. Code and
-read-only data execute from SPI XIP flash; writable data and an 8 KiB stack use
-internal SRAM. Startup copies initialized data from flash and clears BSS.
+LTO, one context, volatile seeds, and a 2,000-byte static buffer. On Tang and Wukong, code and
+read-only data execute from SPI XIP flash. Writable data and an 8 KiB stack
+use internal SRAM. ATK executes directly from on-chip ROM and reserves 4 KiB
+of SRAM for the stack. Startup copies initialized data and clears BSS.
 The upstream legacy `coremark.md5` contains a stale digest for `coremark.h`;
 the build checks the pinned SHA-256 hashes of all vendored files instead.
 
@@ -39,7 +40,7 @@ make BOARD=wukong-v1 coremark-fpga-build
 make BOARD=wukong-v1 coremark-hw # ttyUSB0; volatile Vivado programming and SF3 upload
 ```
 
-`coremark-hw` reloads FPGA SRAM and replaces the dedicated application flash
+On Tang and Wukong, `coremark-hw` reloads FPGA SRAM and replaces the dedicated application flash
 image through the UART loader for each seed set. It leaves the validation
 workload installed. Wukong backs up affected SF3 sectors before each upload.
 Configuration flash is untouched. Clock and SRAM size come from the selected
@@ -65,6 +66,60 @@ from the raw timer ticks for comparisons. Completion markers alone do not
 establish a pass: the runner checks expected CRCs, timer readings, iteration
 counts, upstream error output, and CMT ISR counts consistent with elapsed ticks.
 Firmware is built under `build/sw/coremark/<board>/<clock>/<seed>-<iterations>/`.
+
+## ATK 超越者PRO X16
+
+The benchmark runs from the 32 KiB on-chip ROM at 25 MHz with writable data
+and stack in 8 KiB of SRAM. Each standard seed set has its own FPGA image.
+JTAG loads it into volatile configuration memory, and the board’s CH340
+supplies the UART transcript at 19200 baud. This is the default ATK memory configuration. Repeat these commands with
+`J2_ENDIAN=big` to measure the other CPU strap.
+
+```sh
+make BOARD=atk-s6-pro J2_ENDIAN=little COREMARK_LABEL=bram coremark-fpga-build
+make BOARD=atk-s6-pro J2_ENDIAN=little COREMARK_LABEL=bram coremark-hw
+```
+
+To run from DDR3, select `ATK_COREMARK_MEMORY=ddr`. At reset, the ROM
+copies code and constants into DDR3 before setting up data, BSS and the
+stack in the same memory. Both the instruction and data buses exercise
+MCB3 throughout the measured interval. Keep the DDR and on-chip
+measurements in separate result directories.
+
+```sh
+make BOARD=atk-s6-pro ATK_COREMARK_MEMORY=ddr COREMARK_LABEL=ddr coremark-fpga-build
+make BOARD=atk-s6-pro ATK_COREMARK_MEMORY=ddr COREMARK_LABEL=ddr coremark-hw
+```
+
+Hardware measurements on 2026-12-05 used GCC 16.2.0 with `-m2 -O2`.
+Each run completed 300 iterations and serviced 31 CMT interrupts. Final CRCs
+were `0x5275` for performance and `0x8803` for validation in both byte orders.
+
+| CPU byte order | Seed set | Seconds | Iterations/s | CoreMark/MHz |
+| --- | --- | ---: | ---: | ---: |
+| Big-endian | Performance | 42.876948 | 6.996767 | 0.279871 |
+| Big-endian | Validation | 42.890321 | 6.994585 | 0.279783 |
+| Little-endian | Performance | 42.831360 | 7.004214 | 0.280169 |
+| Little-endian | Validation | 42.844078 | 7.002135 | 0.280085 |
+
+UART logs, timing reports, bitstreams and `results.json` are under
+`build/coremark/atk-s6-pro/bram/hardware/` for big-endian and
+`build/little/coremark/atk-s6-pro/bram/hardware/` for little-endian.
+
+With code, constants, writable data and stack in the external DDR3 at
+25 MHz, the same 300-iteration runs produced the following results.
+Each run serviced 40 CMT interrupts and passed the upstream CRC checks.
+
+| CPU byte order | Seed set | Seconds | Iterations/s | CoreMark/MHz |
+| --- | --- | ---: | ---: | ---: |
+| Big-endian | Performance | 54.033633 | 5.552098 | 0.222084 |
+| Big-endian | Validation | 54.053437 | 5.550063 | 0.222003 |
+| Little-endian | Performance | 53.971005 | 5.558540 | 0.222342 |
+| Little-endian | Validation | 53.985443 | 5.557054 | 0.222282 |
+
+The corresponding `results.json` and UART transcripts are under
+`build/coremark/atk-s6-pro/ddr/hardware/` and
+`build/little/coremark/atk-s6-pro/ddr/hardware/`.
 
 ## Tang Primer with the LE fabric (2026-11-29)
 

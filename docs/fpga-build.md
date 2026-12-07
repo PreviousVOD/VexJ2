@@ -26,6 +26,111 @@ select the Anlogic executable directly. `VIVADO_HOME` and `VIVADO_COMPAT_LIB`
 select Vivado and its host libraries; `tools/run_vivado.sh` retains the Ubuntu
 24 library setup needed by the installed Xilinx tools.
 
+## ATK-S6-PRO with Xilinx ISE
+
+The 超越者PRO X16 core board uses an XC6SLX16-2FTG256I. The board profile
+uses the factory `dfs6lxxx.ucf` and the V1.0 core and base schematics in the
+超越者PRO resource disc under `../J2_Ref`. The oscillator, reset, UART and LEDs use LVCMOS33.
+
+| Signal | Package pin | Function |
+| --- | --- | --- |
+| `sys_clk` | M9 | 50 MHz oscillator, divided to 25 MHz by the PLL |
+| `sys_rst_n` | P11 | Active-low reset button |
+| `uart_rxd`, `uart_txd` | M12, N11 | CH340 USB serial, 19200 baud |
+| `led<0..3>` | R5, M6, M7, T3 | Active-high LED0 through LED3 |
+
+The CPU boots from 32 KiB of on-chip ROM at address zero. It has 8 KiB of
+SRAM at `0x8000`, J2 PIO at `0x40000000`, SCIF at `0x40001000`, and CMT at
+`0x40003000`. The 256 MiB x16 DDR3 device occupies `0x80000000` through
+`0x8fffffff`. ISE Core Generator builds MIG 3.92 for MCB3 using the board's
+`mig.prj`. A 32-bit native port serves instruction fetches and data accesses.
+The bridge aligns word addresses, applies byte write masks and waits for
+calibration before accepting memory requests. PIO input bit 31 reports calibration.
+
+One PLL clocks the DDR3 device at 300 MHz (600 MT/s) and the CPU and
+MCB user port at 25 MHz by default. Set `J2_CLOCK_HZ` to the rounded value of
+600 MHz divided by an integer to test another CPU clock. Use a separate
+`--output-dir` per clock with `tools/fpga.py` to retain the timing reports.
+
+After reset the boot ROM checks calibration, probes each word-address bit
+and the final word, verifies byte and halfword strobes, and writes and reads
+4 KiB of patterns at the start of DDR3. These probes overwrite their test
+locations. The CH340 prints `DDR3 memory test passed` before the LEDs begin
+rotating. Board simulation runs this firmware across reset against a native
+port model with FIFO backpressure.
+
+```sh
+make BOARD=atk-s6-pro board-sim
+make BOARD=atk-s6-pro fpga
+make BOARD=atk-s6-pro fpga-program
+make BOARD=atk-s6-pro J2_ENDIAN=little fpga
+make BOARD=atk-s6-pro J2_ENDIAN=little fpga-program
+```
+
+`ISE_HOME` can point to the `ISE_DS` directory. Its default is
+`ISE/14.7/ISE_DS` alongside the versioned Vivado installation. The build
+runs XST, NGDBuild, MAP, PAR, TRACE and BitGen. The routed timing and
+utilization reports and `j2_atk_s6_pro.bit` are in `build/atk-s6-pro/ise/`
+or `build/little/atk-s6-pro/ise/`. The standard `fpga-plan`, `fpga-rtl`,
+`fpga-synth`, `fpga-impl` and `J2_ROM` options also apply.
+
+Volatile programming uses iMPACT to generate SVF, then uses host OpenOCD to
+check the FPGA ID, shift the image and confirm DONE. The default cable profile
+is Adafruit FT232H (USB `0403:6014`), with D0–D3 wired to TCK, TDI, TDO
+and TMS respectively. Set `OPENOCD_INTERFACE` to
+an OpenOCD interface script for another cable.
+
+### XC6SLX16 utilization
+
+ISE 14.7 MAP reported the following for the 25 MHz CoreMark performance
+images. Each before/after pair embeds the same 300-iteration ROM. The SoC
+includes the SH-2 CPU, 32 KiB ROM, 8 KiB SRAM, PIO, SCIF and CMT.
+
+| Resource | Device | Big-endian before DDR | Big-endian with DDR | Little-endian before DDR | Little-endian with DDR |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Slice LUTs | 9,112 | 6,558 | 7,248 | 6,565 | 7,233 |
+| Slice registers | 18,224 | 4,321 | 4,770 | 4,322 | 4,770 |
+| Occupied slices | 2,278 | 2,200 | 2,265 | 2,215 | 2,265 |
+| 18 Kbit block RAMs | 32 | 22 | 22 | 22 | 22 |
+| DSP48A1 | 32 | 5 | 5 | 5 | 5 |
+| PLLs | 2 | 1 | 1 | 1 | 1 |
+| MCBs | 2 | 0 | 1 | 0 | 1 |
+| Bonded IOBs | 186 | 8 | 57 | 8 | 57 |
+
+The DDR3 PHY uses one BUFPLL_MCB, 22 IODRP2_MCBs, two IODRP2s and 47 OSERDES2s.
+Both DDR configurations leave 13 physical slices free at 25 MHz.
+
+### CPU clock sweep on the ATK board
+
+The sweep used a separate ISE 14.7 implementation for each PLL divider on
+the XC6SLX16-2. Each DDR-enabled image contains the memory-test ROM compiled
+for its CPU clock. The DDR3 clock stayed at 300 MHz throughout. TRACE reported
+the following worst CPU setup slack in nanoseconds.
+
+| CPU clock | Big-endian | Little-endian |
+| ---: | ---: | ---: |
+| 25 MHz | +10.982 | +12.702 |
+| 50 MHz | +0.238 | +0.240 |
+| 54.545 MHz | +0.231 | +0.263 |
+| 60 MHz | −0.087 | −0.613 |
+| 66.667 MHz | −1.365 | −2.061 |
+
+Both 54.545 MHz implementations had zero setup and hold errors. Their critical
+periods were 18.102 ns (big-endian) and 18.070 ns (little-endian). Both passed
+the boot ROM's DDR3 memory test on the physical board at that setting. The next
+divider, 60 MHz, produced two failing setup endpoints in big-endian and 25 in
+little-endian. The fastest clock verified on this board with these builds was
+54.545 MHz. The board profile defaults to 25 MHz.
+
+For comparison, the previous big-endian CoreMark design without the MCB
+closed at 50 MHz (+0.248 ns) and missed 54.545 MHz (−1.558 ns). These
+were timing-only rebuilds. To reproduce a DDR-enabled sweep point, run:
+
+```sh
+J2_ENDIAN=big J2_CLOCK_HZ=54545455 python3 tools/fpga.py --board atk-s6-pro \
+    --output-dir build/atk-s6-pro/sweep/be-54545455 build
+```
+
 ## Ownership
 
 Each board's `build.tcl` sets its build variables and sources its vendor's Tcl
@@ -87,10 +192,10 @@ Add the firmware's `board.h`, the vendor Tcl entry point and constraints under
 the board's header and config in `BoardConfigSpec` for validation.
 
 Set `generator` to the Scala `runMain` entry point and `top` to the generated
-module name. Both flows accept optional repository-relative `rtl_dir`,
+module name. The vendor flows accept optional repository-relative `rtl_dir`,
 `work_dir` and `report_dir` overrides. RTL defaults to `build/<board>/rtl`.
-The working directory defaults to `build/<board>/vivado` or
-`build/<board>/anlogic`, and reports default to the working directory.
+The working directory under `build/<board>/` is `vivado/`, `ise/` or
+`anlogic/` according to the vendor flow. Reports default to that directory.
 
 Vivado reads `board_part` and the board-relative `xdc_file`. Set `source_files`
 to a Tcl list for designs with multiple RTL files. The default is `<top>.v`.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a board-owned Tcl entry point using the Xilinx or Anlogic workflow."""
+"""Run a board-owned Tcl entry point using Vivado, ISE, or Tang Dynasty."""
 import argparse
 import os
 from pathlib import Path
@@ -25,17 +25,17 @@ def load_flow(board):
     return dict(zip(fields[::2], fields[1::2]))
 
 
-def paths(board, flow):
+def paths(board, flow, output_dir=None):
     base = build_root()
-    out = base / board
+    out = Path(output_dir).resolve() if output_dir else base / board
     def directory(key, default):
-        if key not in flow:
+        if output_dir or key not in flow:
             return default
         path = Path(flow[key])
         if path.is_relative_to("build"):
             return base / path.relative_to("build")
         return ROOT / path
-    work = directory("work_dir", out / ("vivado" if flow["vendor"] == "xilinx" else "anlogic"))
+    work = directory("work_dir", out / {"xilinx": "vivado", "ise": "ise", "anlogic": "anlogic"}[flow["vendor"]])
     return dict(root=ROOT, out=out, board_dir=ROOT / "fpga" / board,
                 rtl=directory("rtl_dir", out / "rtl"), work=work, reports=directory("report_dir", work))
 
@@ -65,7 +65,7 @@ class Flow:
         self.profile = load(args.board)
         self.flow = load_flow(args.board)
         self.vendor = self.flow["vendor"]
-        self.p = paths(args.board, self.flow)
+        self.p = paths(args.board, self.flow, args.output_dir)
         self.top = self.flow["top"]
         self.script = self.p["board_dir"] / "build.tcl"
         self.config = self.p["out"] / "flow.tcl"
@@ -90,11 +90,15 @@ class Flow:
     def generate_rtl(self):
         self.configure()
         self.run(["make", "microcode-data", "toolchain-sbt", "toolchain-sh"])
-        self.run(["make", "-C", "sw/bootrom", "BOARD=" + self.args.board])
         rom = self.p["out"] / "rom/boot.hex"
         if self.args.rom:
             rom = self.p["out"] / "rom/override.hex"
             self.run(["python3", "tools/gen_verilog_rom.py", Path(self.args.rom).resolve(), rom])
+        else:
+            command = ["make", "-C", "sw/bootrom", "BOARD=" + self.args.board]
+            if self.args.output_dir:
+                command.append("OUT=" + str(rom.parent))
+            self.run(command)
         env = dict(self.env, J2_SPINAL_OUT=str(self.p["rtl"]), J2_ROM_HEX=str(rom))
         self.run([ROOT / "tools/local/bin/sbt", "-batch", "runMain " + self.flow["generator"]],
                  cwd=ROOT / "spinal", env=env)
@@ -140,6 +144,8 @@ class Flow:
         if self.vendor == "xilinx":
             command = ["bash", ROOT / "tools/run_vivado.sh", "-mode", "batch", "-notrace", "-source", self.script,
                        "-log", stage + ".vivado.log", "-journal", stage + ".jou"]
+        elif self.vendor == "ise":
+            command = ["bash", ROOT / "tools/run_ise.sh", self.script]
         else:
             td = self.env.get("TD_BIN") or (str(Path(self.env["TD_HOME"]) / "bin/td") if self.env.get("TD_HOME") else "td")
             env.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -169,6 +175,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--board", required=True)
     parser.add_argument("action", choices=("generate", "synth", "implement", "build", "program"))
+    parser.add_argument("--output-dir", type=Path, help="isolated build directory for this board image")
     parser.add_argument("--rom", help="optional replacement boot ROM binary")
     parser.add_argument("--bitstream", help="explicit bitstream for volatile programming")
     parser.add_argument("--program-dir", help="programming logs and completion marker directory")

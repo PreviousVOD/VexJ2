@@ -24,7 +24,9 @@ void quad_coremark_fini(void);
 #define MAIN_HAS_NORETURN 0
 #define COMPILER_VERSION  "GCC " __VERSION__
 #define COMPILER_FLAGS    J2_COMPILER_FLAGS
-#ifdef J2_COREMARK_DDR
+#if defined(J2_COREMARK_ROM)
+#define MEM_LOCATION "Code/rodata in on-chip ROM; data/stack in SRAM"
+#elif defined(J2_COREMARK_DDR)
 #define MEM_LOCATION "Code/rodata/data/stacks in shared DDR3; 2000 bytes per worker"
 #elif defined(J2_COREMARK_SDRAM)
 #define MEM_LOCATION "Code/rodata/data/stack in Tang SDRAM"

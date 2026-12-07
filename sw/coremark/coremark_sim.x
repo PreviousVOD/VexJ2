@@ -1,9 +1,10 @@
 OUTPUT_ARCH(sh)
 ENTRY(_coremark_start)
+STACK_BYTES = DEFINED(J2_STACK_BYTES) ? J2_STACK_BYTES : 0x2000;
 MEMORY
 {
   xip : ORIGIN = 0x00000000, LENGTH = 0x00008000
-  sram : ORIGIN = 0x00008000, LENGTH = J2_SRAM_BYTES - 0x2000
+  sram : ORIGIN = 0x00008000, LENGTH = J2_SRAM_BYTES - STACK_BYTES
 }
 SECTIONS
 {
@@ -16,5 +17,5 @@ SECTIONS
   .bss (NOLOAD) : {
     _bss_start = .; *(.bss*) *(COMMON) . = ALIGN(4); _bss_end = .;
   } > sram
-  ASSERT(_bss_end <= (0x00008000 + J2_SRAM_BYTES - 0x2000), "CoreMark data overlaps stack")
+  ASSERT(_bss_end <= (0x00008000 + J2_SRAM_BYTES - STACK_BYTES), "CoreMark data overlaps stack")
 }

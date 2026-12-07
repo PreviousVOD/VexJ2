@@ -14,8 +14,8 @@ RUN ?= performance
 QUAD ?= 0
 UART_BAUD ?= 19200
 MEMORY ?= xip
-ifneq ($(filter $(MEMORY),xip ddr sram sdram),$(MEMORY))
-$(error MEMORY must be xip, ddr, sram or sdram)
+ifneq ($(filter $(MEMORY),xip ddr sram sdram rom),$(MEMORY))
+$(error MEMORY must be xip, ddr, sram, sdram or rom)
 endif
 ifneq ($(filter $(RUN),performance validation),$(RUN))
 $(error RUN must be performance or validation)
@@ -29,13 +29,24 @@ endif
 LINKER := coremark.x
 SIM_LINKER := coremark_sim.x
 LINKFLAGS := -Wl,--defsym=J2_SRAM_BYTES=$(J2_SRAM_BYTES)
+ifeq ($(MEMORY),rom)
+OUT := $(OUT)-rom
+SIM_OUT := $(SIM_OUT)-rom
+LINKER := coremark_sim.x
+LINKFLAGS += -Wl,--defsym=J2_STACK_BYTES=4096
+endif
 ifeq ($(MEMORY),ddr)
 OUT := $(OUT)-ddr
 SIM_OUT := $(SIM_OUT)-ddr
 LINKER := coremark_ddr.x
 SIM_LINKER := coremark_ddr.x
 LINKFLAGS += -Wl,--defsym=J2_MEMORY_BASE=$(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get memoryBase)
-SIM_LINKFLAGS := -Wl,--defsym=J2_ROM_SIM=1
+ifeq ($(BOARD),atk-s6-pro)
+LINKFLAGS += -Wl,--defsym=J2_BOOT_ROM=1
+ROM_VECTOR := $(OUT)/rom_entry.o
+else
+SIM_LINKFLAGS := -Wl,--defsym=J2_BOOT_ROM=1
+endif
 endif
 ifneq ($(filter sram sdram,$(MEMORY)),)
 OUT := $(OUT)-$(MEMORY)
@@ -59,6 +70,9 @@ endif
 ifeq ($(MEMORY),ddr)
 DEFINES += -DJ2_COREMARK_DDR
 endif
+ifeq ($(MEMORY),rom)
+DEFINES += -DJ2_COREMARK_ROM
+endif
 ifeq ($(QUAD),1)
 DEFINES += -DJ2_COREMARK_QUAD -DJ2_UART_BAUD=$(UART_BAUD)
 endif
@@ -66,19 +80,22 @@ CFLAGS := $(FLAGS) $(DEFINES) -I. -I$(UPSTREAM) -I$(BOARD_DIR) -include $(BOARD_
   '-DJ2_COMPILER_FLAGS="$(FLAGS) $(DEFINES)"'
 SOURCES := core_list_join core_main core_matrix core_state core_util
 OBJS := $(addprefix $(OUT)/,$(addsuffix .o,$(SOURCES))) $(OUT)/core_portme.o $(OUT)/entry.o $(OUT)/uart.o
+ifeq ($(MEMORY),rom)
+ROM_VECTOR := $(OUT)/rom_entry.o
+endif
 ifeq ($(QUAD),1)
 OBJS += $(OUT)/quad_port.o
 endif
 
 .PHONY: all check-sources sim
-all: check-sources $(if $(strip $(filter sram sdram,$(MEMORY)) $(DEBUG_XIP_BASE)),$(OUT)/main.bin,$(OUT)/flash.bin) $(OUT)/main.lst
+all: check-sources $(if $(strip $(filter rom sram sdram,$(MEMORY)) $(ROM_VECTOR) $(DEBUG_XIP_BASE)),$(OUT)/main.bin,$(OUT)/flash.bin) $(OUT)/main.lst
 
 check-sources:
 	python3 $(ROOT)/tools/coremark.py check-sources
 
 sim: check-sources $(SIM_OUT)/main.bin $(SIM_OUT)/main.lst
 
-$(SIM_OUT)/sim_entry.o: sim_entry.S Makefile
+$(OUT)/rom_entry.o $(SIM_OUT)/sim_entry.o: sim_entry.S Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(SIM_OUT)/main.elf: $(OBJS) $(SIM_OUT)/sim_entry.o $(SIM_LINKER) Makefile
@@ -107,8 +124,8 @@ $(OUT)/entry.o: entry.S Makefile
 $(OUT)/uart.o: $(ROOT)/sw/bootrom/uart.c $(ROOT)/sw/include/j2_scif.h Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(OUT)/main.elf: $(OBJS) $(LINKER) Makefile
-	$(CC) $(FLAGS) $(LINKFLAGS) -T $(LINKER) -Wl,-Map,$(OUT)/main.map $(OBJS) -lgcc -o $@
+$(OUT)/main.elf: $(OBJS) $(ROM_VECTOR) $(LINKER) Makefile
+	$(CC) $(FLAGS) $(LINKFLAGS) -T $(LINKER) -Wl,-Map,$(OUT)/main.map $(OBJS) $(ROM_VECTOR) -lgcc -o $@
 $(OUT)/main.bin: $(OUT)/main.elf
 	@$(check_elf_endian)
 	$(CROSS)objcopy -O binary $< $@
@@ -117,13 +134,13 @@ $(OUT)/flash.bin: $(OUT)/main.bin $(ROOT)/tools/xip_image.py
 $(OUT)/main.lst: $(OUT)/main.elf
 	$(CROSS)objdump -d $< > $@
 
-$(OBJS) $(SIM_OUT)/sim_entry.o: $(ROOT)/fpga/$(BOARD)/board.h $(ROOT)/tools/board_config.py
+$(OBJS) $(ROM_VECTOR) $(SIM_OUT)/sim_entry.o: $(ROOT)/fpga/$(BOARD)/board.h $(ROOT)/tools/board_config.py
 
 $(OBJS): $(ROOT)/sw/include/j2_cmt_regs.h $(ROOT)/sw/include/j2_scif.h $(ROOT)/sw/include/j2_scif_regs.h
 
 $(OBJS): $(ROOT)/sw/include/j2_intc.h $(ROOT)/sw/include/j2_intc_regs.h
 
-$(OBJS) $(SIM_OUT)/sim_entry.o: $(shell command -v $(CC))
+$(OBJS) $(ROM_VECTOR) $(SIM_OUT)/sim_entry.o: $(shell command -v $(CC))
 
 $(OBJS): $(ROOT)/sw/include/j2_mmio.h
 

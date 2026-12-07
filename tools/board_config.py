@@ -18,6 +18,7 @@ def build_root():
 
 # Keep the existing command-line keys used by Make and the board tools.
 MACROS = {
+    "bramBootOnly": "J2_BRAM_BOOT_ONLY",
     "name": "J2_BOARD_NAME", "clockHz": "J2_CLOCK_HZ", "inputClockHz": "J2_INPUT_CLOCK_HZ",
     "uartDevice": "J2_UART_DEVICE", "uartBaud": "J2_UART_BAUD", "scifFifoDepth": "J2_SCIF_FIFO_DEPTH",
     "scifBase": "J2_SCIF_BASE", "cmtBase": "J2_CMT_BASE", "spiControlBase": "J2_SPI_CONTROL_BASE",
@@ -32,26 +33,33 @@ MACROS = {
 
 def validate(values):
     number = lambda key: int(values[key], 0)
-    if not 0 <= number("scifFifoDepth") <= 255:
-        raise ValueError("SCIF FIFO depth must be 0–255")
     clock = number("clockHz")
     if not 0 < clock < (1 << 31) or number("inputClockHz") <= 0:
         raise ValueError("invalid board clock")
+    sram = number("sramBytes")
+    if sram < 4096 or sram & (sram - 1) or 0x8000 + sram > 0x40000000:
+        raise ValueError("invalid SRAM size or address window")
+    if not 0 <= number("scifFifoDepth") <= 255:
+        raise ValueError("SCIF FIFO depth must be 0–255")
     if not values["uartDevice"] or number("uartBaud") <= 0 or clock // number("uartBaud") < 5:
         raise ValueError("unsupported UART configuration")
-    if not (0 <= 2 * number("configurationSlotBytes") <= number("configurationFlashBytes")):
-        raise ValueError("invalid configuration flash layout")
-    if not (0 <= number("flashOffset") < number("flashOffset") + number("xipBytes")
-            <= min(number("flashBytes"), 1 << 24)):
-        raise ValueError("application XIP partition exceeds flash or 24-bit controller range")
-    if number("flashOffset") % 65536 or number("xipBytes") % 65536:
-        raise ValueError("application partition must align to erase sectors")
-    for base, size in (("xipBase", "xipBytes"), ("memoryBase", "memoryBytes")):
+    windows = [("memoryBase", "memoryBytes")]
+    control_keys = ["scifBase", "cmtBase"]
+    if values.get("bramBootOnly") != "1":
+        windows.append(("xipBase", "xipBytes"))
+        control_keys.extend(("spiControlBase", "xipCacheControlBase"))
+        if not (0 <= 2 * number("configurationSlotBytes") <= number("configurationFlashBytes")):
+            raise ValueError("invalid configuration flash layout")
+        if not (0 <= number("flashOffset") < number("flashOffset") + number("xipBytes")
+                <= min(number("flashBytes"), 1 << 24)):
+            raise ValueError("application XIP partition exceeds flash or 24-bit controller range")
+        if number("flashOffset") % 65536 or number("xipBytes") % 65536:
+            raise ValueError("application partition must align to erase sectors")
+    for base, size in windows:
         if not (0 <= number(base) < number(base) + number(size) <= 1 << 32):
             raise ValueError("invalid address window")
     if number("memoryBase") % 16:
         raise ValueError("memory base must be 16-byte aligned")
-    control_keys = ("scifBase", "cmtBase", "spiControlBase", "xipCacheControlBase")
     control_keys += tuple(key for key in ("ipcBase", "coreControlBase", "i2cBase") if key in values)
     for key in control_keys:
         base = number(key)
@@ -61,14 +69,9 @@ def validate(values):
         raise ValueError("peripheral control windows overlap")
     if any(number(key) == 0x40000000 for key in control_keys):
         raise ValueError("peripheral control overlaps GPIO")
-    sram = number("sramBytes")
-    if sram < 4096 or sram >= (1 << 31) or sram & (sram - 1):
-        raise ValueError("SRAM size must be a power of two, at least 4 KiB")
-    for base, size in (("xipBase", "xipBytes"), ("memoryBase", "memoryBytes")):
+    for base, size in windows:
         if 0x8000 < number(base) + number(size) and number(base) < 0x8000 + sram:
             raise ValueError("SRAM overlaps another memory window")
-    if 0x8000 + sram > 0x40000000:
-        raise ValueError("SRAM overlaps peripherals")
     return values
 
 
@@ -121,7 +124,7 @@ def generate(values, out):
     write_if_changed(out / "board.tcl",
         f'set board_clock_period {1e9 / int(values["inputClockHz"], 0):.6f}\n' +
         f'set board_soc_clock_period {1e9 / int(values["clockHz"], 0):.9f}\n' +
-        f'set configuration_slot_bytes {int(values["configurationSlotBytes"], 0)}\n')
+        f'set configuration_slot_bytes {int(values.get("configurationSlotBytes", "0"), 0)}\n')
 
 
 def main():

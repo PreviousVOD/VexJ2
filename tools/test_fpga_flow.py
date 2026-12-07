@@ -14,7 +14,7 @@ import fpga
 class FlowTests(unittest.TestCase):
     def args(self, **changes):
         values = dict(board="example-board", action="build", dry_run=True,
-                      rom=None, bitstream=None, program_dir=None)
+                      output_dir=None, rom=None, bitstream=None, program_dir=None)
         values.update(changes)
         return argparse.Namespace(**values)
 
@@ -49,6 +49,7 @@ class FlowTests(unittest.TestCase):
 
     def test_checked_in_board_flows(self):
         for board, vendor, generator, top in (
+            ("atk-s6-pro", "ise", "AtkS6Pro", "j2_atk_s6_pro"),
             ("tang-primer", "anlogic", "TangPrimer", "j2_tang_primer"),
             ("tang-primer-udi", "anlogic", "TangPrimerUdi", "j2_tang_primer_udi"),
             ("wukong-v1", "xilinx", "Wukong", "j2_wukong_v1"),
@@ -59,6 +60,18 @@ class FlowTests(unittest.TestCase):
                 self.assertEqual((flow["vendor"], flow["generator"], flow["top"]),
                                  (vendor, "j2.Generate_" + generator, top))
                 self.assertFalse(set(flow) & board_config.load(board, {}).keys())
+
+    def test_atk_s6_pro_board_flow(self):
+        flow = fpga.Flow(self.args(board="atk-s6-pro"))
+        self.assertEqual(flow.p["work"].name, "ise")
+        self.assertEqual(flow.profile["clockHz"], "25000000")
+        self.assertEqual(int(flow.profile["memoryBase"]), 0x80000000)
+        self.assertEqual(int(flow.profile["memoryBytes"]), 256 << 20)
+        with patch.object(flow, "run") as run:
+            flow.execute()
+        commands = [list(map(str, call.args[0])) for call in run.call_args_list]
+        self.assertIn(["make", "-C", "sw/bootrom", "BOARD=atk-s6-pro"], commands)
+        self.assertEqual(commands[-1], ["bash", str(fpga.ROOT / "tools/run_ise.sh"), str(flow.script)])
 
     def test_tang_udi_project_and_constraints(self):
         import re
