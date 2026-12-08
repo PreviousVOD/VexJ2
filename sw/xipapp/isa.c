@@ -13,7 +13,10 @@ extern int  isa_bad_long(volatile uint32_t *), isa_bad_word(volatile uint32_t *)
 extern int  isa_bad_store_long(volatile uint32_t *), isa_bad_store_word(volatile uint32_t *);
 extern int  isa_bad_postinc(volatile uint32_t *), isa_bus_error(volatile uint32_t *);
 extern int  isa_delay_fault(volatile uint32_t *), isa_fetch_error(volatile uint32_t *);
-#define CONTEXT ((volatile uint32_t *)0x9000)
+
+volatile uint32_t isa_context[16];
+static uint32_t   sram_code[16];
+static uint32_t   sram_atomic_word;
 
 static int failure(const char *name, uint32_t actual, uint32_t expected) {
     uart_puts("ISA FAIL ");
@@ -80,22 +83,22 @@ static int instruction_fetch(uint32_t address) {
     return 1;
 }
 
-/* Put BT/BF in the last halfword of SDRAM. The overrun word at 0x80800000
- * faults, but the taken branch must discard it and execute its valid target. */
+/* The fallthrough fetch crosses the physical SDRAM boundary. A taken branch discards it. */
 static int discarded_fetch_fault(void) {
-    volatile uint32_t *entry  = (volatile uint32_t *)0x807ffffc;
-    volatile uint32_t *target = (volatile uint32_t *)0x807fff04;
+    const uintptr_t    end    = J2_MEMORY_BASE + J2_MEMORY_BYTES;
+    volatile uint32_t *entry  = (volatile uint32_t *)(end - 4);
+    volatile uint32_t *target = (volatile uint32_t *)(end - 0xfc);
     target[0]                 = halfword_pair(0xe04d000b); /* mov #77,r0; rts */
     target[1]                 = halfword_pair(0x00090009); /* delay slot; nop */
     for (unsigned i = 0; i < 2; ++i) {
-        *entry     = halfword_pair(i ? 0x00188981 : 0x00088b81); /* sett; bt / clrt; bf */
-        CONTEXT[4] = 0;
-        int result = isa_fetch_call((uint32_t)entry, CONTEXT);
+        *entry         = halfword_pair(i ? 0x00188981 : 0x00088b81); /* sett; bt / clrt; bf */
+        isa_context[4] = 0;
+        int result     = isa_fetch_call((uint32_t)entry, isa_context);
         if (result != 77) {
             return failure("discarded fallthrough fetch fault", result, 77);
         }
 
-        if (CONTEXT[4] != 0) {
+        if (isa_context[4] != 0) {
             return failure("discarded fallthrough fetch fault", result, 77);
         }
     }
@@ -116,7 +119,7 @@ static int multiply(void) {
                                         {0, 0, 0x80000000, 0x7fffffff, 1, 0xffff8000, 0},
                                         {0x00010000, 0, 0, 0, 0, 0x10000, 0},
                                         {0xffffffff, 0xffffffff, 1, 1, 0, 0, 0}};
-    volatile uint32_t    *p          = CONTEXT;
+    volatile uint32_t    *p          = isa_context;
     unsigned              i, j;
     for (i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         for (j = 0; j < 4; ++j) {
@@ -175,7 +178,7 @@ static int faults(void) {
     static const test_fn tests[] = {isa_bad_long,    isa_bad_word,  isa_bad_store_long, isa_bad_store_word,
                                     isa_bad_postinc, isa_bus_error, isa_delay_fault,    isa_fetch_error,
                                     isa_bad_mach,    isa_bad_macl,  isa_bad_sr,         isa_fetch_error};
-    volatile uint32_t   *p       = CONTEXT;
+    volatile uint32_t   *p       = isa_context;
     unsigned             i, j;
     for (i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {
         for (j = 0; j < 8; ++j) {
@@ -217,7 +220,7 @@ static int removed_extensions(void) {
     typedef int (*test_fn)(volatile uint32_t *);
     static const test_fn tests[] = {isa_removed_bgnd, isa_removed_cas, isa_removed_shad, isa_removed_shld,
                                     isa_slot_bgnd,    isa_slot_cas,    isa_slot_shad,    isa_slot_shld};
-    volatile uint32_t   *p       = CONTEXT;
+    volatile uint32_t   *p       = isa_context;
     for (unsigned i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {
         for (unsigned j = 0; j < 6; ++j) {
             p[j] = 0;
@@ -249,7 +252,7 @@ static int removed_extensions(void) {
 }
 
 int isa_test(void) {
-    if (!atomics(0xa000, 0xb000)) {
+    if (!atomics((uintptr_t)sram_code, (uintptr_t)&sram_atomic_word)) {
         return 0;
     }
 
@@ -258,7 +261,7 @@ int isa_test(void) {
     }
 
     uart_puts("ISA atomics passed (SRAM/SDRAM)\n");
-    if (!instruction_fetch(0xa800)) {
+    if (!instruction_fetch((uintptr_t)sram_code)) {
         return 0;
     }
 
@@ -271,7 +274,7 @@ int isa_test(void) {
     }
 
     uart_puts("ISA word fetch passed (SRAM/SDRAM)\n");
-    if (isa_forward(CONTEXT)) {
+    if (isa_forward(isa_context)) {
         return failure("forwarding/branch/shift", 1, 0);
     }
 
@@ -280,7 +283,7 @@ int isa_test(void) {
     }
 
     uart_puts("ISA forwarding passed\n");
-    if (isa_mul_pipeline(CONTEXT)) {
+    if (isa_mul_pipeline(isa_context)) {
         return failure("MUL/MAC interlock", 1, 0);
     }
 

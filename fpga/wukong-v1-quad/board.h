@@ -9,7 +9,6 @@
 #ifndef J2_UART_BAUD
 #define J2_UART_BAUD 19200
 #endif
-#define J2_UART_DEVICE "/dev/ttyUSB0"
 
 #define J2_SCIF_FIFO_DEPTH        4
 #define J2_SCIF_BASE              0x40001000

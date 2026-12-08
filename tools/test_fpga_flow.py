@@ -51,6 +51,7 @@ class FlowTests(unittest.TestCase):
         for board, vendor, generator, top in (
             ("atk-s6-pro", "ise", "AtkS6Pro", "j2_atk_s6_pro"),
             ("tang-primer", "anlogic", "TangPrimer", "j2_tang_primer"),
+            ("tang-primer-25k", "gowin", "TangPrimer25K", "j2_tang_primer_25k"),
             ("tang-primer-udi", "anlogic", "TangPrimerUdi", "j2_tang_primer_udi"),
             ("wukong-v1", "xilinx", "Wukong", "j2_wukong_v1"),
             ("wukong-v1-quad", "xilinx", "WukongQuad", "j2_wukong_v1_quad"),
@@ -60,6 +61,37 @@ class FlowTests(unittest.TestCase):
                 self.assertEqual((flow["vendor"], flow["generator"], flow["top"]),
                                  (vendor, "j2.Generate_" + generator, top))
                 self.assertFalse(set(flow) & board_config.load(board, {}).keys())
+
+    def test_gowin_routed_timing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = root / "config.tcl"
+            config.write_text("set timing_clocks {sys_clk soc_clk}\n")
+            check = root / "check.tcl"
+            check.write_text("source [file join $::env(J2_FPGA_TOOLS) gowin.tcl]\n"
+                             "gowin_check_timing timing.tr\n")
+            env = dict(os.environ, J2_FPGA_ACTION="implement", J2_FPGA_CONFIG=str(config),
+                       J2_FPGA_TOOLS=str(fpga.FPGA_TOOLS))
+            report = ("<Numbers of Paths Analyzed>:122\n<Numbers of Setup Violated Endpoints>:0\n"
+                      "<Numbers of Hold Violated Endpoints>:0\n"
+                      "1 sys_clk 50.000(MHz) 156.000(MHz)\n2 soc_clk 25.000(MHz) 32.000(MHz)\n")
+            for data, message in ((report, ""), (report.replace("Hold Violated Endpoints>:0",
+                                                                "Hold Violated Endpoints>:1"), "Hold"),
+                                  (report.replace("2 soc_clk", "2 other_clk"), "soc_clk")):
+                with self.subTest(message=message):
+                    (root / "timing.tr").write_text(data)
+                    result = subprocess.run(["tclsh", check], cwd=root, env=env,
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, int(bool(message)), result.stderr)
+                    self.assertIn(message, result.stderr)
+
+    def test_flash_boot_boards_require_the_loader(self):
+        for header in board_config.ROOT.glob("fpga/*/board.h"):
+            board = header.parent.name
+            if board == "atk-s6-pro":
+                continue
+            with self.subTest(board=board), self.assertRaisesRegex(ValueError, "requires its boot ROM"):
+                fpga.Flow(self.args(board=board, rom="application.bin"))
 
     def test_atk_s6_pro_board_flow(self):
         flow = fpga.Flow(self.args(board="atk-s6-pro"))

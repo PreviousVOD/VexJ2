@@ -199,7 +199,7 @@ building this target.
    with randomized memory waits, then qualify the real DDR bridge path and
    existing single-core ISA/boot regressions. Synthesize first to assess fit,
    then place/route at 64 MHz and check timing, CDC, BRAM mapping and DRC. Load
-   volatile bitstreams on the Wukong cable and validate through `/dev/ttyUSB0`.
+   volatile bitstreams on the Wukong cable and validate through the UART port set in `J2_UART_DEVICE`.
    Record bitstream/application hashes, resources and repeated test outcomes.
    Any clock reduction needed for four-core routing is a separate decision;
    do not silently alter the existing board's clock configuration.

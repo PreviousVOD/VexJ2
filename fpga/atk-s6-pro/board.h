@@ -16,7 +16,6 @@
 #define J2_DDR_CALIB_DONE (1u << 31)
 
 #define J2_UART_BAUD       19200
-#define J2_UART_DEVICE     "/dev/serial/by-id/usb-1a86_USB_Serial-if00-port0"
 #define J2_SCIF_FIFO_DEPTH 0
 #define J2_SCIF_BASE       0x40001000
 #define J2_CMT_BASE        0x40003000

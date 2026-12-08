@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
 import scala.sys.process._
 import j2.board.tang_primer.J2TangPrimerSoc
+import j2.board.tang_primer_25k.J2TangPrimer25K
 import j2.board.wukong_v1.J2WukongSoc
 import j2.board.wukong_v1_quad.J2WukongQuadSoc
 
@@ -11,6 +12,7 @@ class BoardConfigSpec extends munit.FunSuite {
   for (
     (board, config) <- Seq(
       "tang-primer" -> J2TangPrimerSoc.config(Map.empty),
+      "tang-primer-25k" -> J2TangPrimer25K.config(Map.empty),
       "tang-primer-udi" -> J2TangPrimerSoc.config(Map.empty),
       "wukong-v1" -> J2WukongSoc.config,
       "wukong-v1-quad" -> J2WukongQuadSoc.config
@@ -45,33 +47,46 @@ class BoardConfigSpec extends munit.FunSuite {
             "J2_CORE_CONTROL_BASE" -> J2WukongQuadSoc.coreControlBase
           )
         else Seq.empty
-      val tang =
-        if (board.startsWith("tang-primer")) Seq("J2_I2C_BASE" -> J2TangPrimerSoc.i2cBase)
-        else Seq.empty
-      val assertions = (settings ++ irqs ++ quad ++ tang)
-        .map { case (name, expected) =>
-          s"""_Static_assert($name == ${expected}ULL, "$name");"""
-        }
-        .mkString("\n")
-      val input = new ByteArrayInputStream(assertions.getBytes(StandardCharsets.UTF_8))
-      val compiler = Seq(
-        "cc",
-        "-std=c11",
-        "-fsyntax-only",
-        "-x",
-        "c",
-        "-include",
-        s"../fpga/$board/board.h",
-        "-"
-      )
-      assertEquals((compiler #< input).!, 0)
+      val i2c = board match {
+        case "tang-primer-25k"                 => Seq("J2_I2C_BASE" -> J2TangPrimer25K.i2cBase)
+        case "tang-primer" | "tang-primer-udi" => Seq("J2_I2C_BASE" -> J2TangPrimerSoc.i2cBase)
+        case _                                 => Seq.empty
+      }
+      checkHeader(board, settings ++ irqs ++ quad ++ i2c)
     }
+
+  test("Tang Primer 25K selects its board ROM for each byte order") {
+    assertEquals(J2TangPrimer25K.config(Map.empty).romHex, "../build/tang-primer-25k/rom/boot.hex")
+    val little = Map("J2_ENDIAN" -> "little")
+    assertEquals(J2TangPrimer25K.config(little).romHex, "../build/little/tang-primer-25k/rom/boot.hex")
+    assertEquals(J2TangPrimer25K.config(little + ("J2_ROM_HEX" -> "custom.hex")).romHex, "custom.hex")
+  }
+
+  private def checkHeader(board: String, settings: Seq[(String, BigInt)]): Unit = {
+    val assertions = settings
+      .map { case (name, expected) =>
+        s"""_Static_assert($name == ${expected}ULL, "$name");"""
+      }
+      .mkString("\n")
+    val input = new ByteArrayInputStream(assertions.getBytes(StandardCharsets.UTF_8))
+    val compiler = Seq(
+      "cc",
+      "-std=c11",
+      "-fsyntax-only",
+      "-x",
+      "c",
+      "-include",
+      s"../fpga/$board/board.h",
+      "-"
+    )
+    assertEquals((compiler #< input).!, 0)
+  }
 
   test("board cache geometry and configurable indexing") {
     val tang   = J2TangPrimerSoc.config(Map.empty)
     val single = J2WukongSoc.config
     val quad   = J2WukongQuadSoc.config
-    for (c <- Seq(tang, quad))
+    for (c <- Seq(tang, J2TangPrimer25K.config(Map.empty), quad))
       assertEquals((c.xipCacheBytes, c.xipCacheLineBytes, c.xipCacheWays), (4096, 32, 2))
     assertEquals(
       (single.xipCacheBytes, single.xipCacheLineBytes, single.xipCacheWays),

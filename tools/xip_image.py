@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-from board_config import load as load_board
+from board_config import add_uart_device_argument
 import argparse
 import os
 import select
@@ -106,7 +106,9 @@ def main():
     pack_parser.add_argument("output", type=Path)
     upload_parser = subcommands.add_parser("upload")
     upload_parser.add_argument("image", type=Path)
-    upload_parser.add_argument("--device")
+    add_uart_device_argument(upload_parser)
+    upload_parser.add_argument("--expect", default="XIP CPU tests passed", help="application success message")
+    upload_parser.add_argument("--timeout", type=int, default=120, help="seconds to wait for application success")
     upload_parser.add_argument("--no-wait", action="store_true",
                                help="upload to a ROM already waiting in J2 loader")
     args = parser.parse_args()
@@ -114,7 +116,9 @@ def main():
     if args.command == "pack":
         pack(args.input, args.output)
     else:
-        upload(args.image, args.device or load_board("tang-primer")["uartDevice"], not args.no_wait)
+        if not args.expect or args.timeout <= 0:
+            upload_parser.error("--expect must be nonempty and --timeout must be positive")
+        upload(args.image, args.device, not args.no_wait, args.expect.encode(), args.timeout)
 
 
 if __name__ == "__main__":

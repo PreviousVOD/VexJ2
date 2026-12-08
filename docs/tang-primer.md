@@ -131,12 +131,14 @@ with the same value.
 
 ## Programming and application upload
 
-After building the bitstream with `make BOARD=tang-primer fpga`, program it into volatile FPGA memory and listen at 19,200 baud:
+After building the bitstream with `make BOARD=tang-primer fpga`, export
+`J2_UART_DEVICE` with the host serial port connected to the board. Program
+volatile FPGA memory and listen at 19,200 baud with these commands.
 
 ```sh
 make BOARD=tang-primer fpga-program
-stty -F /dev/ttyACM0 19200 raw -echo
-cat /dev/ttyACM0
+stty -F "$J2_UART_DEVICE" 19200 raw -echo
+cat "$J2_UART_DEVICE"
 ```
 
 `fpga-program` writes only volatile FPGA configuration SRAM, never external

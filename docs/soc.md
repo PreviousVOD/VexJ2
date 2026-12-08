@@ -2,7 +2,7 @@
 
 [Project overview](../README.md) · [CPU architecture](cpu-architecture.md)
 
-`J2TangPrimerSoc`, `J2WukongSoc` and `J2WukongQuadSoc` are independent, complete
+`J2TangPrimerSoc`, `J2TangPrimer25KSoc`, `J2WukongSoc` and `J2WukongQuadSoc` are independent, complete
 SoC definitions. Each directly instantiates its CPUs, ROM/SRAM, bus matrix, BIUs, boot SCIF, CMT
 and board peripherals. Physical wrappers supply clocks, reset, pads and
 external-memory controllers. Source paths and commands below are relative
@@ -13,10 +13,11 @@ to the repository root.
 | Layer | Responsibility |
 | --- | --- |
 | `j2.core` | Reusable processor, private PPB and INTC |
-| `j2.board.tang_primer.J2TangPrimerSoc` | Tang CPU, ROM/SRAM, AHB/APB topology, SCIF/CMT, 32-bit GPIO, I²C and cached Winbond endpoint |
+| `j2.board.tang_primer.J2TangPrimerSoc` | Tang Primer CPU, ROM/SRAM, AHB/APB topology, SCIF/CMT, GPIO, I²C and cached application flash |
+| `j2.board.tang_primer_25k.J2TangPrimer25KSoc` | 25K CPU, ROM/SRAM, AHB/APB topology, peripherals, cached onboard flash and the AHB port for the 64 MiB Dock SDRAM |
 | `j2.board.wukong_v1.J2WukongSoc` | Wukong CPU, ROM/SRAM, AHB/APB topology, SCIF/CMT, 24 GPIO pads and cached SF3 endpoint |
 | `j2.board.wukong_v1_quad.J2WukongQuadSoc` | Four Wukong CPUs, shared memories, per-memory BIUs, APB mailbox/core control and per-core interrupt wiring |
-| `J2TangPrimer` / `J2Wukong` | Physical pins, clocks/reset, pad primitives and SDRAM/DDR integration |
+| `J2TangPrimer` / `J2TangPrimer25K` / `J2Wukong` | Physical pins, clocks/reset, pad primitives and SDRAM/DDR integration |
 | `j2.bus` / `j2.periph` | Reusable bus and peripheral IP instantiated by each board |
 
 ```mermaid
@@ -52,11 +53,10 @@ flowchart TB
   FLASH --> SPI[Board application-flash pins]
 ```
 
-There is no shared SoC implementation or common fabric superclass. Each board
-owns its memory instances, address mappings, routing connections, arbitration,
-BIU domains, peripheral instances and interrupt wiring. Changes to one board's
-memory or peripheral architecture do not require changing another board's SoC.
-`J2SocConfig` is configuration data, not a hardware composition.
+Each target composes the reusable CPU, bus and peripheral IP in its board package.
+`J2TangPrimer25K.config` supplies the 25K clock, RAM sizes, XIP partition,
+cache geometry and interrupt order. The Gowin wrapper connects the SoC to
+the Dock SDRAM controller and physical pins.
 
 Each board Scala SoC configures `scifBase`, `cmtBase`, `spiControlBase` and
 `xipCacheControlBase`. Current addresses are `0x40001000`, `0x40003000`,
@@ -80,8 +80,8 @@ order. Its SoC connects these names to its own peripheral request signals and
 sizes the CPU's private INTC accordingly. Elaboration rejects missing, duplicate
 or unknown connections. There is no shared SoC interrupt list.
 
-Both single-core profiles start with `CMT0,CMT1,SCIF_ERI,SCIF_RXI,SCIF_TXI,SCIF_BRI,PIO` (sources
-0–6, vectors 64–70), preserving their existing numbering. Both Tang targets append I2C_TXI, I2C_TEI, I2C_RXI, I2C_NAKI and I2C_STPI (sources 7–11, vectors 71–75). C and assembly include the selected board’s `board.h` for IRQ and vector constants.
+The single-core profiles start with `CMT0,CMT1,SCIF_ERI,SCIF_RXI,SCIF_TXI,SCIF_BRI,PIO` (sources
+0–6, vectors 64–70). Tang Primer and Tang Primer 25K both assign I2C_TXI, I2C_TEI, I2C_RXI, I2C_NAKI and I2C_STPI to sources 7–11 (vectors 71–75). C and assembly include the selected board’s `board.h` for IRQ and vector constants.
 BootROM, application and CoreMark vector tables use those definitions, while
 `j2_intc_regs.h` contains only the reusable controller's register definitions.
 Quad Wukong adds `IPC`; shared peripheral requests reach every private INTC,
@@ -153,7 +153,7 @@ Rebuild firmware for these interfaces; old application binaries are incompatible
 
 These are the board profiles' current mappings. `J2SocConfig` configures the XIP
 base, range and physical flash offset, external-memory range, clock and UART.
-The two external-memory entries below are alternatives selected by the board.
+The board selects its external-memory window.
 
 | Region | Address range |
 |---|---:|
@@ -161,13 +161,14 @@ The two external-memory entries below are alternatives selected by the board.
 | Internal SRAM | `0x00008000`–`0x00008000 + sramBytes - 1` (default end `0x0000ffff`) |
 | SPI flash XIP, 1 MiB | `0x10000000`–`0x100fffff` |
 | Tang Primer SiP SDRAM, 8 MiB | `0x80000000`–`0x807fffff` |
+| Tang Primer 25K Dock SDRAM, 64 MiB | `0x80000000`–`0x83ffffff` |
 | Wukong DDR3, 256 MiB | `0x80000000`–`0x8fffffff` |
 | GPIO | `0x40000000` |
 | Boot SCIF | `scifBase` (currently `0x40001000`) |
 | SPI flash control | `spiControlBase` (currently `0x40002000`) |
 | CMT | `cmtBase` (currently `0x40003000`) |
 | XIP cache control | `xipCacheControlBase` (currently `0x40004000`) |
-| Tang I²C (both targets) | `0x40005000` |
+| Tang I²C | `0x40005000` |
 | Quad IPC mailbox | `0x40008000` |
 | Quad core reset/vector control | `0x40009000` |
 | Private System Info | `0xe0000000` (256-byte block) |
@@ -204,8 +205,9 @@ instantiates this reusable endpoint and maps its two APB control ports.
 little-endian bus order and aligned to 32-bit words before the CPU selects a byte
 or halfword lane. The physical `toSpi()` adapter registers outputs and inputs
 to match the controller's receive pipeline; the raw XDR interface must not
-drive pins directly. Flash protocol setup differs between
-[Tang Primer's Winbond device](tang-primer.md#application-flash) and
+drive pins directly. Board-specific flash setup covers
+[Tang Primer's Winbond device](tang-primer.md#application-flash),
+[the 25K shared configuration flash](fpga-build.md#tang-primer-25k-with-gowin) and
 [Wukong's SF3](wukong-v1.md#integration-boundary).
 
 The shared XIP read cache defaults to 4 KiB, 32-byte lines and two ways (64 sets).
@@ -235,12 +237,14 @@ header. All reserved words must be zero.
 | `0x10` | Load address | Must equal the XIP payload address (`0x10000020`) |
 | `0x14`–`0x1f` | Reserved | Three zero words |
 
-The BootROM accepts only images linked at the XIP payload address and jumps
-into flash after validating the header and checksum. RAM destinations are
-rejected. An application can provide its own XIP relocation stub if its code
-needs to execute in RAM; the ROM has no external-memory setup or dependency.
+The boot ROM validates the header and checksum and jumps into flash. The ISA
+payload built with `ISA_MEMORY=xip` executes there directly. With
+`ISA_MEMORY=sram` or `sdram`, a flash-resident stub copies the linked code
+and vectors to RAM and jumps to their new address. Application startup then
+initializes writable data and installs VBR. All three payloads use the same
+ROM and header format.
 
-Both boards use the same ROM and UART protocol. Uploads use a 256-byte buffer
+The flash-boot boards use the same ROM and UART protocol. Uploads use a 256-byte buffer
 in internal SRAM: validate the header, erase affected sectors, program and
 verify payload chunks, check the checksum, and commit the header last. The
 `Received <offset>` response acknowledges each programmed chunk. See the
@@ -271,7 +275,9 @@ registered aggregate request; changing them does not clear pending flags.
 New edges win over simultaneous W1C. See [PIO](pio.md) for synchronization,
 byte strobes and firmware migration.
 
-Both Tang targets use bits 0–2 for the RGB LED. DATA bits 3–31 read zero.
+Tang Primer and its UDI variant use bits 0–2 for the RGB LED. Their DATA bits
+3–31 read zero. Tang Primer 25K reads S2 on bit 0 and drives the J4 PMOD-LEDx8
+from bits 8–15.
 Wukong exposes 24 pads corresponding to software
 bits 0–15 and 24–31; inputs 16–23 read zero and their output registers cannot
 drive the J11 flash pins. Software numbering and register behavior are preserved.

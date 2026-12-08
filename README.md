@@ -55,6 +55,7 @@ Applications execute from cached SPI flash and can relocate their own code into 
 A resident ROM validates application images and provides a UART loader.
 Board-specific SoCs support Tang Primer / Anlogic EG4S20 with SiP SDRAM and
 Wukong v1 / Xilinx XC7A100T with DDR3 and Pmod SF3 application flash.
+The Tang Primer 25K runs its own single-core SoC on the Gowin GW5A-25B, with 64 MiB of external SDRAM and cached XIP from offset 1 MiB of the onboard flash. [Tang Primer 25K board guide](docs/fpga-build.md#tang-primer-25k-with-gowin)
 The ATK 超越者PRO X16 board builds with [Xilinx ISE 14.7 using `BOARD=atk-s6-pro`](docs/fpga-build.md#atk-s6-pro-with-xilinx-ise).
 
 ## Documentation

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Run the same ISA application in the native SoC simulator and on Tang Primer."""
-from board_config import build_root, load as load_board
+"""Run the same ISA application in the native SoC simulator and on the Tang Primer boards."""
+from board_config import add_uart_device_argument, build_root
 import argparse
 import contextlib
 import hashlib
@@ -42,7 +42,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def reboot(device, log_path, timeout):
+def reboot(device, log_path, timeout, board="tang-primer"):
     """Capture an independent boot from flash after volatile JTAG reconfiguration."""
     fd = os.open(device, os.O_RDWR | os.O_NOCTTY)
     try:
@@ -52,7 +52,7 @@ def reboot(device, log_path, timeout):
         termios.tcsetattr(fd, termios.TCSANOW, attrs)
         termios.tcflush(fd, termios.TCIFLUSH)
         with log_path.with_suffix(".program.log").open("w") as program_log:
-            proc = subprocess.Popen(["python3", str(ROOT / "tools/fpga.py"), "--board", "tang-primer", "program"],
+            proc = subprocess.Popen(["python3", str(ROOT / "tools/fpga.py"), "--board", board, "program"],
                                     cwd=ROOT, stdout=program_log, stderr=subprocess.STDOUT)
             try:
                 with log_path.open("w") as log, contextlib.redirect_stdout(log):
@@ -70,20 +70,31 @@ def reboot(device, log_path, timeout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("sim", "hardware"))
-    parser.add_argument("--device", default=load_board("tang-primer")["uartDevice"])
+    parser.add_argument("--board", choices=("tang-primer", "tang-primer-25k"), default="tang-primer")
+    parser.add_argument("--memory", choices=("xip", "sram", "sdram"), default=os.environ.get("ISA_MEMORY", "xip"),
+                        help="execution memory of the built ISA payload")
+    add_uart_device_argument(parser, required=False)
     parser.add_argument("--output", type=Path, default=build_root() / "isa-validation")
     parser.add_argument("--timeout", type=int, default=180)
     args = parser.parse_args()
+    if args.mode == "sim" and args.board != "tang-primer":
+        parser.error("use the 25K board-sim target for its pin-level simulator")
+    if args.mode == "hardware" and not args.device:
+        parser.error("hardware requires --device PORT or J2_UART_DEVICE")
     out = args.output.resolve() / args.mode
+    if args.memory != "xip":
+        out = out / args.memory
     out.mkdir(parents=True, exist_ok=True)
     result_path = out / "results.json"
     result_path.unlink(missing_ok=True)
-    image = build_root() / "tang-primer/app-xip/flash.bin"
-    report = {"mode": args.mode, "image_sha256": digest(image), "runs": []}
-    paths = list((ROOT / "spinal/src/main/scala").rglob("*.scala"))
-    paths += list((ROOT / "sw/xipapp").glob("*"))
-    paths += [Path(__file__), ROOT / "verilog/verif/j2_xip_sim.cpp"]
-    report["source_sha256"] = {str(p.relative_to(ROOT)): digest(p) for p in paths if p.is_file()}
+    image = build_root() / args.board / ("app-" + args.memory) / "flash.bin"
+    report = {"mode": args.mode, "board": args.board, "memory": args.memory, "image_sha256": digest(image), "runs": []}
+    sources = list((ROOT / "spinal/src/main/scala").rglob("*.scala"))
+    sources += list((ROOT / "sw/xipapp").glob("*"))
+    sources += [Path(__file__), ROOT / "fpga" / args.board / "board.h"]
+    if args.mode == "sim":
+        sources.append(ROOT / "verilog/verif/j2_xip_sim.cpp")
+    report["source_sha256"] = {str(p.relative_to(ROOT)): digest(p) for p in sources if p.is_file()}
     if args.mode == "sim":
         sim = build_root() / "verilog/xip_verif/Vj2_tang_primer"
         report["simulator_sha256"] = digest(sim)
@@ -99,22 +110,31 @@ def main():
             report["runs"].append(name)
             print(name + ": PASS", flush=True)
     else:
-        bitstream = build_root() / "fpga/tang-primer/j2_tang_primer.bit"
+        from fpga import load_flow, paths
+        flow = load_flow(args.board)
+        layout = paths(args.board, flow)
+        top = flow["top"]
+        bitstream = layout["work"] / (top + flow.get("bitstream_suffix", ".bit"))
         report["bitstream_sha256"] = digest(bitstream)
-        timing = build_root() / "logs/td_verilog/j2_tang_primer_timing.txt"
-        errors = re.findall(r"(\d+) errors detected", timing.read_text())
-        if not errors or any(int(count) for count in errors):
-            raise ValueError("FPGA timing has not passed")
+        if flow["vendor"] == "gowin":
+            timing = layout["work"] / "impl/pnr" / (top + ".tr")
+            if not (layout["work"] / "implementation.pass").is_file():
+                raise ValueError("FPGA implementation has not passed")
+        else:
+            timing = layout["reports"] / (top + "_timing.txt")
+            errors = re.findall(r"(\d+) errors detected", timing.read_text())
+            if not errors or any(int(count) for count in errors):
+                raise ValueError("FPGA timing has not passed")
         report["timing_sha256"] = digest(timing)
         log = out / "upload.log"
-        program_loader(args.device, log, 90)
+        program_loader(args.device, log, 90, args.board)
         with log.open("w") as stream, contextlib.redirect_stdout(stream):
             xip_image.upload(image, args.device, False, MARKERS[-1].encode(), args.timeout)
         validate(log.read_text())
         report["runs"].append("upload")
         print("upload: PASS", flush=True)
         log = out / "reboot.log"
-        reboot(args.device, log, args.timeout)
+        reboot(args.device, log, args.timeout, args.board)
         validate(log.read_text())
         report["runs"].append("reboot")
         print("reboot: PASS", flush=True)

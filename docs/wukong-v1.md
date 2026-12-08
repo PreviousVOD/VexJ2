@@ -21,7 +21,7 @@ example used for the pin audit are in `../Wukong/`.
 | FPGA | `xc7a100tfgg676-2` |
 | Oscillator | 50 MHz, M22 |
 | SoC clock | 72 MHz, dedicated MMCM VCO 900 MHz / 12.5 |
-| UART | `/dev/ttyUSB0`, 19,200 baud, 8N1; FPGA RX F3, TX E3 |
+| UART | 19,200 baud, 8N1, FPGA RX F3, TX E3. Set `J2_UART_DEVICE` to the host port. |
 | Reset button | KEY0, H7, active low |
 | LEDs | J6 and H6: unused, held off (active low) |
 | Configuration flash | Onboard Micron MT25QL128, 16 MiB; CS P18 reserved for configuration |

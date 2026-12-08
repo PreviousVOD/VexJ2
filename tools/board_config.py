@@ -9,6 +9,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def add_uart_device_argument(parser, *, required=True):
+    device = os.environ.get("J2_UART_DEVICE") or None
+    parser.add_argument("--device", metavar="PORT", default=device,
+                        required=required and device is None,
+                        help="host UART port (defaults to the J2_UART_DEVICE environment variable)")
+
+
 def build_root():
     order = os.environ.get("J2_ENDIAN", "big")
     if order not in ("big", "little"):
@@ -20,7 +27,7 @@ def build_root():
 MACROS = {
     "bramBootOnly": "J2_BRAM_BOOT_ONLY",
     "name": "J2_BOARD_NAME", "clockHz": "J2_CLOCK_HZ", "inputClockHz": "J2_INPUT_CLOCK_HZ",
-    "uartDevice": "J2_UART_DEVICE", "uartBaud": "J2_UART_BAUD", "scifFifoDepth": "J2_SCIF_FIFO_DEPTH",
+    "uartBaud": "J2_UART_BAUD", "scifFifoDepth": "J2_SCIF_FIFO_DEPTH",
     "scifBase": "J2_SCIF_BASE", "cmtBase": "J2_CMT_BASE", "spiControlBase": "J2_SPI_CONTROL_BASE",
     "xipCacheControlBase": "J2_XIP_CACHE_CONTROL_BASE", "sramBytes": "J2_SRAM_BYTES",
     "xipBase": "J2_XIP_BASE", "xipBytes": "J2_XIP_BYTES", "flashBytes": "J2_FLASH_BYTES",
@@ -41,9 +48,15 @@ def validate(values):
         raise ValueError("invalid SRAM size or address window")
     if not 0 <= number("scifFifoDepth") <= 255:
         raise ValueError("SCIF FIFO depth must be 0–255")
-    if not values["uartDevice"] or number("uartBaud") <= 0 or clock // number("uartBaud") < 5:
+    if number("uartBaud") <= 0 or clock // number("uartBaud") < 5:
         raise ValueError("unsupported UART configuration")
-    windows = [("memoryBase", "memoryBytes")]
+    windows = []
+    if values.get("bramBootOnly") != "1" or {"memoryBase", "memoryBytes"} & values.keys():
+        if "memoryBase" not in values or "memoryBytes" not in values:
+            raise ValueError("external memory requires both base and size")
+        windows.append(("memoryBase", "memoryBytes"))
+        if number("memoryBase") % 16:
+            raise ValueError("memory base must be 16-byte aligned")
     control_keys = ["scifBase", "cmtBase"]
     if values.get("bramBootOnly") != "1":
         windows.append(("xipBase", "xipBytes"))
@@ -58,8 +71,6 @@ def validate(values):
     for base, size in windows:
         if not (0 <= number(base) < number(base) + number(size) <= 1 << 32):
             raise ValueError("invalid address window")
-    if number("memoryBase") % 16:
-        raise ValueError("memory base must be 16-byte aligned")
     control_keys += tuple(key for key in ("ipcBase", "coreControlBase", "i2cBase") if key in values)
     for key in control_keys:
         base = number(key)
@@ -85,7 +96,7 @@ def load_file(path, environment=None):
     # have the same meaning as in firmware. Only the selected board contributes macros.
     source = ["#include <stdio.h>", "int main(void) {"]
     for key, macro in MACROS.items():
-        if key in ("name", "uartDevice"):
+        if key == "name":
             statement = f'printf("{key} %s\\n", {macro});'
         else:
             statement = f'printf("{key} %lld\\n", (long long)({macro}));'

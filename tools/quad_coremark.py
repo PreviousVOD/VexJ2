@@ -6,12 +6,13 @@ import os
 from pathlib import Path
 import subprocess
 
-from board_config import ROOT, load
+from board_config import ROOT, add_uart_device_argument, load
 from coremark import check_sources, parse_result, sha, validate_cmt_interrupts
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    add_uart_device_argument(parser)
     parser.add_argument("--iterations", type=int, default=300)
     parser.add_argument("--memory", choices=("xip", "ddr"), default="xip")
     parser.add_argument("--output", type=Path)
@@ -36,7 +37,7 @@ def main():
         if args.memory == "ddr":
             firmware = firmware.with_name(firmware.name + "-ddr")
         run_out = out / run
-        subprocess.run(["python3", str(ROOT / "tools/check_wukong_boot.py"), "--board", board,
+        subprocess.run(["python3", str(ROOT / "tools/check_wukong_boot.py"), "--board", board, "--device", args.device,
                         "--upload", "--image", str(firmware / "flash.bin"), "--output", str(run_out),
                         "--timeout", str(args.timeout), "--expect",
                         "Quad CoreMark complete: CPU1-3 CRCs validated by CPU0"], check=True)

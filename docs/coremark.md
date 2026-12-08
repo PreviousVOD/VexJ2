@@ -4,7 +4,8 @@
 
 The hardware workflow supports Tang Primer at 32 MHz, Wukong at 72 MHz, and
 ATK 超越者PRO at 25 MHz, selected with `BOARD`. Native CoreMark simulation currently supports Tang only.
-Run commands from the repository root. The later hybrid-decoder results are recorded in
+Run commands from the repository root. For hardware runs, export `J2_UART_DEVICE`
+with the host serial port connected to the board. The later hybrid-decoder results are recorded in
 [SH-2 pipeline validation](sh2-pipeline.md#validation).
 
 ## Workload and measurement
@@ -284,8 +285,7 @@ Run these cases on a single-core Tang with the UDI bitstream. The runner uses
 pySerial for the console and the SuperH reference OpenOCD for the FT232H probe,
 which it selects by serial number.
 CoreMark prints its results on the separate Tang console at 19200 baud.
-The board profile selects `/dev/ttyACM0`. Use `--device` to select the
-console by its stable `/dev/serial/by-id/` path when multiple adapters are present.
+Select that console with `J2_UART_DEVICE` or pass `--device PORT` for a single run.
 
 ```sh
 python3 tools/udi_coremark.py --seed 0x4952

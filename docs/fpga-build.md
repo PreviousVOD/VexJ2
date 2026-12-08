@@ -7,6 +7,7 @@ bitstream flow:
 make BOARD=tang-primer fpga TD_HOME=/path/to/TD_4.6.7_Linux
 make BOARD=tang-primer-udi fpga      # Tang Primer with the external UDI TAP
 make BOARD=wukong-v1 fpga
+make BOARD=tang-primer-25k fpga      # Gowin GW5A-25B and 40-pin SDRAM
 make BOARD=wukong-v1-quad fpga      # four CPUs, shared DDR/SF3
 make BOARD=wukong-v1 fpga-plan       # commands only; no generated files
 make BOARD=wukong-v1 fpga-rtl        # ROM and RTL only
@@ -17,14 +18,161 @@ make BOARD=wukong-v1 fpga-program   # volatile JTAG download of the built image
 
 `fpga` never programs a device. `fpga-program` uses the default bitstream only
 when its implementation completion marker exists. `BITSTREAM=/absolute/path`
-selects an explicit image. Neither vendor programming flow writes configuration
-flash. Anlogic runs synthesis and implementation together through `fpga`;
-`fpga-synth` and `fpga-impl` are Xilinx stages.
+selects an explicit image. Programming loads volatile FPGA SRAM. Anlogic runs
+synthesis and implementation together through `fpga`. The `fpga-synth` and
+`fpga-impl` stages are available for Xilinx and Gowin.
 
-`J2_ROM=/path/to/boot.bin` optionally replaces the ROM binary. `TD_BIN` can
-select the Anlogic executable directly. `VIVADO_HOME` and `VIVADO_COMPAT_LIB`
+For UART uploads and hardware checks, set `J2_UART_DEVICE` to the host serial
+port connected to the board. You can export it once or pass it to Make, for
+example `make BOARD=tang-primer-25k J2_UART_DEVICE=/path/to/port xip-upload`.
+When running a Python tool directly, `--device PORT` overrides the environment.
+
+`TD_BIN` can select the Anlogic executable directly. `VIVADO_HOME` and `VIVADO_COMPAT_LIB`
 select Vivado and its host libraries; `tools/run_vivado.sh` retains the Ubuntu
 24 library setup needed by the installed Xilinx tools.
+
+### ISA application payload
+
+The Tang Primer, Tang Primer UDI, Tang Primer 25K, Wukong v1 and Wukong v1
+Quad images always include the board boot ROM. On reset it verifies the
+application in external flash and enters it at `0x10000020`. Select where the
+ISA test runs when building or uploading its payload.
+
+| `ISA_MEMORY` | ISA code and vectors after startup |
+| --- | --- |
+| `xip` (default) | Execute directly from external flash |
+| `sram` | Copy into on-chip BRAM starting at `0x00008000` |
+| `sdram` | Copy into external SDRAM or DDR starting at `0x80100000` |
+
+```sh
+make BOARD=tang-primer-25k ISA_MEMORY=sram isa-app
+make BOARD=tang-primer-25k ISA_MEMORY=sram isa-upload
+make BOARD=tang-primer-25k J2_ENDIAN=little ISA_MEMORY=sdram isa-app
+```
+
+The packed file is `build/[little/]<board>/app-<ISA_MEMORY>/flash.bin`.
+Both RAM variants begin with a flash-resident copy routine. The selected
+application boots again after reset. Switching execution memory needs only an
+application upload. Match the payload byte order and clock to the FPGA image.
+On Wukong these commands use the SF3 application flash.
+
+## Tang Primer 25K with Gowin
+
+`BOARD=tang-primer-25k` targets the GW5A-25B, part `GW5A-LV25MG121NC1/I0`.
+The 50 MHz oscillator on E2 feeds a Gowin PLL. The SoC and SDRAM run at
+32 MHz by default. The CPU boots after power-on and PLL lock. The active-high S1 button
+on H11 resets the SoC. S2 on H10 reads as bit 0 of PIO DATA when pressed.
+
+The 25K wrapper instantiates `J2TangPrimer25KSoc`, which wires its CPU,
+AHB/APB buses, memories, peripherals and interrupt sources.
+It has 32 KiB of boot ROM at zero, 32 KiB of SRAM at `0x8000`, a four-entry
+SCIF FIFO, two CMT channels, PIO, I²C, and the same 12 interrupt sources.
+The SPI controller and 4 KiB, two-way XIP cache retain their Tang Primer register
+addresses and 32-byte cache lines. [SoC memory map](soc.md#memory-map)
+
+The 8 MiB SPI NOR on the core module is shared with FPGA configuration.
+The first 1 MiB (`0x000000–0x0fffff`) holds the FPGA bitstream. The ROM loader
+reads and writes the next 1 MiB (`0x100000–0x1fffff`). The application header
+at flash offset `0x100000` appears at CPU address `0x10000000`. Standard images
+enter at `0x10000020` after the ROM validates their checksum. The fitted XTX
+XT25F64 family device reports JEDEC ID `0b4017`. The ROM also recognizes the
+schematic's W25Q64 (`ef4017`) and preserves flash protection bits when enabling
+quad reads. [XTX flash commands](https://datasheet.lcsc.com/lcsc/2005251035_XTX-XT25F64BWOIGT-S_C558859.pdf#page=14)
+
+Open-drain I²C is available on the second PMOD (J5). SCL is J5 pin 11 (A11)
+and SDA is J5 pin 9 (E11), using the Dock schematic's pin numbers. Pull both
+lines up to 3.3 V for an attached device.
+
+The standard Sipeed 40-pin module on J3 adds 64 MiB of SDR SDRAM. The two
+32 MiB ranks begin at `0x80000000` and `0x82000000`. Both CPU buses can access
+the full window through the existing AHB memory endpoint. SpinalHDL's
+`BmbSdramCtrl` tracks eight logical banks. The board adapter uses the high
+bank bit for chip selection, repeats global commands on each rank, and issues
+two x16 BMB transfers per CPU word. SDRAM runs at the selected CPU clock with CAS 3 and
+single-halfword SDRAM commands. The inverted forwarded clock gives half a
+cycle for command setup and half a cycle for DQ capture. At CAS 3 the chip
+launches the first halfword after edge READ+2. An FPGA input register captures
+it before edge READ+3. [Package pins](../fpga/tang-primer-25k/pins.cst) ·
+[Winbond timing diagram 11.1](https://s3.amazonaws.com/snapeda/datasheet/W9825G6KH-6I_Winbond_Electronics.pdf#page=21)
+
+The Dock UART uses B3 for FPGA RX and C3 for TX. Open its second USB serial
+interface at 19200 baud, 8N1, with local echo disabled. The boot ROM identifies
+the flash and prints `Flash quad XIP: PASS`. Send `U` at `Send U to load` to
+enter the loader. After one second it boots the installed image or stays in
+the loader if the image is invalid.
+
+The dedicated board-test XIP application checks all address bits, both rank endpoints, an idle interval
+longer than 64 ms, an 8 KiB pattern in each rank, byte and halfword writes,
+and instruction fetches from each rank. On success it prints `SDRAM passed: 2 x 32 MiB`.
+A data mismatch prints the address and expected and observed values.
+
+The optional Sipeed PMOD-LEDx8 on the first port (J4) uses PIO bits 8–15.
+Set the corresponding DIR and DATA bits to light an LED. The board-test application shows
+LED mask `0x01` during the test, `0x55` on success and `0x80` on failure.
+[Sipeed PMOD pin assignments](https://github.com/sipeed/TangPrimer-25K-example/blob/main/pmod_digitalTube-2bit/src/pmod_digitalTube-2bit.cst)
+
+```sh
+make BOARD=tang-primer-25k fpga-plan
+make BOARD=tang-primer-25k board-sim
+make BOARD=tang-primer-25k J2_ENDIAN=little board-sim
+make BOARD=tang-primer-25k fpga
+make BOARD=tang-primer-25k fpga-program
+make BOARD=tang-primer-25k board-test-app     # build the standalone SDRAM/PMOD payload
+make BOARD=tang-primer-25k board-test-upload  # install it in the application partition
+make BOARD=tang-primer-25k xip-upload   # press S1 when waiting for the ROM banner
+make BOARD=tang-primer-25k isa-hw       # upload, verify and reboot the validation image
+```
+
+Set `GOWIN_HOME` to the directory containing `IDE/` and `Programmer/`.
+The default is `/home/imi415/Softwares/Tools/Gowin`. Gowin generates the PLL IP
+from the board Tcl. The default image is
+`build/tang-primer-25k/gowin/j2_tang_primer_25k.fs`. The programming target uses
+Gowin Programmer's volatile SRAM operation on the Dock's WINUSB cable. The
+simulation runs the production ROM with two flash payloads. The board-test run
+checks the PMOD result, both SDRAM ranks and their refresh timing. The ISA run
+reads the header through the UART loader, resets with S1, verifies instruction
+fetch at the linked application entry and checks the two-cycle AHB error
+response at `0x84000000`.
+
+The hardware validation image exercises cache invalidation during instruction
+fetch, SDRAM execution and partial stores, APB subword access, CMT, INTC and
+the SH-2 ISA regression. At 32 MHz the Dock passed the standalone board test
+and the ISA payload in all three execution locations in both byte orders.
+Earlier 25 and 32 MHz runs also verified independent boot from flash. A separate run of
+the I²C peripheral fixture on J5
+verified the five I²C interrupt sources using an unacknowledged address and
+the pulled-up data line.
+
+Set `J2_CLOCK_HZ=25000000` for the optional 25 MHz CPU and SDRAM build. The setting
+also selects the ROM UART divisor, SDRAM controller timings and simulation PLL.
+These commands place the 25 MHz images in their own build directories.
+
+```sh
+J2_CLOCK_HZ=25000000 J2_ENDIAN=big python3 tools/fpga.py --board tang-primer-25k --output-dir build/fit25/big build
+J2_CLOCK_HZ=25000000 J2_ENDIAN=little python3 tools/fpga.py --board tang-primer-25k --output-dir build/fit25/little build
+```
+
+Before the board test moved out of ROM, Gowin 1.9.11.03 Education reported the following results with the full SoC
+and default timing-driven placement and routing. The SPI path budgets cover
+both FPGA legs of a mode-0 read. The SDRAM pad timing uses the forwarded
+clock. The reference-clock timing exception covers the asynchronous presets
+of the reset synchronizer. Reports are in `gowin/impl/pnr/` under each build.
+
+| CPU target | Byte order | Routed SoC Fmax | Worst setup | Worst hold | Logic / 23,040 | BSRAM / 56 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 25 MHz | Big | 32.573 MHz | +2.984 ns | +0.190 ns | 11,700 | 37 |
+| 25 MHz | Little | 29.591 MHz | +2.883 ns | +0.158 ns | 11,692 | 37 |
+| 32 MHz | Big | 32.668 MHz | +0.639 ns | +0.191 ns | 11,765 | 37 |
+| 32 MHz | Little | 33.422 MHz | +1.330 ns | +0.183 ns | 11,530 | 37 |
+
+For a destructive write/read test of every 32-bit SDRAM word, select the
+full board-test payload. It prints the base of each rank as the sweep starts.
+The short and full payloads build under `board-test/` and `board-test-full/`
+respectively. Use `isa-upload` to reinstall the ISA application afterwards.
+
+```sh
+make BOARD=tang-primer-25k J2_SDRAM_FULL_TEST=1 board-test-upload
+```
 
 ## ATK-S6-PRO with Xilinx ISE
 

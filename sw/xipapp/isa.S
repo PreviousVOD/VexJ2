@@ -112,7 +112,7 @@ _\name:
 mac_test isa_macl, mac.l
 mac_test isa_macw, mac.w
 
-/* Exception context at 0x9000: expected PC, observed PC, SR, vector, count.
+/* Exception context: expected PC, observed PC, SR, vector, count.
  * Repair the frame to the test's continuation so a bad PC is reported rather
  * than repeatedly faulting. Original frame contents are recorded first. */
 .macro exception_entry name, vector
@@ -146,7 +146,7 @@ isa_exception:
   rte
   nop
 .align 2
-context_address: .long 0x9000
+context_address: .long _isa_context
 
 .macro fault_test name, instruction
 .global _\name

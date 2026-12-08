@@ -17,7 +17,7 @@ extern int  isa_test(void);
 extern int  intc_test(void);
 
 static int cache_test(void) {
-    static const uint32_t words[16] __attribute__((aligned(32))) = {
+    static const uint32_t words[16] __attribute__((section(".rodata.xip_probe"), aligned(32))) = {
         0x10203040, 0x11213141, 0x12223242, 0x13233343, 0x14243444, 0x15253545, 0x16263646, 0x17273747,
         0x18283848, 0x19293949, 0x1a2a3a4a, 0x1b2b3b4b, 0x1c2c3c4c, 0x1d2d3d4d, 0x1e2e3e4e, 0x1f2f3f4f};
     unsigned pass, index;
@@ -25,8 +25,8 @@ static int cache_test(void) {
         for (index = 0; index < 16; ++index) {
             uint32_t                 expected = 0x10203040U + index * 0x01010101U;
             const volatile uint32_t *word     = words + index;
-            /* Execute this store from XIP, exercising a concurrent instruction read.
-             * The invalidate command self-clears; only the busy bit may read as one.
+            /* The probe stays in flash for every execution mode. In XIP mode the
+             * invalidate also competes with instruction fetches.
              */
             if (pass & 1) {
                 J2_REG8(J2_XIP_CACHE_CONTROL_BASE, J2_XIP_CACHE_CONTROL_OFFSET) = J2_XIP_CACHE_INVALIDATE;

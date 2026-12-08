@@ -1,4 +1,7 @@
+import io
+import os
 import struct
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +10,27 @@ import xip_image
 
 
 class UploadTests(unittest.TestCase):
+    def test_upload_requires_host_port(self):
+        with patch.dict(os.environ, {}, clear=True), \
+             patch.object(sys, "argv", ["xip_image.py", "upload", "flash.bin"]), \
+             patch.object(sys, "stderr", new_callable=io.StringIO) as stderr, \
+             self.assertRaises(SystemExit) as error:
+            xip_image.main()
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("--device", stderr.getvalue())
+
+    def test_upload_uses_selected_host_port(self):
+        for env, options, expected in (
+            ({}, ["--device", "cli-port"], "cli-port"),
+            ({"J2_UART_DEVICE": "env-port"}, [], "env-port"),
+            ({"J2_UART_DEVICE": "env-port"}, ["--device", "cli-port"], "cli-port"),
+        ):
+            with self.subTest(env=env, options=options), patch.dict(os.environ, env, clear=True), \
+                 patch.object(sys, "argv", ["xip_image.py", "upload", "flash.bin", *options]), \
+                 patch.object(xip_image, "upload") as upload:
+                xip_image.main()
+                upload.assert_called_once_with(Path("flash.bin"), expected, True, b"XIP CPU tests passed", 120)
+
     def run_upload(self, reject=False, receive_error=False):
         frames, markers = [], []
         image = bytes(range(256)) * 2

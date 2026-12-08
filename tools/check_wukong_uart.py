@@ -11,17 +11,16 @@ import termios
 import time
 import tty
 
-from board_config import ROOT, load
+from board_config import ROOT, add_uart_device_argument, load
 from fpga import load_flow, paths
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--device")
+    add_uart_device_argument(parser)
     parser.add_argument("--timeout", type=float, default=120)
     args = parser.parse_args()
     profile = load("wukong-v1")
-    device = args.device or profile["uartDevice"]
     out = ROOT / "build/wukong-v1/hardware"
     out.mkdir(parents=True, exist_ok=True)
     flow = load_flow("wukong-v1")
@@ -36,7 +35,7 @@ def main():
               "\r\nFlash JEDEC ID: 20ba19\r\nFlash quad XIP: PASS\r\nSend U to load\r\n").encode()
     echo = b"Bad image range\r\n"
     captured = bytearray()
-    fd = os.open(device, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    fd = os.open(args.device, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
     try:
         tty.setraw(fd)
         attrs = termios.tcgetattr(fd)
@@ -68,7 +67,7 @@ def main():
                         os.write(fd, b"J2RD" + struct.pack(">II", int(profile["xipBytes"], 0), 1))
                         probe_sent = True
                     if code == 0 and echo_start is not None and echo in captured[echo_start:]:
-                        report = dict(complete=True, device=device, programming="volatile JTAG",
+                        report = dict(complete=True, device=args.device, programming="volatile JTAG",
                                       bitstream_sha256=digest, clock_hz=int(profile["clockHz"]),
                                       uart_baud=int(profile["uartBaud"]), banner=True, echo=False, loader_uart_probe=True,
                                       flash_written=False, flash_volatile_config_written=True, sf3_quad_id="20ba19", sf3_quad_xip=True, ddr_cpu=True)

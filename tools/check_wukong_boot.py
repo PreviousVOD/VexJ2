@@ -11,7 +11,7 @@ import subprocess
 import termios
 import time
 import tty
-from board_config import ROOT, load
+from board_config import ROOT, add_uart_device_argument, load
 from fpga import load_flow, paths
 
 
@@ -89,6 +89,7 @@ class Serial:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--board", default="wukong-v1")
+    add_uart_device_argument(parser)
     parser.add_argument("--image", type=Path, required=True, help="expected packed application image")
     parser.add_argument("--upload", action="store_true", help="backup and replace SF3 application sectors")
     parser.add_argument("--output", type=Path, required=True)
@@ -108,7 +109,7 @@ def main():
         raise ValueError("build and validate the Wukong bitstream first")
     for name in ("results.json", "program.pass"):
         (out / name).unlink(missing_ok=True)
-    fd = os.open(profile["uartDevice"], os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    fd = os.open(args.device, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
     serial = Serial(fd)
     proc = None
     try:
@@ -147,7 +148,7 @@ def main():
             if proc.wait(timeout=15) != 0 or not (out / "program.pass").is_file():
                 raise RuntimeError("Vivado volatile programming failed")
         report = dict(complete=True, board=args.board, clock_hz=int(profile["clockHz"]),
-            uart_baud=int(profile["uartBaud"]), device=profile["uartDevice"], programming="volatile JTAG",
+            uart_baud=int(profile["uartBaud"]), device=args.device, programming="volatile JTAG",
             uploaded=args.upload, configuration_flash_written=False,
             application_partition_offset=int(profile["flashOffset"], 0),
             application_partition_bytes=int(profile["xipBytes"], 0),

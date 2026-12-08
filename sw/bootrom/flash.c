@@ -6,7 +6,7 @@
 #include "j2_spi_flash.h"
 #include "j2_xip_cache_regs.h"
 
-#define SF3_ID         0x20ba19u
+#define SF3_ID 0x20ba19u
 
 static int array_ready(void);
 
@@ -213,7 +213,7 @@ int flash_init_and_test(void) {
     }
 
     J2_SPI_REG(J2_SPI_CONFIG_OFFSET) = 0x10;
-    flash_jedec_id = read_id(0xaf);
+    flash_jedec_id                   = read_id(0xaf);
     if (flash_jedec_id != SF3_ID) {
         return 0;
     }
@@ -255,11 +255,45 @@ int flash_init_and_test(void) {
         return 0;
     }
 
+#ifdef J2_FLASH_SHARED_SPI_NOR
+    /* W25Q64 on the schematic, XT25F64 on the fitted core module. */
+    if (flash_jedec_id != 0xef4017u && flash_jedec_id != 0x0b4017u) {
+        return 0;
+    }
+
+#endif
     for (unsigned i = 0; i < sizeof(offsets) / sizeof(offsets[0]); ++i) {
         if (!single_read(J2_FLASH_OFFSET + offsets[i], reference[i])) {
             return 0;
         }
     }
+#ifdef J2_FLASH_SHARED_SPI_NOR
+    /* The FPGA boots from the same chip. Preserve block protection and only
+     * change QE in the volatile copy of the status registers. */
+    uint8_t sr1, sr2;
+    if (!read_reg(0x35, &sr2)) {
+        return 0;
+    }
+
+    if (!(sr2 & 2)) {
+        if (!read_reg(0x05, &sr1)) {
+            return 0;
+        }
+
+        if (!(begin(0x50) && end())) {
+            return 0;
+        }
+
+        int ok = begin(0x01) && enqueue(0x100u | sr1) && enqueue(0x102u | sr2);
+        if (!(end() && ok && array_ready())) {
+            return 0;
+        }
+
+        if (!read_reg(0x35, &sr2) || !(sr2 & 2)) {
+            return 0;
+        }
+    }
+#else
     /* Match the supported board's W25Q status-register/QE sequence. */
     if (!write_enable()) {
         return 0;
@@ -285,6 +319,7 @@ int flash_init_and_test(void) {
         return 0;
     }
 
+#endif
     J2_SPI_REG(J2_SPI_XIP_CONFIG_OFFSET) = 0x02ff01eb;
     J2_SPI_REG(J2_SPI_XIP_MODE_OFFSET)   = 0x01010100;
     /* Qualify Winbond quad XIP at up to 16 MHz after the slow QE setup. */

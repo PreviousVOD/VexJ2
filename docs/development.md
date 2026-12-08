@@ -175,7 +175,7 @@ The timer test also executes `SLEEP` and returns through the timer ISR. The
 shared application in `sw/xipapp/isa.c` and `isa.S` checks same-memory atomics
 from SRAM and SDRAM, forwarding and delay slots, MAC saturation, and exception
 frames after dependent loads. It prints `ISA regression tests passed` before
-the final XIP completion marker. `isa-hw` uses `/dev/ttyACM0` at 19,200 baud,
+the final XIP completion marker. `isa-hw` uses the port set in `J2_UART_DEVICE` at 19,200 baud,
 programs volatile FPGA configuration SRAM and replaces the dedicated application
 flash image. Set `TD_HOME` or `TD_BIN` as for the existing FPGA targets.
 Logs and image/source hashes are recorded under `build/isa-validation/`.

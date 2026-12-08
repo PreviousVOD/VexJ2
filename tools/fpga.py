@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a board-owned Tcl entry point using Vivado, ISE, or Tang Dynasty."""
+"""Run a board-owned Tcl entry point using Vivado, ISE, Gowin, or Tang Dynasty."""
 import argparse
 import os
 from pathlib import Path
@@ -35,7 +35,8 @@ def paths(board, flow, output_dir=None):
         if path.is_relative_to("build"):
             return base / path.relative_to("build")
         return ROOT / path
-    work = directory("work_dir", out / {"xilinx": "vivado", "ise": "ise", "anlogic": "anlogic"}[flow["vendor"]])
+    vendor_dir = {"xilinx": "vivado", "ise": "ise", "anlogic": "anlogic", "gowin": "gowin"}[flow["vendor"]]
+    work = directory("work_dir", out / vendor_dir)
     return dict(root=ROOT, out=out, board_dir=ROOT / "fpga" / board,
                 rtl=directory("rtl_dir", out / "rtl"), work=work, reports=directory("report_dir", work))
 
@@ -63,6 +64,8 @@ class Flow:
     def __init__(self, args):
         self.args = args
         self.profile = load(args.board)
+        if args.rom and self.profile.get("bramBootOnly") != "1":
+            raise ValueError("this board requires its boot ROM; build the application as a flash payload")
         self.flow = load_flow(args.board)
         self.vendor = self.flow["vendor"]
         self.p = paths(args.board, self.flow, args.output_dir)
@@ -134,7 +137,8 @@ class Flow:
         env = dict(self.env, J2_FPGA_CONFIG=str(self.config), J2_FPGA_ACTION=stage,
                    J2_FPGA_TOOLS=str(FPGA_TOOLS))
         if stage == "program":
-            bitstream = Path(self.args.bitstream).resolve() if self.args.bitstream else self.p["work"] / (self.top + ".bit")
+            suffix = self.flow.get("bitstream_suffix", ".bit")
+            bitstream = Path(self.args.bitstream).resolve() if self.args.bitstream else self.p["work"] / (self.top + suffix)
             if not self.args.dry_run:
                 if not bitstream.is_file():
                     raise ValueError(f"missing bitstream: {bitstream}")
@@ -144,6 +148,8 @@ class Flow:
         if self.vendor == "xilinx":
             command = ["bash", ROOT / "tools/run_vivado.sh", "-mode", "batch", "-notrace", "-source", self.script,
                        "-log", stage + ".vivado.log", "-journal", stage + ".jou"]
+        elif self.vendor == "gowin":
+            command = ["bash", ROOT / "tools/run_gowin.sh", self.script]
         elif self.vendor == "ise":
             command = ["bash", ROOT / "tools/run_ise.sh", self.script]
         else:

@@ -13,7 +13,9 @@ TD_HOME ?=
 BOARD_OUT := $(CURDIR)/build$(ENDIAN_DIR)/$(BOARD)
 TESTROM := $(CURDIR)/build$(ENDIAN_DIR)/sw/testrom/main.bin
 TESTROM16550 := $(CURDIR)/build$(ENDIAN_DIR)/sw/testrom16550/main.bin
-XIP_IMAGE := $(BOARD_OUT)/app-xip/flash.bin
+ISA_MEMORY ?= xip
+ISA_APP_OUT := $(BOARD_OUT)/app-$(ISA_MEMORY)
+XIP_IMAGE := $(ISA_APP_OUT)/flash.bin
 # Keep each seed set above CoreMark's 10-second reporting minimum.
 COREMARK_ITERATIONS ?= 300
 COREMARK_FPGA_TARGET ?= fpga
@@ -90,14 +92,20 @@ bootrom: $(TOOL_SH_GCC)
 	$(MAKE) -C sw/bootrom BOARD="$(BOARD)"
 
 xip-app: $(XIP_IMAGE)
+ifneq ($(BOARD),atk-s6-pro)
+.PHONY: isa-app isa-upload xip-upload
+isa-app: $(XIP_IMAGE)
+isa-upload xip-upload: isa-app
+	tools/xip_image.py upload "$(XIP_IMAGE)"
+endif
 
-$(XIP_IMAGE): $(BOARD_OUT)/app-xip/main.bin tools/xip_image.py
+$(XIP_IMAGE): $(ISA_APP_OUT)/main.bin tools/xip_image.py
 	python3 tools/xip_image.py pack "$<" "$@"
 
 # Let the firmware Makefile check its source, header and compiler-option dependencies.
 .PHONY: check-xip-app
-$(BOARD_OUT)/app-xip/main.bin: check-xip-app | $(TOOL_SH_GCC)
-	$(MAKE) -C sw/xipapp BOARD="$(BOARD)" OUT="$(BOARD_OUT)/app-xip" \
+$(ISA_APP_OUT)/main.bin: check-xip-app | $(TOOL_SH_GCC)
+	$(MAKE) -C sw/xipapp BOARD="$(BOARD)" OUT="$(ISA_APP_OUT)" ISA_MEMORY="$(ISA_MEMORY)" \
 		$(if $(J2_CLOCK_HZ),J2_CLOCK_HZ=$(shell python3 tools/board_config.py $(BOARD) --get clockHz))
 
 spinal-microcode-verif:

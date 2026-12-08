@@ -10,7 +10,7 @@ import subprocess
 
 import serial
 
-from board_config import load as load_board
+from board_config import add_uart_device_argument, load as load_board
 from coremark import COMPLETE, ROOT, parse_result, validate_cmt_interrupts
 
 
@@ -108,7 +108,7 @@ def main():
     parser.add_argument("--gdb", metavar="SH_GDB",
                         help="run the register and hardware-breakpoint case with this SH GDB")
     parser.add_argument("--memory", choices=("sram", "xip", "sdram"), default="sram")
-    parser.add_argument("--device", help="Tang console UART (defaults to the board profile)")
+    add_uart_device_argument(parser)
     parser.add_argument("--openocd", type=Path, default=ROOT.parent /
                         "J2_Ref/SuperH_DebugSpec/SW/openocd/build/src/openocd")
     args = parser.parse_args()
@@ -133,7 +133,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     cmd = [args.openocd.resolve(), "-d3", "-f", "fpga/tang-primer-udi/udi-openocd.cfg"]
     slot = xip_slot(list(cmd), prefix, firmware, out) if memory == "xip" else nullcontext()
-    with serial.Serial(args.device or profile["uartDevice"], int(profile["uartBaud"]),
+    with serial.Serial(args.device, int(profile["uartBaud"]),
                        timeout=5, exclusive=True) as uart, slot:
         uart.reset_input_buffer()
         if args.gdb:

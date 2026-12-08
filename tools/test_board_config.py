@@ -11,6 +11,25 @@ class BoardConfigTests(unittest.TestCase):
         self.assertEqual(int(profile["ipcBase"], 0), 0x40008000)
         self.assertEqual(int(profile["coreControlBase"], 0), 0x40009000)
 
+    def test_25k_xip_layout(self):
+        profile = load("tang-primer-25k", {})
+        self.assertEqual((profile["clockHz"], profile["sramBytes"]), ("32000000", "32768"))
+        self.assertEqual(load("tang-primer-25k", {"J2_CLOCK_HZ": "25000000"})["clockHz"], "25000000")
+        self.assertEqual(int(profile["memoryBytes"]), 64 << 20)
+        self.assertEqual(int(profile["configurationFlashBytes"]), 1 << 20)
+        self.assertEqual(int(profile["flashOffset"]), 1 << 20)
+        self.assertEqual(int(profile["xipBytes"]), 1 << 20)
+        self.assertEqual(int(profile["flashBytes"]), 8 << 20)
+
+    def test_internal_memory_only_profile(self):
+        profile = load("atk-s6-pro", {})
+        profile.pop("memoryBase")
+        profile.pop("memoryBytes")
+        validate(profile)
+        for incomplete in (dict(profile, memoryBase="0"), dict(profile, memoryBytes="0")):
+            with self.assertRaises(ValueError):
+                validate(incomplete)
+
     def test_override_isolation_and_bypass(self):
         env = dict(J2_CLOCK_HZ="24000000", J2_USE_PLL="0")
         self.assertEqual(load("tang-primer", env)["clockHz"], "24000000")

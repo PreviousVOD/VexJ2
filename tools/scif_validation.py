@@ -17,7 +17,7 @@ import termios
 import time
 import tty
 
-from board_config import ROOT, load
+from board_config import ROOT, add_uart_device_argument, load
 from check_wukong_boot import Serial, validate
 from isa_validation import validate as validate_isa
 
@@ -98,6 +98,7 @@ def fifo_protocol(serial, depth):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--board", required=True)
+    add_uart_device_argument(parser)
     parser.add_argument("--bitstream", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--fifo-depth", type=int, help="bitstream FIFO depth; defaults to board.h")
@@ -121,12 +122,12 @@ def main():
     image = image_path.read_bytes()
     validate(image, profile)
     upload = args.upload or args.image is None
-    fd = os.open(profile["uartDevice"], os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    fd = os.open(args.device, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
     serial = ScifSerial(fd)
     proc = None
     report = dict(board=args.board, fifo_depth=args.fifo_depth,
                   started_utc=datetime.now(timezone.utc).isoformat(),
-                  clock_hz=int(profile["clockHz"], 0), device=profile["uartDevice"],
+                  clock_hz=int(profile["clockHz"], 0), device=args.device,
                   image_sha256=digest(image_path), bitstream_sha256=digest(bitstream),
                   programming="volatile JTAG", configuration_flash_written=False,
                   test="fifo" if args.image is None else "isa", uploaded=upload,

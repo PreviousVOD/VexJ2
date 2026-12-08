@@ -34,5 +34,5 @@ $(BOARD_OUT)/probe-xip/flash.bin: sw/bootrom/test/probe.S sw/include/j2_scif_reg
 
 # Replaces only SF3 application sectors after saving a read-only sector backup.
 boot-hw: fpga xip-app
-	VIVADO_HOME="$(VIVADO_HOME)" python3 tools/check_wukong_boot.py --board $(BOARD) --upload --image $(BOARD_OUT)/app-xip/flash.bin --output $(BOARD_OUT)/boot/xip-upload
-	VIVADO_HOME="$(VIVADO_HOME)" python3 tools/check_wukong_boot.py --board $(BOARD) --image $(BOARD_OUT)/app-xip/flash.bin --output $(BOARD_OUT)/boot/xip-warm
+	VIVADO_HOME="$(VIVADO_HOME)" python3 tools/check_wukong_boot.py --board $(BOARD) --upload --image "$(XIP_IMAGE)" --output $(BOARD_OUT)/boot/xip-upload
+	VIVADO_HOME="$(VIVADO_HOME)" python3 tools/check_wukong_boot.py --board $(BOARD) --image "$(XIP_IMAGE)" --output $(BOARD_OUT)/boot/xip-warm

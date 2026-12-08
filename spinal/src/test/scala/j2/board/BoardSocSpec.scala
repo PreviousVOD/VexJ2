@@ -3,6 +3,7 @@ package j2.board
 import java.nio.file.{Files, Paths}
 import scala.sys.process._
 import j2.board.tang_primer.J2TangPrimerSoc
+import j2.board.tang_primer_25k.{J2TangPrimer25K, J2TangPrimer25KSoc}
 import j2.board.wukong_v1.J2WukongSoc
 import j2.bus.J2Ahb
 import j2.bus.ahb5.Ahb5
@@ -30,7 +31,8 @@ class BoardSocSpec extends munit.FunSuite {
         rx: Bool,
         tx: Bool,
         gpio: TriStateArray,
-        flash: TriStateArray
+        flash: TriStateArray,
+        i2c: Option[TriStateArray] = None
     ): Unit = {
       io.memory <> memory
       rx        := io.uartRx
@@ -40,21 +42,25 @@ class BoardSocSpec extends munit.FunSuite {
         gpio.read(pin) := io.gpioInput(bit)
       }
       flash.read := 15
+      // Resolve open-drain pins against pull-ups on an empty I2C bus.
+      i2c.foreach(bus => bus.read := bus.write | ~bus.writeEnable)
       io.result  := gpio.write(7 downto 0)
       io.enable  := gpio.writeEnable(7 downto 0)
     }
-    if (board == "tang-primer") {
-      val soc = new J2TangPrimerSoc(config)
-      // Resolve the open-drain outputs against pull-ups on an empty I2C bus.
-      soc.io.i2c.read := soc.io.i2c.write | ~soc.io.i2c.writeEnable
-      connect(soc.io.memory, soc.io.uartRx, soc.io.uartTx, soc.io.gpio, soc.io.spiData)
-    } else {
-      val soc = new J2WukongSoc(config)
-      connect(soc.io.memory, soc.io.uartRx, soc.io.uartTx, soc.io.gpio, soc.io.spiData)
+    board match {
+      case "tang-primer" =>
+        val soc = new J2TangPrimerSoc(config)
+        connect(soc.io.memory, soc.io.uartRx, soc.io.uartTx, soc.io.gpio, soc.io.spiData, Some(soc.io.i2c))
+      case "tang-primer-25k" =>
+        val soc = new J2TangPrimer25KSoc(config)
+        connect(soc.io.memory, soc.io.uartRx, soc.io.uartTx, soc.io.gpio, soc.io.spiData, Some(soc.io.i2c))
+      case "wukong-v1" =>
+        val soc = new J2WukongSoc(config)
+        connect(soc.io.memory, soc.io.uartRx, soc.io.uartTx, soc.io.gpio, soc.io.spiData)
     }
   }
 
-  for (board <- Seq("tang-primer", "wukong-v1"); relocate <- Seq(false, true)) {
+  for (board <- Seq("tang-primer", "tang-primer-25k", "wukong-v1"); relocate <- Seq(false, true)) {
     test(s"$board boots and services board IRQs with relocated map=$relocate") {
       val prefix = Paths.get("../tools/local/sh-none-elf/bin/sh-none-elf-").toAbsolutePath.toString
       val little = J2SocConfig.littleEndian(sys.env)
@@ -62,9 +68,11 @@ class BoardSocSpec extends munit.FunSuite {
       val out    = Paths.get(build, s"direct-soc-test/$board/$relocate").toAbsolutePath.normalize
       Files.createDirectories(out)
       val hex = out.resolve("main.hex")
-      val defaults =
-        if (board == "tang-primer") J2TangPrimerSoc.config(Map.empty).copy(littleEndian = little)
-        else J2WukongSoc.config
+      val defaults = board match {
+        case "tang-primer"     => J2TangPrimerSoc.config(Map.empty).copy(littleEndian = little)
+        case "tang-primer-25k" => J2TangPrimer25K.config(Map.empty).copy(littleEndian = little)
+        case "wukong-v1"       => J2WukongSoc.config
+      }
       val config =
         if (relocate)
           defaults.copy(
