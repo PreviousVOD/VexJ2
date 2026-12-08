@@ -4,12 +4,7 @@ set board_part xc6slx16-2-ftg256
 set ucf_file pins.ucf
 
 proc board_prepare {} {
-    global board_dir board_soc_clock_period work top source_files
-    set hz [expr {round(1e9 / $board_soc_clock_period)}]
-    set divide [expr {round(600e6 / $hz)}]
-    if {$divide < 1 || $divide > 128 || round(600e6 / $divide) != $hz} {
-        error "J2_CLOCK_HZ must be a realizable integer divider of the 600 MHz PLL VCO"
-    }
+    global board_dir work top source_files
     set ip [file join $work mig]
     file mkdir $ip
     file copy -force [file join $board_dir mig.prj] [file join $board_dir ddr3.xco] $ip
@@ -27,14 +22,11 @@ proc board_prepare {} {
     set input [open [file join $src ddr3.v] r]
     set wrapper [read $input]
     close $input
-    # The generated wrapper assumes a memory-rate reference input. Use the
-    # 50 MHz oscillator directly. CLKOUT0/1 stay at 600 MHz for BUFPLL_MCB,
-    # CLKOUT3 stays at 75 MHz for calibration, and CLKOUT2 clocks P0 and J2.
-    # MIG leaves the output dividers blank for this memory period. Use the
-    # oscillator period directly to avoid rounding 3333 ps back to 19998 ps.
-    set clocks [list C3_INCLK_PERIOD 20000 C3_CLKFBOUT_MULT 12 \
-        C3_CLKOUT0_DIVIDE 1 C3_CLKOUT1_DIVIDE 1 \
-        C3_CLKOUT2_DIVIDE $divide C3_CLKOUT3_DIVIDE 8]
+    # Feed the MIG PLL directly from the 50 MHz oscillator. 50 * 25 / 2 =
+    # 625 MHz for the serializer, 312.5 MHz at DDR CK (3200 ps in mig.prj).
+    # CLKOUT2 provides a 25 MHz fabric reference; CLKOUT3 clocks calibration.
+    set clocks [list C3_INCLK_PERIOD 20000 C3_CLKFBOUT_MULT 25 C3_DIVCLK_DIVIDE 2 \
+        C3_CLKOUT0_DIVIDE 1 C3_CLKOUT1_DIVIDE 1 C3_CLKOUT2_DIVIDE 25 C3_CLKOUT3_DIVIDE 8]
     foreach {param value} $clocks {
         set pattern [format {(localparam\s+%s\s*=\s*)[^;]*;} $param]
         if {[regsub $pattern $wrapper "\\1${value};" wrapper] != 1} {

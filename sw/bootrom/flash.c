@@ -256,8 +256,7 @@ int flash_init_and_test(void) {
     }
 
 #ifdef J2_FLASH_SHARED_SPI_NOR
-    /* W25Q64 on the schematic, XT25F64 on the fitted core module. */
-    if (flash_jedec_id != 0xef4017u && flash_jedec_id != 0x0b4017u) {
+    if (!J2_FLASH_ID_SUPPORTED(flash_jedec_id)) {
         return 0;
     }
 

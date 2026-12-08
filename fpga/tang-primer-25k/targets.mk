@@ -20,7 +20,7 @@ board-sim: fpga-rtl xip-app board-test-app $(TOOL_VERILATOR)
 	cd "$(BOARD_OUT)/rtl" && $(VERILATOR) --binary --timing -j 4 -Wno-fatal \
 		-DPRIMER25K_CLOCK_HZ=$(shell python3 tools/board_config.py $(BOARD) --get clockHz) \
 		--top-module tang_primer_25k_boot j2_tang_primer_25k.v "$(CURDIR)/verilog/verif/primer25k_sdram_model.sv" \
-		"$(CURDIR)/verilog/verif/primer25k_flash_model.sv" "$(CURDIR)/verilog/verif/tang_primer_25k_boot.sv"
+		"$(CURDIR)/verilog/verif/spi_nor_boot_model.sv" "$(CURDIR)/verilog/verif/tang_primer_25k_boot.sv"
 	cd "$(BOARD_OUT)/rtl" && ./obj_dir/Vtang_primer_25k_boot +image="$(XIP_IMAGE)" \
 		+entry=`$(CROSS)nm "$(ISA_APP_OUT)/main.elf" | awk '$$3 == "_xip_main" { print $$1 }'`
 	cd "$(BOARD_OUT)/rtl" && ./obj_dir/Vtang_primer_25k_boot +board_test $(if $(filter 1,$(J2_SDRAM_FULL_TEST)),+full_sweep) +image="$(BOARD_TEST_IMAGE)" \

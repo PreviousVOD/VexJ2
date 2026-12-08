@@ -33,8 +33,7 @@ select Vivado and its host libraries; `tools/run_vivado.sh` retains the Ubuntu
 
 ### ISA application payload
 
-The Tang Primer, Tang Primer UDI, Tang Primer 25K, Wukong v1 and Wukong v1
-Quad images always include the board boot ROM. On reset it verifies the
+All board images include the boot ROM. On reset it verifies the
 application in external flash and enters it at `0x10000020`. Select where the
 ISA test runs when building or uploading its payload.
 
@@ -54,7 +53,8 @@ The packed file is `build/[little/]<board>/app-<ISA_MEMORY>/flash.bin`.
 Both RAM variants begin with a flash-resident copy routine. The selected
 application boots again after reset. Switching execution memory needs only an
 application upload. Match the payload byte order and clock to the FPGA image.
-On Wukong these commands use the SF3 application flash.
+On Wukong these commands use the SF3 application flash. The ATK's 8 KiB SRAM
+fits the ISA application's writable data and stack. Use XIP or DDR3 for its code.
 
 ## Tang Primer 25K with Gowin
 
@@ -182,10 +182,13 @@ uses the factory `dfs6lxxx.ucf` and the V1.0 core and base schematics in the
 
 | Signal | Package pin | Function |
 | --- | --- | --- |
-| `sys_clk` | M9 | 50 MHz oscillator, divided to 25 MHz by the PLL |
+| `sys_clk` | M9 | 50 MHz oscillator for the clock generator |
 | `sys_rst_n` | P11 | Active-low reset button |
 | `uart_rxd`, `uart_txd` | M12, N11 | CH340 USB serial, 19200 baud |
-| `led<0..3>` | R5, M6, M7, T3 | Active-high LED0 through LED3 |
+| `iic1_scl`, `iic1_sda` | T4, T5 | Onboard IIC1, open-drain with external 4.7 kΩ pull-ups to 3.3 V |
+| `led<0..2>` | R5, M6, M7 | Active-high LED0 through LED2 |
+| `flash_cs_n`, `flash_clk` | T3, R11 | W25Q128 chip select (also LED3) and SCK |
+| `flash_dq<0..3>` | T10, P10, N12, P12 | W25Q128 IO0 through IO3 |
 
 The CPU boots from 32 KiB of on-chip ROM at address zero. It has 8 KiB of
 SRAM at `0x8000`, J2 PIO at `0x40000000`, SCIF at `0x40001000`, and CMT at
@@ -195,32 +198,69 @@ SRAM at `0x8000`, J2 PIO at `0x40000000`, SCIF at `0x40001000`, and CMT at
 The bridge aligns word addresses, applies byte write masks and waits for
 calibration before accepting memory requests. PIO input bit 31 reports calibration.
 
-One PLL clocks the DDR3 device at 300 MHz (600 MT/s) and the CPU and
-MCB user port at 25 MHz by default. Set `J2_CLOCK_HZ` to the rounded value of
-600 MHz divided by an integer to test another CPU clock. Use a separate
-`--output-dir` per clock with `tools/fpga.py` to retain the timing reports.
+The board maps J2I2C at `0x40005000` (`J2_I2C_BASE`). TXI, TEI, RXI, NAKI
+and STPI use INTC sources 7–11 and vectors 71–75. IIC1 is shared by the
+24C64 EEPROM (7-bit address `0x50`), the PCF8563 RTC and the audio codec.
+[I²C register and transfer guide](j2_i2c.md)
 
-After reset the boot ROM checks calibration, probes each word-address bit
+The SoC and MCB native P0 run at **32 MHz** by default. From the 50 MHz
+oscillator the MIG PLL produces 625 MHz for the PHY, 78.125 MHz for
+calibration and 25 MHz for the fabric clock generator. A `DCM_CLKGEN`
+multiplies the fabric reference by 32/25. DDR3 CK runs at **312.5 MHz**
+(625 MT/s, 3.2 ns). Xilinx specifies 303 MHz as the DDR3 minimum with this
+controller. The lowest in-range PLL setting from this oscillator uses a
+25 MHz phase detector and a feedback multiplier of 25.
+[Xilinx UG388, Table 1-1](https://docs.amd.com/v/u/en-US/ug388)
+
+Set `J2_CLOCK_HZ` to override the CPU and P0 frequency. For 25 MHz the
+design uses the MIG output directly. Other settings use a DCM ratio and
+must pass routed timing. The DDR3 clock stays at 312.5 MHz. Use a separate
+`--output-dir` per clock with `tools/fpga.py` to retain the reports.
+
+Spartan-6 releases CCLK (R11) to the design after configuration. The SPI
+controller drives that pad directly. The first 1 MiB of the 16 MiB W25Q128
+holds the FPGA configuration. Flash offsets `0x100000–0x1fffff` map to CPU
+addresses `0x10000000–0x100fffff`. The ROM checks the image header and checksum
+and jumps to the application entry (normally `0x10000020`). The UART loader
+can update that 1 MiB application partition. SPI control is at `0x40002000`
+and XIP cache control is at `0x40004000`.
+[Spartan-6 configuration pins, UG380](https://docs.amd.com/api/khub/documents/~cZEJpQs2FyMldtiTCZfOQ/content#page=41)
+
+The standalone DDR3 test checks calibration, probes each word-address bit
 and the final word, verifies byte and halfword strobes, and writes and reads
 4 KiB of patterns at the start of DDR3. These probes overwrite their test
-locations. The CH340 prints `DDR3 memory test passed` before the LEDs begin
-rotating. Board simulation runs this firmware across reset against a native
-port model with FIFO backpressure.
+locations. The board test then reads one byte at the EEPROM's current address
+and checks the receive interrupt in the INTC. The CH340 prints the byte and
+`IIC1 EEPROM read passed` before LED0–LED2 begin rotating. Board simulation
+boots the packed board test across reset using a flash model, a DDR native port
+with FIFO backpressure and an EEPROM model on the IIC1 pins. It also boots the
+ISA payload and checks its UART result.
+
+Both 32 MHz images passed the current-address read and RXI check on the physical
+24C64. The diagnostic uses CKS=10 (336 peripheral clocks per SCL period,
+about 95.2 kHz at 32 MHz).
 
 ```sh
 make BOARD=atk-s6-pro board-sim
+make BOARD=atk-s6-pro board-test-app    # build the DDR3 and IIC1 test payload
+make BOARD=atk-s6-pro board-test-upload # install it with the UART loader
+make BOARD=atk-s6-pro isa-app           # build the ISA payload
 make BOARD=atk-s6-pro fpga
 make BOARD=atk-s6-pro fpga-program
 make BOARD=atk-s6-pro J2_ENDIAN=little fpga
 make BOARD=atk-s6-pro J2_ENDIAN=little fpga-program
 ```
 
+With `J2_UART_DEVICE` set to the board's CH340, run `make BOARD=atk-s6-pro isa-hw`
+to verify the XIP ISA payload after upload and again after JTAG reconfiguration.
+Set `ISA_MEMORY=sdram` for DDR3 execution or `J2_ENDIAN=little` for the little-endian image.
+
 `ISE_HOME` can point to the `ISE_DS` directory. Its default is
 `ISE/14.7/ISE_DS` alongside the versioned Vivado installation. The build
 runs XST, NGDBuild, MAP, PAR, TRACE and BitGen. The routed timing and
 utilization reports and `j2_atk_s6_pro.bit` are in `build/atk-s6-pro/ise/`
 or `build/little/atk-s6-pro/ise/`. The standard `fpga-plan`, `fpga-rtl`,
-`fpga-synth`, `fpga-impl` and `J2_ROM` options also apply.
+`fpga-synth` and `fpga-impl` targets also apply.
 
 Volatile programming uses iMPACT to generate SVF, then uses host OpenOCD to
 check the FPGA ID, shift the image and confirm DONE. The default cable profile
@@ -230,7 +270,17 @@ an OpenOCD interface script for another cable.
 
 ### XC6SLX16 utilization
 
-ISE 14.7 MAP reported the following for the 25 MHz CoreMark performance
+ISE 14.7 routed both flash-boot images with IIC1 at the default 32 MHz with zero
+setup and hold errors. Each uses 23 of 32 block RAMs, 5 DSP48A1s, one PLL,
+one DCM and one MCB. The maximum frequencies below are TRACE estimates
+for the implemented SoC clock.
+
+| Image | Slice LUTs / 9,112 | Occupied slices / 2,278 | SoC minimum period | SoC Fmax |
+| --- | ---: | ---: | ---: | ---: |
+| Big-endian | 8,157 | 2,272 | 30.399 ns | 32.896 MHz |
+| Little-endian | 8,141 | 2,268 | 29.277 ns | 34.157 MHz |
+
+ISE 14.7 MAP reported the following for the earlier 25 MHz CoreMark performance
 images. Each before/after pair embeds the same 300-iteration ROM. The SoC
 includes the SH-2 CPU, 32 KiB ROM, 8 KiB SRAM, PIO, SCIF and CMT.
 
@@ -268,11 +318,11 @@ periods were 18.102 ns (big-endian) and 18.070 ns (little-endian). Both passed
 the boot ROM's DDR3 memory test on the physical board at that setting. The next
 divider, 60 MHz, produced two failing setup endpoints in big-endian and 25 in
 little-endian. The fastest clock verified on this board with these builds was
-54.545 MHz. The board profile defaults to 25 MHz.
+54.545 MHz. That sweep predates the 32 MHz flash-boot configuration.
 
 For comparison, the previous big-endian CoreMark design without the MCB
 closed at 50 MHz (+0.248 ns) and missed 54.545 MHz (−1.558 ns). These
-were timing-only rebuilds. To reproduce a DDR-enabled sweep point, run:
+were timing-only rebuilds. To test the same CPU frequency with the current DDR3 and flash configuration, run:
 
 ```sh
 J2_ENDIAN=big J2_CLOCK_HZ=54545455 python3 tools/fpga.py --board atk-s6-pro \

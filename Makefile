@@ -92,12 +92,10 @@ bootrom: $(TOOL_SH_GCC)
 	$(MAKE) -C sw/bootrom BOARD="$(BOARD)"
 
 xip-app: $(XIP_IMAGE)
-ifneq ($(BOARD),atk-s6-pro)
 .PHONY: isa-app isa-upload xip-upload
 isa-app: $(XIP_IMAGE)
 isa-upload xip-upload: isa-app
 	tools/xip_image.py upload "$(XIP_IMAGE)"
-endif
 
 $(XIP_IMAGE): $(ISA_APP_OUT)/main.bin tools/xip_image.py
 	python3 tools/xip_image.py pack "$<" "$@"

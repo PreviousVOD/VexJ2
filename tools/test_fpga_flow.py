@@ -88,17 +88,18 @@ class FlowTests(unittest.TestCase):
     def test_flash_boot_boards_require_the_loader(self):
         for header in board_config.ROOT.glob("fpga/*/board.h"):
             board = header.parent.name
-            if board == "atk-s6-pro":
-                continue
             with self.subTest(board=board), self.assertRaisesRegex(ValueError, "requires its boot ROM"):
                 fpga.Flow(self.args(board=board, rom="application.bin"))
 
     def test_atk_s6_pro_board_flow(self):
         flow = fpga.Flow(self.args(board="atk-s6-pro"))
         self.assertEqual(flow.p["work"].name, "ise")
-        self.assertEqual(flow.profile["clockHz"], "25000000")
+        self.assertEqual(flow.profile["clockHz"], "32000000")
         self.assertEqual(int(flow.profile["memoryBase"]), 0x80000000)
         self.assertEqual(int(flow.profile["memoryBytes"]), 256 << 20)
+        self.assertEqual(int(flow.profile["flashOffset"]), 1 << 20)
+        self.assertEqual(int(flow.profile["configurationFlashBytes"]), 1 << 20)
+        self.assertEqual(int(flow.profile["flashBytes"]), 16 << 20)
         with patch.object(flow, "run") as run:
             flow.execute()
         commands = [list(map(str, call.args[0])) for call in run.call_args_list]

@@ -2,8 +2,7 @@
 
 [Project overview](../README.md) · [CPU architecture](cpu-architecture.md)
 
-`J2TangPrimerSoc`, `J2TangPrimer25KSoc`, `J2WukongSoc` and `J2WukongQuadSoc` are independent, complete
-SoC definitions. Each directly instantiates its CPUs, ROM/SRAM, bus matrix, BIUs, boot SCIF, CMT
+Each board has its own SoC definition that instantiates its CPUs, ROM/SRAM, bus fabric, SCIF, CMT
 and board peripherals. Physical wrappers supply clocks, reset, pads and
 external-memory controllers. Source paths and commands below are relative
 to the repository root.
@@ -13,12 +12,17 @@ to the repository root.
 | Layer | Responsibility |
 | --- | --- |
 | `j2.core` | Reusable processor, private PPB and INTC |
+| `j2.board.atk_s6_pro.J2AtkS6ProSoc` | ATK CPU, ROM/SRAM, shared instruction/data BIU, AHB decoder, cached configuration flash, APB peripherals and AHB port for DDR3 |
 | `j2.board.tang_primer.J2TangPrimerSoc` | Tang Primer CPU, ROM/SRAM, AHB/APB topology, SCIF/CMT, GPIO, I²C and cached application flash |
 | `j2.board.tang_primer_25k.J2TangPrimer25KSoc` | 25K CPU, ROM/SRAM, AHB/APB topology, peripherals, cached onboard flash and the AHB port for the 64 MiB Dock SDRAM |
 | `j2.board.wukong_v1.J2WukongSoc` | Wukong CPU, ROM/SRAM, AHB/APB topology, SCIF/CMT, 24 GPIO pads and cached SF3 endpoint |
 | `j2.board.wukong_v1_quad.J2WukongQuadSoc` | Four Wukong CPUs, shared memories, per-memory BIUs, APB mailbox/core control and per-core interrupt wiring |
-| `J2TangPrimer` / `J2TangPrimer25K` / `J2Wukong` | Physical pins, clocks/reset, pad primitives and SDRAM/DDR integration |
+| `J2AtkS6Pro` / `J2TangPrimer` / `J2TangPrimer25K` / `J2Wukong` | Physical pins, clocks/reset, pad primitives and SDRAM/DDR integration |
 | `j2.bus` / `j2.periph` | Reusable bus and peripheral IP instantiated by each board |
+
+The diagram shows the Tang Primer and Wukong flash-boot topology. On ATK, one
+BIU arbitrates instruction and data accesses ahead of a decoder for ROM, SRAM,
+the flash XIP window, APB and the external DDR3 port.
 
 ```mermaid
 flowchart TB
@@ -58,14 +62,14 @@ Each target composes the reusable CPU, bus and peripheral IP in its board packag
 cache geometry and interrupt order. The Gowin wrapper connects the SoC to
 the Dock SDRAM controller and physical pins.
 
-Each board Scala SoC configures `scifBase`, `cmtBase`, `spiControlBase` and
+Each flash-boot SoC configures `scifBase`, `cmtBase`, `spiControlBase` and
 `xipCacheControlBase`. Current addresses are `0x40001000`, `0x40003000`,
 `0x40002000` and `0x40004000`, respectively.
 The current peripheral IP uses aligned 4 KiB windows. Overlapping board APB
 mappings are rejected, and these control windows cannot overlap private PPB. Each board's
 BIU window encloses its APB targets; unmapped addresses return bus errors.
 
-Each board's `board.h` defines the corresponding `J2_SCIF_BASE`, `J2_CMT_BASE`,
+Each flash-boot board's `board.h` defines the corresponding `J2_SCIF_BASE`, `J2_CMT_BASE`,
 `J2_SPI_CONTROL_BASE` and `J2_XIP_CACHE_CONTROL_BASE` macros for C and assembly.
 Peripheral register macros use `J2_<MODULE>_*`. For example, the `J2I2C`, `J2CMT`
 and `J2SCIF` modules use `J2_I2C_*`, `J2_CMT_*` and `J2_SCIF_*`.
@@ -76,12 +80,11 @@ Rebuild RTL and firmware after changing an address. `BoardConfigSpec` checks the
 header against the Scala config used for elaboration.
 
 Each board's `interruptSources` sequence lists the source names in INTC index
-order. Its SoC connects these names to its own peripheral request signals and
-sizes the CPU's private INTC accordingly. Elaboration rejects missing, duplicate
-or unknown connections. There is no shared SoC interrupt list.
+order. Its SoC connects the peripheral requests and sizes the CPU's private INTC
+for those sources.
 
 The single-core profiles start with `CMT0,CMT1,SCIF_ERI,SCIF_RXI,SCIF_TXI,SCIF_BRI,PIO` (sources
-0–6, vectors 64–70). Tang Primer and Tang Primer 25K both assign I2C_TXI, I2C_TEI, I2C_RXI, I2C_NAKI and I2C_STPI to sources 7–11 (vectors 71–75). C and assembly include the selected board’s `board.h` for IRQ and vector constants.
+0–6, vectors 64–70). Tang Primer, Tang Primer 25K and ATK-S6-Pro assign I2C_TXI, I2C_TEI, I2C_RXI, I2C_NAKI and I2C_STPI to sources 7–11 (vectors 71–75). C and assembly include the selected board’s `board.h` for IRQ and vector constants.
 BootROM, application and CoreMark vector tables use those definitions, while
 `j2_intc_regs.h` contains only the reusable controller's register definitions.
 Quad Wukong adds `IPC`; shared peripheral requests reach every private INTC,

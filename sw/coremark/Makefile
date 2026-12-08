@@ -29,6 +29,9 @@ endif
 LINKER := coremark.x
 SIM_LINKER := coremark_sim.x
 LINKFLAGS := -Wl,--defsym=J2_SRAM_BYTES=$(J2_SRAM_BYTES)
+ifeq ($(BOARD),atk-s6-pro)
+LINKFLAGS += -Wl,--defsym=J2_STACK_BYTES=4096
+endif
 ifeq ($(MEMORY),rom)
 OUT := $(OUT)-rom
 SIM_OUT := $(SIM_OUT)-rom
@@ -41,12 +44,7 @@ SIM_OUT := $(SIM_OUT)-ddr
 LINKER := coremark_ddr.x
 SIM_LINKER := coremark_ddr.x
 LINKFLAGS += -Wl,--defsym=J2_MEMORY_BASE=$(shell python3 $(ROOT)/tools/board_config.py $(BOARD) --get memoryBase)
-ifeq ($(BOARD),atk-s6-pro)
-LINKFLAGS += -Wl,--defsym=J2_BOOT_ROM=1
-ROM_VECTOR := $(OUT)/rom_entry.o
-else
 SIM_LINKFLAGS := -Wl,--defsym=J2_BOOT_ROM=1
-endif
 endif
 ifneq ($(filter sram sdram,$(MEMORY)),)
 OUT := $(OUT)-$(MEMORY)

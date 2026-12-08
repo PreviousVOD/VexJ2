@@ -3,7 +3,7 @@
 [Project overview](../README.md) · [Development](development.md)
 
 The hardware workflow supports Tang Primer at 32 MHz, Wukong at 72 MHz, and
-ATK 超越者PRO at 25 MHz, selected with `BOARD`. Native CoreMark simulation currently supports Tang only.
+ATK 超越者PRO at 32 MHz, selected with `BOARD`. Native CoreMark simulation currently supports Tang only.
 Run commands from the repository root. For hardware runs, export `J2_UART_DEVICE`
 with the host serial port connected to the board. The later hybrid-decoder results are recorded in
 [SH-2 pipeline validation](sh2-pipeline.md#validation).
@@ -15,7 +15,7 @@ CoreMark's unmodified algorithms are vendored from EEMBC revision
 pins their SHA-256 hashes. The J2 port defaults to big-endian SH-2 and accepts `J2_ENDIAN=little`. Both builds use GCC with `-O2`, no
 LTO, one context, volatile seeds, and a 2,000-byte static buffer. On Tang and Wukong, code and
 read-only data execute from SPI XIP flash. Writable data and an 8 KiB stack
-use internal SRAM. ATK executes directly from on-chip ROM and reserves 4 KiB
+use internal SRAM. ATK executes from configuration flash by default and reserves 4 KiB
 of SRAM for the stack. Startup copies initialized data and clears BSS.
 The upstream legacy `coremark.md5` contains a stale digest for `coremark.h`;
 the build checks the pinned SHA-256 hashes of all vendored files instead.
@@ -70,21 +70,21 @@ Firmware is built under `build/sw/coremark/<board>/<clock>/<seed>-<iterations>/`
 
 ## ATK 超越者PRO X16
 
-The benchmark runs from the 32 KiB on-chip ROM at 25 MHz with writable data
-and stack in 8 KiB of SRAM. Each standard seed set has its own FPGA image.
-JTAG loads it into volatile configuration memory, and the board’s CH340
-supplies the UART transcript at 19200 baud. This is the default ATK memory configuration. Repeat these commands with
+The benchmark runs from the application partition at offset `0x100000` of the
+configuration flash with writable data and stack in 8 KiB of SRAM. Both seed sets
+use the same FPGA image. The CH340 UART loads each payload and collects its
+transcript at 19200 baud. Repeat these commands with
 `J2_ENDIAN=big` to measure the other CPU strap.
 
 ```sh
-make BOARD=atk-s6-pro J2_ENDIAN=little COREMARK_LABEL=bram coremark-fpga-build
-make BOARD=atk-s6-pro J2_ENDIAN=little COREMARK_LABEL=bram coremark-hw
+make BOARD=atk-s6-pro J2_ENDIAN=little COREMARK_LABEL=xip coremark-fpga-build
+make BOARD=atk-s6-pro J2_ENDIAN=little COREMARK_LABEL=xip coremark-hw
 ```
 
-To run from DDR3, select `ATK_COREMARK_MEMORY=ddr`. At reset, the ROM
+To run from DDR3, select `ATK_COREMARK_MEMORY=ddr`. The flash-resident startup stub
 copies code and constants into DDR3 before setting up data, BSS and the
 stack in the same memory. Both the instruction and data buses exercise
-MCB3 throughout the measured interval. Keep the DDR and on-chip
+MCB3 throughout the measured interval. Keep the DDR and XIP
 measurements in separate result directories.
 
 ```sh
@@ -92,7 +92,32 @@ make BOARD=atk-s6-pro ATK_COREMARK_MEMORY=ddr COREMARK_LABEL=ddr coremark-fpga-b
 make BOARD=atk-s6-pro ATK_COREMARK_MEMORY=ddr COREMARK_LABEL=ddr coremark-hw
 ```
 
-Hardware measurements on 2026-12-05 used GCC 16.2.0 with `-m2 -O2`.
+### 32 MHz hardware results, 2026-12-08
+
+The physical board ran both byte orders at 32 MHz with DDR3 CK at 312.5 MHz.
+GCC 16.2.0 built each workload with `-m2 -O2`. All eight 300-iteration runs
+passed the upstream CRC checks. The final CRC was `0x5275` for performance
+seeds and `0x8803` for validation seeds.
+
+| CPU byte order | Code and constants | Data and stack | Seed set | Seconds | Iterations/s | CoreMark/MHz |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| Big | Flash XIP | SRAM | Performance | 38.286304 | 7.835700 | 0.244866 |
+| Big | Flash XIP | SRAM | Validation | 38.307024 | 7.831462 | 0.244733 |
+| Big | DDR3 | DDR3 | Performance | 44.334608 | 6.766723 | 0.211460 |
+| Big | DDR3 | DDR3 | Validation | 44.347184 | 6.764804 | 0.211400 |
+| Little | Flash XIP | SRAM | Performance | 38.017200 | 7.891165 | 0.246599 |
+| Little | Flash XIP | SRAM | Validation | 38.046848 | 7.885016 | 0.246407 |
+| Little | DDR3 | DDR3 | Performance | 44.305664 | 6.771143 | 0.211598 |
+| Little | DDR3 | DDR3 | Validation | 44.315120 | 6.769698 | 0.211553 |
+
+The CMT serviced 36 interrupts per XIP run and 42 per DDR3 run. Both FPGA
+images also passed the standalone DDR3 diagnostic and the ISA suite executing
+from XIP and DDR3, both after UART upload and after JTAG reconfiguration.
+The UART transcripts and JSON results are under `build/atk-s6-pro/hw32/{big,little}/`.
+
+### 25 MHz hardware results, 2026-12-05
+
+Historical measurements from on-chip ROM at 25 MHz on 2026-12-05 used GCC 16.2.0 with `-m2 -O2`.
 Each run completed 300 iterations and serviced 31 CMT interrupts. Final CRCs
 were `0x5275` for performance and `0x8803` for validation in both byte orders.
 

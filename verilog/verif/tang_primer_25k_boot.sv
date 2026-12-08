@@ -24,7 +24,7 @@ module tang_primer_25k_boot;
     wire flash_cs_n, flash_clk;
     wire [3:0] flash_dq;
     tri1 scl, sda;
-    primer25k_flash_model flash(.cs_n(flash_cs_n), .clk(flash_clk), .dq(flash_dq));
+    spi_nor_boot_model flash(.cs_n(flash_cs_n), .clk(flash_clk), .dq(flash_dq));
     wire [7:0] led_n;
     wire sd_clk, rank;
     wire [2:0] command;

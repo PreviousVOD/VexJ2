@@ -34,6 +34,7 @@
 #define J2_CONFIGURATION_SLOT_BYTES  0
 #define J2_FLASH_MICRON              0
 #define J2_FLASH_SHARED_SPI_NOR      1
+#define J2_FLASH_ID_SUPPORTED(id)    ((id) == 0xef4017u || (id) == 0x0b4017u) /* W25Q64 or XT25F64 */
 
 #define J2_INTC_SOURCE_COUNT 12
 #define J2_IRQ_CMT0          0

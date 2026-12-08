@@ -197,18 +197,22 @@ def run_suite(args):
     rom_boot = profile.get("bramBootOnly") == "1"
     if args.rom_memory == "ddr" and not rom_boot:
         raise ValueError("--rom-memory ddr requires a ROM-boot board")
+    if args.memory == "ddr" and (rom_boot or args.command == "sim"):
+        raise ValueError("--memory ddr requires a flash-boot hardware target")
     if args.command == "sim" and board != "tang-primer":
         raise ValueError("native CoreMark simulation currently supports Tang Primer only")
     report = dict(source_revision=subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                   source_diff_sha256=hashlib.sha256(subprocess.check_output(["git", "diff", "HEAD"], cwd=ROOT)).hexdigest(),
                   upstream_revision=upstream["revision"], mode=args.command, board=board,
                   compiler=subprocess.check_output([os.environ.get("CROSS", "sh-none-elf-") + "gcc", "--version"], text=True).splitlines()[0],
-                  clock_hz=clock_hz, memory="code/rodata SPI XIP; data/stack SRAM", results=[])
+                  clock_hz=clock_hz, cpu_endian=os.environ.get("J2_ENDIAN", "big"),
+                  memory="code/rodata SPI XIP; data/stack SRAM", results=[])
     if rom_boot:
         report["memory"] = "code/rodata on-chip ROM; data/stack SRAM"
         if args.rom_memory == "ddr":
             report["memory"] = "code/rodata/data/stack in DDR3, initialized from on-chip ROM"
-        report["cpu_endian"] = os.environ.get("J2_ENDIAN", "big")
+    if args.memory == "ddr":
+        report["memory"] = "code/rodata/data/stack in DDR, initialized from SPI flash"
     report["memory_environment_sha256"] = environment_hashes(board)
     subprocess.run(["git", "archive", "--format=tar.gz", "--output=" + str(out / "source.tar.gz"), "HEAD"],
                    cwd=ROOT, check=True)
@@ -226,6 +230,10 @@ def run_suite(args):
             if not summaries or any(int(x) for x in summaries):
                 raise ValueError("FPGA timing has not passed")
             reports = [timing, board_paths["reports"] / (flow["top"] + "_area.txt")]
+        elif flow["vendor"] == "ise":
+            if not (board_paths["work"] / "implementation.pass").is_file():
+                raise ValueError("FPGA implementation has not passed")
+            reports = [board_paths["reports"] / (flow["top"] + suffix) for suffix in (".twr", "_map.mrp")]
         elif flow["vendor"] == "gowin":
             if not (board_paths["work"] / "implementation.pass").is_file():
                 raise ValueError("FPGA implementation has not passed")
@@ -254,6 +262,8 @@ def run_suite(args):
         firmware = build_root() / f"sw/coremark/{board}/{clock_hz}/{run}-{args.iterations}"
         if rom_boot:
             firmware = firmware.with_name(firmware.name + "-" + args.rom_memory)
+        elif args.memory == "ddr":
+            firmware = firmware.with_name(firmware.name + "-ddr")
         shutil.copytree(firmware, out / run, dirs_exist_ok=True)
         log_path = out / (run + ".log")
         print(f"Running {args.command} {run}, {args.iterations} iterations", flush=True)
@@ -325,7 +335,8 @@ def main():
                        help="Wall-clock timeout per seed set (simulated time is checked separately)")
         p.add_argument("--max-cycles", type=int, default=2000000000)
         p.add_argument("--board", choices=("tang-primer", "tang-primer-25k", "tang-primer-udi", "wukong-v1", "atk-s6-pro"), default="tang-primer")
-        p.add_argument("--rom-memory", choices=("rom", "ddr"), default="rom", help="execution memory on the ROM-boot ATK board")
+        p.add_argument("--memory", choices=("xip", "ddr"), default="xip", help="execution memory for flash payloads")
+        p.add_argument("--rom-memory", choices=("rom", "ddr"), default="rom", help="execution memory for ROM-only boards")
         add_uart_device_argument(p, required=name == "hardware")
         p.add_argument("--allow-short", action="store_true", help="Calibration only; not a reportable score")
     p = commands.add_parser("compare")

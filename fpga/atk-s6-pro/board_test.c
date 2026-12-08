@@ -2,11 +2,57 @@
 
 /* App */
 #include "board.h"
+#include "j2_i2c_regs.h"
+#include "j2_intc.h"
+#include "j2_mmio.h"
 #include "j2_pio_regs.h"
 #include "j2_scif.h"
 
 /* Keep the LED state in SRAM so the visible sequence also exercises startup data copying. */
 static volatile uint32_t pattern = 1;
+
+#define IIC1(reg) J2_REG8(J2_I2C_BASE, J2_I2C_##reg)
+
+static int wait_iic_status(uint8_t flag) {
+    for (unsigned poll = 0; poll < 4096; ++poll) {
+        uint8_t status = IIC1(ICSR);
+        if (status & J2_I2C_ICSR_AL) {
+            return 0;
+        }
+
+        if (status & flag) {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static int read_eeprom(uint8_t *value) {
+    /* A0-A2 are grounded. A current-address read leaves the EEPROM contents intact. */
+    const uint8_t controller = J2_I2C_ICCR1_ICE | J2_I2C_ICCR1_MST | 10u;
+    IIC1(ICCR1)              = controller | J2_I2C_ICCR1_TRS;
+    IIC1(ICIER)              = J2_I2C_ICIER_ACKE;
+    IIC1(ICCR2)              = J2_I2C_ICCR2_BBSY | J2_I2C_ICCR2_SDAOP;
+    IIC1(ICDRT)              = (0x50u << 1) | 1u;
+    int received             = 0;
+    if (wait_iic_status(J2_I2C_ICSR_TEND) && !(IIC1(ICSR) & J2_I2C_ICSR_NACKF)) {
+        IIC1(ICCR1) = controller | J2_I2C_ICCR1_RCVD;
+        IIC1(ICIER) = J2_I2C_ICIER_RIE | J2_I2C_ICIER_ACKBT;
+        (void)IIC1(ICDRR);
+        if (wait_iic_status(J2_I2C_ICSR_RDRF)) {
+            received = (J2_INTC_ISPR(0) & J2_INTC_IRQ_MASK(J2_IRQ_I2C_RXI)) != 0;
+            *value   = IIC1(ICDRR);
+        }
+    }
+
+    IIC1(ICCR2) = J2_I2C_ICCR2_SDAOP;
+    int stopped = wait_iic_status(J2_I2C_ICSR_STOP);
+    IIC1(ICIER) = 0;
+    IIC1(ICCR1) = 0;
+
+    return received && stopped;
+}
 
 static int test_ddr(void) {
     volatile uint32_t *const ram   = (volatile uint32_t *)J2_MEMORY_BASE;
@@ -63,7 +109,7 @@ static int test_ddr(void) {
     return 1;
 }
 
-void boot_main(void) {
+void xip_main(void) {
     uart_init();
     uart_puts("ATK DDR3 calibration\n");
     unsigned timeout = J2_CLOCK_HZ / 8;
@@ -78,12 +124,20 @@ void boot_main(void) {
         return;
     }
     uart_puts("DDR3 memory test passed\n");
-    J2_PIO_DIR = 0x0f;
+    uint8_t eeprom_byte;
+    if (!read_eeprom(&eeprom_byte)) {
+        uart_puts("IIC1 EEPROM read failed\n");
+        return;
+    }
+    uart_puts("IIC1 EEPROM byte: ");
+    uart_hex(eeprom_byte, 2);
+    uart_puts("\nIIC1 EEPROM read passed\n");
+    J2_PIO_DIR = 0x07;
     for (;;) {
         J2_PIO_DATA    = pattern;
         uint32_t count = 200000;
         __asm__ volatile("1: dt %0\n\tbf 1b" : "+r"(count) : : "t");
         uint32_t current = pattern;
-        pattern          = (current == 8) ? 1 : current << 1;
+        pattern          = (current == 4) ? 1 : current << 1;
     }
 }

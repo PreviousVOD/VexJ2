@@ -23,6 +23,7 @@ class BoardConfigTests(unittest.TestCase):
 
     def test_internal_memory_only_profile(self):
         profile = load("atk-s6-pro", {})
+        profile["bramBootOnly"] = "1"
         profile.pop("memoryBase")
         profile.pop("memoryBytes")
         validate(profile)

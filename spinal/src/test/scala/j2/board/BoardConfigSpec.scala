@@ -3,6 +3,7 @@ package j2.board
 import java.io.ByteArrayInputStream
 import java.nio.charset.StandardCharsets
 import scala.sys.process._
+import j2.board.atk_s6_pro.J2AtkS6Pro
 import j2.board.tang_primer.J2TangPrimerSoc
 import j2.board.tang_primer_25k.J2TangPrimer25K
 import j2.board.wukong_v1.J2WukongSoc
@@ -11,6 +12,7 @@ import j2.board.wukong_v1_quad.J2WukongQuadSoc
 class BoardConfigSpec extends munit.FunSuite {
   for (
     (board, config) <- Seq(
+      "atk-s6-pro" -> J2AtkS6Pro.config(Map.empty),
       "tang-primer" -> J2TangPrimerSoc.config(Map.empty),
       "tang-primer-25k" -> J2TangPrimer25K.config(Map.empty),
       "tang-primer-udi" -> J2TangPrimerSoc.config(Map.empty),
@@ -48,6 +50,7 @@ class BoardConfigSpec extends munit.FunSuite {
           )
         else Seq.empty
       val i2c = board match {
+        case "atk-s6-pro"                      => Seq("J2_I2C_BASE" -> J2AtkS6Pro.i2cBase)
         case "tang-primer-25k"                 => Seq("J2_I2C_BASE" -> J2TangPrimer25K.i2cBase)
         case "tang-primer" | "tang-primer-udi" => Seq("J2_I2C_BASE" -> J2TangPrimerSoc.i2cBase)
         case _                                 => Seq.empty

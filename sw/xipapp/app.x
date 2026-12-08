@@ -14,6 +14,8 @@ SECTIONS
     *(.text.start)
     *(.text)
     *(.rodata*)
+    /* The startup copy reads the following flash load image with mov.l. */
+    . = ALIGN(4);
   } > app
   .data : {
     _data_start = .; *(.data*) . = ALIGN(4); _data_end = .;

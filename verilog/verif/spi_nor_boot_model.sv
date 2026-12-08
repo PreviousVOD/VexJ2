@@ -1,9 +1,9 @@
 `timescale 1ns/1ps
 
-// Read-side XT25F64 model for booting the real ROM and a packed XIP application.
+// Read-side W25Q/XT25F model for booting the real ROM and a packed XIP application.
 // A nonzero initial protection field catches firmware that clears the status
 // registers to enable quad reads on the shared configuration flash.
-module primer25k_flash_model(input wire cs_n, clk, inout wire [3:0] dq);
+module spi_nor_boot_model #(parameter bit [23:0] JEDEC_ID = 24'h0b4017)(input wire cs_n, clk, inout wire [3:0] dq);
     localparam int APP_BASE = 'h100000;
     byte unsigned app [0:'hfffff];
     string filename;
@@ -67,7 +67,7 @@ module primer25k_flash_model(input wire cs_n, clk, inout wire [3:0] dq);
                 'h9f, 'h05, 'h35, 'h03: begin
                     index = n - 8;
                     case (opcode)
-                        'h9f: data_byte = 8'(24'h0b4017 >> (16 - 8 * (index / 8 % 3)));
+                        'h9f: data_byte = 8'(JEDEC_ID >> (16 - 8 * (index / 8 % 3)));
                         'h05: data_byte = sr1;
                         'h35: data_byte = sr2;
                         'h03: if (n >= 32) data_byte = read_app(int'(address) + (n - 32) / 8);

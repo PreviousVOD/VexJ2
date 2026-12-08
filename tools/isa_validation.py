@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the same ISA application in the native SoC simulator and on the Tang Primer boards."""
+"""Run the same ISA application in the native SoC simulator and on FPGA boards."""
 from board_config import add_uart_device_argument, build_root
 import argparse
 import contextlib
@@ -70,7 +70,7 @@ def reboot(device, log_path, timeout, board="tang-primer"):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("sim", "hardware"))
-    parser.add_argument("--board", choices=("tang-primer", "tang-primer-25k"), default="tang-primer")
+    parser.add_argument("--board", choices=("tang-primer", "tang-primer-25k", "atk-s6-pro"), default="tang-primer")
     parser.add_argument("--memory", choices=("xip", "sram", "sdram"), default=os.environ.get("ISA_MEMORY", "xip"),
                         help="execution memory of the built ISA payload")
     add_uart_device_argument(parser, required=False)
@@ -78,7 +78,7 @@ def main():
     parser.add_argument("--timeout", type=int, default=180)
     args = parser.parse_args()
     if args.mode == "sim" and args.board != "tang-primer":
-        parser.error("use the 25K board-sim target for its pin-level simulator")
+        parser.error(f"use BOARD={args.board} board-sim for its pin-level simulator")
     if args.mode == "hardware" and not args.device:
         parser.error("hardware requires --device PORT or J2_UART_DEVICE")
     out = args.output.resolve() / args.mode
@@ -116,10 +116,15 @@ def main():
         top = flow["top"]
         bitstream = layout["work"] / (top + flow.get("bitstream_suffix", ".bit"))
         report["bitstream_sha256"] = digest(bitstream)
-        if flow["vendor"] == "gowin":
-            timing = layout["work"] / "impl/pnr" / (top + ".tr")
+        if flow["vendor"] in ("gowin", "ise"):
             if not (layout["work"] / "implementation.pass").is_file():
                 raise ValueError("FPGA implementation has not passed")
+            if flow["vendor"] == "ise":
+                timing = layout["reports"] / (top + ".twr")
+                if "All constraints were met." not in timing.read_text():
+                    raise ValueError("FPGA timing has not passed")
+            else:
+                timing = layout["work"] / "impl/pnr" / (top + ".tr")
         else:
             timing = layout["reports"] / (top + "_timing.txt")
             errors = re.findall(r"(\d+) errors detected", timing.read_text())
