@@ -47,7 +47,7 @@ is reserved for configuration and the application starts at offset 1 MiB. [Build
    BSRAM utilization from the Gowin synthesis report.
    The first board milestone is a repeatable ROM banner after reset. Register
    the profile in the firmware/RTL configuration checks and scope the existing
-   `BoardConfigSpec` Tang I²C check to the boards that expose it.
+   `BoardFirmwareSpec` Tang I²C check to the boards that expose it.
 3. **Connect external SDRAM to both J2 buses.** Decode 64 MiB at
    `0x80000000–0x83ffffff`, with the second rank starting at `0x82000000`.
    Reuse `J2AhbMemoryEndpoint` and the existing instruction/data memory

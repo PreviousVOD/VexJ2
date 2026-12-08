@@ -3,24 +3,22 @@ package j2.board
 import java.nio.file.{Files, Paths}
 import spinal.core._
 import spinal.core.sim._
-import j2.soc.J2SocConfig
+import j2.Generate
+import j2.board.wukong_v1.J2WukongSoc
 import scala.language.postfixOps
 
 /** Same boot/loader code as hardware, using separately built fast-UART images. */
 object WukongBootSim extends App {
-  private val boardOut = sys.env.getOrElse("BOARD_OUT", "../build/wukong-v1")
-  val config: J2SocConfig = wukong_v1.J2WukongSoc.config.copy(
-    romHex   = s"$boardOut/rom-sim/boot.hex",
-    uartBaud = 1125000
-  )
+  private val boardOut      = sys.env.getOrElse("BOARD_OUT", "../build/wukong-v1")
+  private val uartBaud: Int = 1125000
   def file(kind: String): Array[Byte] =
     Files.readAllBytes(Paths.get(s"$boardOut/app-sim-$kind/flash.bin"))
   val xip: Array[Byte] = file("xip")
   def probe(kind: String): Array[Byte] =
     Files.readAllBytes(Paths.get(s"$boardOut/probe-$kind/flash.bin"))
   val compiled: SimCompiled[WukongSocFixture] = SimConfig.withVerilator
-    .withConfig(SpinalConfig(defaultClockDomainFrequency = FixedFrequency(config.clockHz Hz)))
-    .compile(new WukongSocFixture(config))
+    .withConfig(SpinalConfig(defaultClockDomainFrequency = FixedFrequency(J2WukongSoc.clockHz Hz)))
+    .compile(new WukongSocFixture(s"$boardOut/rom-sim/boot.hex", Generate.littleEndian))
   val scenarios: Seq[String] =
     if (args.nonEmpty) args.toSeq else Seq("xip", "warm-xip", "upload-xip", "bad-checksum")
   for ((scenario, index) <- scenarios.zipWithIndex)
@@ -31,7 +29,7 @@ object WukongBootSim extends App {
         dut.io.spiData.write,
         dut.io.spiData.writeEnable,
         dut.io.spiData.read,
-        lineBytes     = config.xipCacheLineBytes,
+        lineBytes     = J2WukongSoc.xipCache.lineBytes,
         initiallyQuad = scenario == "warm-xip" || scenario == "upload-xip",
         erased        = true
       )
@@ -41,9 +39,9 @@ object WukongBootSim extends App {
       dut.io.uartRx #= true; dut.io.spiData.read #= 15
       dut.io.clock  #= false; dut.io.memoryClock #= false; dut.io.reset #= true
       // Integer simulation ticks preserve the exact SoC / (250 MHz / 3) UI ratio.
-      val clockGcd         = BigInt(config.clockHz.toLong * 3).gcd(BigInt(250000000)).toLong
+      val clockGcd         = BigInt(J2WukongSoc.clockHz.toLong * 3).gcd(BigInt(250000000)).toLong
       val busPeriod        = 500000000L / clockGcd
-      val memoryHalfPeriod = config.clockHz.toLong * 3 / clockGcd
+      val memoryHalfPeriod = J2WukongSoc.clockHz.toLong * 3 / clockGcd
       fork {
         sleep(1);
         while (true) {
@@ -61,8 +59,8 @@ object WukongBootSim extends App {
       }
       val received = new StringBuilder
       // Match uart.c's nearest-integer SCIF baud divider, including non-exact rates.
-      val baudDivider = (config.clockHz.toLong + config.uartBaud.toLong * 16) /
-        (config.uartBaud.toLong * 32)
+      val baudDivider = (J2WukongSoc.clockHz.toLong + uartBaud.toLong * 16) /
+        (uartBaud.toLong * 32)
       val bitPeriod = baudDivider * 32 * busPeriod
       fork {
         waitUntil(!dut.io.reset.toBoolean); dut.busDomain.waitSampling(2)

@@ -6,8 +6,7 @@ import j2.vendor.anlogic.Eg4MemoryBackend
 
 object Generate_TangPrimer extends App {
   require(args.isEmpty || args.sameElements(Array("--sim")), "expected no arguments or --sim")
-  private val forFpga   = args.isEmpty
-  private val socConfig = J2TangPrimerSoc.config()
+  private val forFpga = args.isEmpty
   private val output = sys.env.getOrElse(
     "J2_SPINAL_OUT",
     if (forFpga) "../build/spinal/verilog-fpga" else "../build/spinal/verilog"
@@ -17,9 +16,14 @@ object Generate_TangPrimer extends App {
   Generate.core(config, exposeDebug = !forFpga)
   config.generateVerilog(
     new J2TangPrimer(
-      socConfig,
-      forFpga = forFpga,
-      usePll  = J2TangPrimerSoc.usePll()
+      romHex =
+        if (forFpga) Generate.romHex("tang-primer")
+        else sys.env.getOrElse("J2_ROM_HEX", "../build/verilog/xip/j2_validation_rom.hex"),
+      littleEndian = Generate.littleEndian,
+      clockHz      = Generate.clockHz(J2TangPrimerSoc.clockHz),
+      udiIdcode    = J2TangPrimerSoc.udiIdcode(),
+      forFpga      = forFpga,
+      usePll       = J2TangPrimerSoc.usePll()
     )
   )
 }

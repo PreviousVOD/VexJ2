@@ -212,6 +212,12 @@ controller. The lowest in-range PLL setting from this oscillator uses a
 25 MHz phase detector and a feedback multiplier of 25.
 [Xilinx UG388, Table 1-1](https://docs.amd.com/v/u/en-US/ug388)
 
+ISE builds the SoC reset controller from its installed EDK `proc_sys_reset_v3_00_a`
+sources. The button and MIG/DCM lock qualify reset in the SoC clock domain.
+The board holds a reset request across a stopped clock until the IP acknowledges
+it. DDR calibration gates the MCB port. Run `make BOARD=atk-s6-pro reset-sim`
+to exercise the vendor VHDL and Spartan-6 UNISIM model with GHDL.
+
 Set `J2_CLOCK_HZ` to override the CPU and P0 frequency. For 25 MHz the
 design uses the MIG output directly. Other settings use a DCM ratio and
 must pass routed timing. The DDR3 clock stays at 312.5 MHz. Use a separate
@@ -277,8 +283,8 @@ for the implemented SoC clock.
 
 | Image | Slice LUTs / 9,112 | Occupied slices / 2,278 | SoC minimum period | SoC Fmax |
 | --- | ---: | ---: | ---: | ---: |
-| Big-endian | 8,157 | 2,272 | 30.399 ns | 32.896 MHz |
-| Little-endian | 8,141 | 2,268 | 29.277 ns | 34.157 MHz |
+| Big-endian | 8,186 | 2,276 | 29.416 ns | 33.995 MHz |
+| Little-endian | 8,242 | 2,272 | 26.748 ns | 37.386 MHz |
 
 ISE 14.7 MAP reported the following for the earlier 25 MHz CoreMark performance
 images. Each before/after pair embeds the same 300-iteration ROM. The SoC
@@ -337,7 +343,7 @@ identify the tool and generator, then builds the ROM and RTL and starts the
 vendor tool. The board Scala SoC configures its CPU, buses, memories, cache and
 peripherals. Its `board.h` provides the corresponding software interface to
 firmware and host tools. Update both when changing a software-visible address,
-clock or interrupt, then run `j2.board.BoardConfigSpec` to check agreement.
+clock or interrupt, then run `j2.board.BoardFirmwareSpec` to check agreement.
 
 A Xilinx board selects its part and constraints before loading the Vivado flow.
 
@@ -387,7 +393,7 @@ procedures should declare the globals they use. Generated files stay under
 
 Add the firmware's `board.h`, the vendor Tcl entry point and constraints under
 `fpga/<board>/`. Define the hardware parameters in the Scala SoC and register
-the board's header and config in `BoardConfigSpec` for validation.
+the software-visible constants in the board's firmware-header test.
 
 Set `generator` to the Scala `runMain` entry point and `top` to the generated
 module name. The vendor flows accept optional repository-relative `rtl_dir`,

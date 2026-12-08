@@ -71,9 +71,10 @@ The Wukong flow uses Vivado through `tools/run_vivado.sh`; see its
 - `spinal/src/main/scala/j2/vendor/anlogic/`: EG4 ROM mapping, block-ROM and SDRAM PHY primitives, and pad connections.
 - `spinal/src/main/scala/j2/vendor/xilinx/`: Vivado block-memory inference policy and I/O buffers.
 - `spinal/src/main/scala/j2/bus/`: generic AHB5/APB IP, standalone system BIU, native AHB memory endpoints and cache.
-- `spinal/src/main/scala/j2/periph/`: ROM/SRAM, GPIO and SPI/XIP peripherals.
-- `spinal/src/main/scala/j2/soc/`: shared SoC configuration and reset utilities.
-- `spinal/src/main/scala/j2/board/tang-primer/`: Tang Primer top, clock wrappers, SDRAM controller and PHY integration.
+- `spinal/src/main/scala/j2/periph/`: reusable reset controller, ROM/SRAM, GPIO and SPI/XIP peripherals.
+- `spinal/src/main/scala/j2/board/atk-s6-pro/`: ATK SoC, clocks, Spartan-6 reset IP interface and DDR3 integration.
+- `spinal/src/main/scala/j2/board/tang-primer/`: Tang Primer SoC, clocks, reset and SDRAM integration for the standard and UDI images.
+- `spinal/src/main/scala/j2/board/tang-primer-25k/`: Tang Primer 25K SoC, clocks, reset and Dock SDRAM integration.
 - `spinal/src/main/scala/j2/board/wukong-v1/`: Wukong top, clock/reset wrappers, AHB DDR bridge, MIG backend and integration.
 - `sw/bootrom/`: common boot ROM, profile-selected flash setup and UART loader for both boards.
 - `sw/xipapp/`: XIP application and SDRAM read/write/execute tests.
@@ -132,7 +133,7 @@ DDR BIST logic lives in test sources for native-interface regression coverage.
 Each board defines its CPU and SoC parameters in the companion object of its
 Scala SoC class. Its firmware includes `fpga/<board>/board.h` directly from C
 and assembly. The header defines clocks, UART, flash layout, memory and peripheral
-addresses, and interrupt numbers. `BoardConfigSpec` compiles assertions against
+addresses, and interrupt numbers. `BoardFirmwareSpec` compiles assertions against
 each header to check these values against the hardware. Cache geometry and core
 debug settings live in Scala. The board's `build.tcl` selects its FPGA flow.
 

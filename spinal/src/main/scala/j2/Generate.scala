@@ -10,6 +10,20 @@ object Generate {
   def config(targetDirectory: String): SpinalConfig =
     SpinalConfig(targetDirectory = targetDirectory, mode = Verilog).withoutEnumString()
 
+  def littleEndian: Boolean = sys.env.getOrElse("J2_ENDIAN", "big") match {
+    case "big"    => false
+    case "little" => true
+    case other    => throw new IllegalArgumentException(s"Invalid J2_ENDIAN: $other")
+  }
+
+  def clockHz(default: Int): Int =
+    sys.env.get("J2_CLOCK_HZ").fold(default)(s => Integer.decode(s).intValue)
+
+  def romHex(board: String, alternate: Option[String] = None): String = {
+    val build = if (littleEndian) "../build/little" else "../build"
+    sys.env.get("J2_ROM_HEX").orElse(alternate).getOrElse(s"$build/$board/rom/boot.hex")
+  }
+
   def core(config: SpinalConfig, exposeDebug: Boolean): Unit =
     config.generateVerilog(new J2Core(J2CoreConfig(exposeDebug = exposeDebug)))
 

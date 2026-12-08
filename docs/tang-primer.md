@@ -57,7 +57,7 @@ Use `make BOARD=tang-primer fpga-rtl` for FPGA RTL and `make BOARD=tang-primer s
 simulation wrapper. Common CPU/component generation remains `make spinal-generate`;
 it no longer emits board tops or reads the historical `J2_FPGA` switch.
 
-`J2TangPrimerSoc.config` defines the Tang hardware parameters. The SDRAM controller
+`J2TangPrimerSoc` defines the Tang hardware parameters. The SDRAM controller
 and PHY live in `j2.board.tang_primer`. Firmware includes `fpga/tang-primer/board.h`
 for clock, UART, flash, interrupts and the SDRAM window. The common BootROM uses
 `J2_FLASH_MICRON=0` to select Winbond initialization and uses

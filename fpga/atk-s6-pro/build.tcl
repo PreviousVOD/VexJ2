@@ -3,8 +3,11 @@ set top j2_atk_s6_pro
 set board_part xc6slx16-2-ftg256
 set ucf_file pins.ucf
 
+source [file join [file dirname [info script]] reset_ip.tcl]
+
 proc board_prepare {} {
-    global board_dir work top source_files
+    global board_dir work top source_files vhdl_sources
+    set vhdl_sources [atk_reset_sources $board_dir]
     set ip [file join $work mig]
     file mkdir $ip
     file copy -force [file join $board_dir mig.prj] [file join $board_dir ddr3.xco] $ip

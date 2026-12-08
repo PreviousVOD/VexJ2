@@ -10,7 +10,7 @@ with four CPUs, private PPBs and shared memory/peripherals.
 
 ## Board profile
 
-`J2WukongSoc.config` defines the board's Scala hardware configuration.
+`J2WukongSoc` defines the board's Scala hardware configuration.
 Firmware includes `fpga/wukong-v1/board.h`, and Vivado uses `build.tcl`.
 The AHB DDR bridge, MIG backend and PHY integration live in `j2.board.wukong_v1`.
 The schematic and DDR3
@@ -127,8 +127,8 @@ and generic `ramBlock` intent. `Generate_Wukong` selects `XilinxMemoryBackend`,
 which adds `ram_style=block` during generation. Core and SoC configurations do
 not select backends. Microcode keeps its rising-edge, enabled read and
 response-address tag; boot ROM retains its full 32 KiB storage and address
-window. See [memory backends](memory-inference.md). `J2SocConfig` supplies the
-boot image, clocks, address windows and physical flash offset.
+window. The generator supplies the boot image and CPU byte order. The board
+SoC defines its clock, address windows and flash offset. [Memory backends](memory-inference.md)
 
 The EG4 SDRAM controller lives in the Tang board wrapper. The external-memory AHB5 port preserves absolute byte addresses,
 transfer sizes, lock ownership and error responses. Wukong maps its full

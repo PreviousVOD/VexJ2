@@ -9,15 +9,13 @@ know the flash protocol or physical offset.
 
 ## Geometry
 
-Set `xipCacheBytes` (total data capacity), `xipCacheLineBytes`, and `xipCacheWays` in
-the board’s Scala `J2SocConfig`. Wukong V1 uses 8 KiB and four
-ways. Tang Primer and Wukong Quad use the SoC defaults of 4 KiB and two ways.
+Set `cacheBytes`, `lineBytes` and `ways` in the board SoC’s `J2ReadCacheConfig`.
+Wukong V1 uses 8 KiB and four ways. Tang Primer and Wukong Quad use 4 KiB and two ways.
 All three have 32-byte lines and 64 sets. The number of sets is
-`xipCacheBytes / (xipCacheLineBytes * xipCacheWays)`.
+`cacheBytes / (lineBytes * ways)`.
 Each setting must be a positive power of two, with at least eight bytes per line
 and at least two sets. The XIP base, window size and physical flash offset must
-be line aligned. The standalone `J2ReadCacheConfig` uses `cacheBytes`,
-`lineBytes` and `ways` for the same geometry.
+be line aligned.
 
 Tag and data arrays use synchronous reads. Valid bits reset independently of
 the RAM contents. One way gives a direct-mapped cache. Associative caches fill

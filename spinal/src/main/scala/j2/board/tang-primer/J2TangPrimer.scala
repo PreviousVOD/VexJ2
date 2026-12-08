@@ -1,24 +1,26 @@
 package j2.board.tang_primer
 
 import j2.core.udi.J2UdiPins
-import j2.soc.{J2ResetController, J2SocConfig}
+import j2.periph.J2Reset
 import spinal.core._
 import spinal.lib.slave
 import j2.vendor.anlogic.{Eg4IoBuf, Eg4SdramPhy}
 import scala.language.postfixOps
 
 final class J2TangPrimer(
-    socConfig: J2SocConfig,
+    romHex: String,
+    littleEndian: Boolean,
+    clockHz: Int,
+    udiIdcode: BigInt,
     forFpga: Boolean = false,
     usePll: Boolean = true,
     udiEnabled: Boolean = false,
     definitionName: String = "j2_tang_primer"
 ) extends Component {
   require(
-    socConfig.memoryBytes == 0x800000 && socConfig.memoryBase % 0x800000 == 0,
+    J2TangPrimerSoc.memoryBytes == 0x800000 && J2TangPrimerSoc.memoryBase % 0x800000 == 0,
     "Tang SDRAM controller uses an aligned 8 MiB window"
   )
-  private val clockHz = socConfig.clockHz
   require(clockHz > 0)
   require(
     !forFpga || usePll || clockHz == 24000000,
@@ -85,17 +87,17 @@ final class J2TangPrimer(
     clockLocked := True
     io.clk24
   }
-  private val resetController = new J2ResetController
+  private val resetController = new J2Reset
   resetController.io.referenceClock := io.clk24
   resetController.io.systemClock    := socClock
-  resetController.io.resetN         := io.rstN
+  resetController.io.externalReset  := !io.rstN
   resetController.io.clockLocked    := clockLocked
   private val socDomain = ClockDomain(
     clock     = socClock,
     reset     = resetController.io.reset,
     frequency = FixedFrequency(clockHz Hz)
   )
-  private val soc   = socDomain(new J2TangPrimerSoc(socConfig, udiEnabled))
+  private val soc   = socDomain(new J2TangPrimerSoc(romHex, littleEndian, udiEnabled, udiIdcode))
   private val sdram = socDomain(new J2Sdram)
   sdram.io.bus <> soc.io.memory
   soc.io.uartRx := io.uartRx

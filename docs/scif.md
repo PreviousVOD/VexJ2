@@ -1,8 +1,8 @@
 # J2SCIF: SCIF registers with configurable buffering
 
 Each board instantiates `j2.periph.J2SCIF(fifoDepth)` directly. `scifBase` and
-`scifFifoDepth` in the board’s Scala SoC config select its address and buffering. Both
-current boards use base `0x40001000` and depth `4`.
+`scifFifoDepth` in the board SoC select its address and buffering. All targets
+use base `0x40001000`. ATK-S6-Pro uses depth zero. Tang and Wukong use depth four.
 
 The register interface always follows the asynchronous SCIF in the
 [SH7265 hardware manual, section 16](https://www.renesas.com/en/document/mah/sh7265-group-users-manual-hardware?r=1054971).

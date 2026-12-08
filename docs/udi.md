@@ -66,7 +66,8 @@ during a private CPU TAS reservation.
 
 The TAP starts directly in emulation mode with IDCODE selected. Capture-IR
 returns `0xEFFD` and scans shift LSB first. Capture-DR under IDCODE loads the
-32-bit value from `J2CoreConfig.udiIdcode`. Tang’s Scala SoC config sets `udiIdcode`, default `0x04A3200F` (project-local part `0x4A32`, manufacturer
+32-bit value from `J2CoreConfig.udiIdcode`. The Tang generator passes the board’s
+UDI IDCODE, default `0x04A3200F` (project-local part `0x4A32`, manufacturer
 code `0x07` in bits 11:1). Override the value at build time with
 `J2_UDI_IDCODE=0x14A3200F make BOARD=tang-primer-udi fpga`. The value is fixed
 in the generated RTL. Bit 0 must be one and OpenOCD reserves `0xFFFFFFFF` as

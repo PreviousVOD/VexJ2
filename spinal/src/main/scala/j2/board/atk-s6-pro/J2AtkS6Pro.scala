@@ -1,34 +1,19 @@
 package j2.board.atk_s6_pro
 
-import j2.soc.{J2ResetController, J2SocConfig}
 import j2.vendor.xilinx.XilinxIoBuf
 import spinal.core._
 import spinal.lib.BufferCC
 import scala.language.postfixOps
 
-object J2AtkS6Pro {
-  val i2cBase: BigInt = 0x40005000L
-
-  def config(environment: Map[String, String] = sys.env): J2SocConfig = {
-    val littleEndian = J2SocConfig.littleEndian(environment)
-    val buildDir     = if (littleEndian) "../build/little" else "../build"
-    J2SocConfig(
-      romHex           = environment.getOrElse("J2_ROM_HEX", s"$buildDir/atk-s6-pro/rom/boot.hex"),
-      littleEndian     = littleEndian,
-      clockHz          = environment.get("J2_CLOCK_HZ").fold(32000000)(s => Integer.decode(s).intValue),
-      sramBytes        = 8192,
-      memoryBytes      = 256 << 20,
-      flashOffset      = 1 << 20,
-      flashBytes       = 16 << 20,
-      xipCacheBytes    = 2048,
-      xipCacheWays     = 1,
-      interruptSources = Seq("CMT0", "CMT1", "SCIF_ERI", "SCIF_RXI", "SCIF_TXI", "SCIF_BRI", "PIO",
-                             "I2C_TXI", "I2C_TEI", "I2C_RXI", "I2C_NAKI", "I2C_STPI")
-    )
-  }
+final private class AtkSystemReset extends BlackBox {
+  setDefinitionName("atk_system_reset")
+  val clk: Bool     = in Bool ()
+  val reset_n: Bool = in Bool ()
+  val locked: Bool  = in Bool ()
+  val reset: Bool   = out Bool ()
 }
 
-final class J2AtkS6Pro(config: J2SocConfig) extends Component {
+final class J2AtkS6Pro(romHex: String, littleEndian: Boolean, clockHz: Int) extends Component {
   setDefinitionName("j2_atk_s6_pro")
   val sys_clk: Bool   = in Bool ()
   val sys_rst_n: Bool = in Bool ()
@@ -43,17 +28,17 @@ final class J2AtkS6Pro(config: J2SocConfig) extends Component {
   val iic1_sda: Bool   = inout(Analog(Bool()))
 
   val mcb3: AtkDdrPins = new AtkDdrPins
-  private val ddr = new AtkMcb
+  private val ddr      = new AtkMcb
   ddr.mcb3 <> mcb3
   ddr.c3_sys_clk   := sys_clk
   ddr.c3_sys_rst_i := !sys_rst_n
-  private val socClock = Bool()
+  private val socClock  = Bool()
   private val socLocked = Bool()
-  if (config.clockHz == AtkSocDcm.referenceHz) {
+  if (clockHz == AtkSocDcm.referenceHz) {
     socClock  := ddr.c3_clk0
     socLocked := !ddr.c3_rst0
   } else {
-    val dcm = new AtkSocDcm(config.clockHz)
+    val dcm = new AtkSocDcm(clockHz)
     dcm.CLKIN     := ddr.c3_clk0
     dcm.RST       := ddr.c3_rst0
     dcm.FREEZEDCM := False
@@ -65,13 +50,12 @@ final class J2AtkS6Pro(config: J2SocConfig) extends Component {
     socClock  := buf.O
     socLocked := !ddr.c3_rst0 && dcm.LOCKED
   }
-  private val controller = new J2ResetController
-  controller.io.referenceClock := ddr.c3_clk0
-  controller.io.systemClock    := socClock
-  controller.io.resetN         := sys_rst_n
-  controller.io.clockLocked    := socLocked
-  private val soc = new ClockingArea(ClockDomain(socClock, controller.io.reset)) {
-    private val platform   = new J2AtkS6ProSoc(config)
+  private val controller = new AtkSystemReset
+  controller.clk     := socClock
+  controller.reset_n := sys_rst_n
+  controller.locked  := socLocked
+  private val soc = new ClockingArea(ClockDomain(socClock, controller.reset)) {
+    private val platform   = new J2AtkS6ProSoc(romHex, littleEndian)
     private val calibrated = BufferCC(ddr.c3_calib_done, init = False)
     private val memory     = new AtkMcbPort(ddr, calibrated)
     memory.endpoint.io.ahb <> platform.io.memory

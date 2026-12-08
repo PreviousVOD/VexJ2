@@ -1,11 +1,11 @@
 package j2.board.tang_primer_25k
 
 import j2.bus.J2AhbMemoryEndpoint
-import j2.soc.{J2ResetController, J2SocConfig}
+import j2.periph.J2Reset
 import spinal.core._
 import scala.language.postfixOps
 
-private final class Primer25kPll extends BlackBox {
+final private class Primer25kPll extends BlackBox {
   setDefinitionName("primer25k_pll")
   val clkin: Bool   = in Bool ()
   val mdclk: Bool   = in Bool ()
@@ -13,35 +13,8 @@ private final class Primer25kPll extends BlackBox {
   val lock: Bool    = out Bool ()
 }
 
-object J2TangPrimer25K {
-  val defaultClockHz: Int = 32000000
-  val i2cBase: BigInt     = 0x40005000L
-
-  def config(environment: Map[String, String] = sys.env): J2SocConfig = {
-    val littleEndian = J2SocConfig.littleEndian(environment)
-    val buildDir     = if (littleEndian) "../build/little" else "../build"
-    J2SocConfig(
-      littleEndian      = littleEndian,
-      romHex            = environment.getOrElse("J2_ROM_HEX", s"$buildDir/tang-primer-25k/rom/boot.hex"),
-      clockHz           = environment.get("J2_CLOCK_HZ").fold(defaultClockHz)(s => Integer.decode(s).intValue),
-      memoryBytes       = 64 << 20,
-      flashBytes        = 8 << 20,
-      flashOffset       = 1 << 20,
-      scifFifoDepth     = 4,
-      xipCacheBytes     = 4096,
-      xipCacheLineBytes = 32,
-      xipCacheWays      = 2,
-      interruptSources  = Seq(
-        "CMT0", "CMT1", "SCIF_ERI", "SCIF_RXI", "SCIF_TXI", "SCIF_BRI", "PIO",
-        "I2C_TXI", "I2C_TEI", "I2C_RXI", "I2C_NAKI", "I2C_STPI"
-      )
-    )
-  }
-}
-
-final class J2TangPrimer25K(config: J2SocConfig) extends Component {
-  private val clockHz = config.clockHz
-  require(clockHz == J2TangPrimer25K.defaultClockHz || clockHz == 25000000)
+final class J2TangPrimer25K(romHex: String, littleEndian: Boolean, clockHz: Int) extends Component {
+  require(clockHz == J2TangPrimer25KSoc.clockHz || clockHz == 25000000)
 
   setDefinitionName("j2_tang_primer_25k")
   val sys_clk: Bool      = in Bool ()
@@ -72,29 +45,32 @@ final class J2TangPrimer25K(config: J2SocConfig) extends Component {
   pll.mdclk := sys_clk
   private val socClock = pll.clkout0
   sdram_clk := !socClock
-  private val controller = new J2ResetController
-  controller.io.referenceClock := sys_clk
-  controller.io.systemClock    := socClock
-  controller.io.resetN         := !reset_button
-  controller.io.clockLocked    := pll.lock
-  private val soc = new ClockingArea(ClockDomain(socClock, controller.io.reset, frequency = FixedFrequency(clockHz Hz))) {
-    private val platform = new J2TangPrimer25KSoc(config)
+  private val reset25k = new J2Reset
+  reset25k.io.referenceClock := sys_clk
+  reset25k.io.systemClock    := socClock
+  reset25k.io.externalReset  := reset_button
+  reset25k.io.clockLocked    := pll.lock
+  private val soc = new ClockingArea(
+    ClockDomain(socClock, reset25k.io.reset, frequency = FixedFrequency(clockHz Hz))
+  ) {
+    private val platform = new J2TangPrimer25KSoc(romHex, littleEndian)
     private val external = new J2AhbMemoryEndpoint
-    private val sdram = new Primer25kSdram
+    private val sdram    = new Primer25kSdram
     external.io.ahb <> platform.io.memory
     sdram.port <> external.io.memory
-    sdram_rank  := sdram.rank
-    sdram_ras_n := sdram.command(2)
-    sdram_cas_n := sdram.command(1)
-    sdram_we_n  := sdram.command(0)
-    sdram_addr  := sdram.addr
-    sdram_ba    := sdram.bank
-    sdram_dqm   := sdram.mask
-    sdram.dq.read := sdram_dq
+    sdram_rank         := sdram.rank
+    sdram_ras_n        := sdram.command(2)
+    sdram_cas_n        := sdram.command(1)
+    sdram_we_n         := sdram.command(0)
+    sdram_addr         := sdram.addr
+    sdram_ba           := sdram.bank
+    sdram_dqm          := sdram.mask
+    sdram.dq.read      := sdram_dq
     when(sdram.dq.writeEnable)(sdram_dq := sdram.dq.write)
     platform.io.uartRx := uart_rxd
     uart_txd           := platform.io.uartTx
-    private val leds = platform.io.gpio.write(15 downto 8) & platform.io.gpio.writeEnable(15 downto 8)
+    private val leds =
+      platform.io.gpio.write(15 downto 8) & platform.io.gpio.writeEnable(15 downto 8)
     pmod_led_n            := ~leds
     platform.io.gpio.read := B(0, 16 bits) ## leds ## B(0, 7 bits) ## user_button
 

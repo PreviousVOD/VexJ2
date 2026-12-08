@@ -31,3 +31,8 @@ $(error ATK_COREMARK_MEMORY must be xip or ddr)
 endif
 COREMARK_MEMORY_ARG := MEMORY=$(ATK_COREMARK_MEMORY)
 COREMARK_HARDWARE_ARG := --memory $(ATK_COREMARK_MEMORY)
+
+.PHONY: reset-sim
+reset-sim:
+	mkdir -p "$(BOARD_OUT)/reset_sim"
+	cd "$(BOARD_OUT)/reset_sim" && bash "$(CURDIR)/tools/run_ise.sh" "$(CURDIR)/fpga/$(BOARD)/check_reset.tcl"

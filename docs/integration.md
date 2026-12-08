@@ -17,10 +17,33 @@ source hex file. Boot ROM and microcode have synchronous read latency; their
 response metadata must stay aligned with returned data. Vendor mapping is
 selected at generation time, outside the core. See [memory backends](memory-inference.md).
 
-Tang uses its PLL/reset controller. Wukong uses `proc_sys_reset`, configuration
-EOS, clock locks and synchronized DDR calibration readiness. Check cold power
-startup and FPGA-only reconfiguration separately. Follow each board's clock
-constraints; changing a system clock also changes UART and peripheral timing.
+ATK uses the Spartan-6 EDK processor reset IP. Wukong uses the Vivado processor
+reset IP with MMCM lock and synchronized MIG readiness. Tang Primer, its UDI
+variant and Tang Primer 25K use the shared HDL peripheral `j2.periph.J2Reset`.
+Each wrapper supplies the reference and SoC clocks, PLL lock and the reset
+button converted to active high. The default 8-bit counter holds reset for
+255 reference-clock edges at startup.
+A button press or loss of lock asserts reset even if the SoC clock stops. Release
+takes three SoC clock edges after all requests clear. The EG4 PLL-bypass image
+uses the 24 MHz oscillator directly. Check both cold startup and FPGA-only
+reconfiguration on hardware. Clock changes also affect UART and peripheral timing.
+
+The Gowin V1.9.11.03 Education and Tang Dynasty 4.6.7 catalogs reviewed for these
+boards offer global reset primitives. Neither catalog lists a standalone
+processor reset sequencer. On the GW5A-25B, `GSR` takes one active-low input.
+The generated `PLL_INIT` drives the PLL reset and supplies its lock indication
+to the board. Gowin also illustrates external, per-clock reset synchronizers
+in its processor integration guide.
+[Gowin Primitives, §8.1](https://cdn.gowinsemi.com.cn/SUG283E.pdf#page=28)
+and [Gowin AE250, §7.1](https://cdn.gowinsemi.com.cn/IPUG528-1.1E_Gowin_RiscV_AE250_User_Guide.pdf#page=65).
+
+On the EG4S20, `EG_LOGIC_GSRN` drives the device-wide reset network. Its
+`gsrn` and optional `sync_clk` inputs leave PLL qualification and the startup
+delay to user logic. TD documents the options in the installed *TD User Guide
+V4.6*, chapter 3 and table 5-8. In the supplied `sim/eg/eg_logic_config.v`
+model, direct mode released reset, while synchronized mode still held it after
+ten rising edges with `gsrn` high. This observation applies to the simulation
+model. [EAGLE data sheet, startup sequence](https://www.mikrocontroller.net/attachment/520609/Eagle_DataSheet_V2.8_english.pdf#page=60)
 
 ## Fetch, buses and flash
 

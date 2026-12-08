@@ -1,7 +1,7 @@
 # J2CMT compare match timer
 
 Each board instantiates this peripheral directly. Its base address comes from
-`cmtBase` in the Scala SoC config (currently `0x40003000` on both boards),
+`cmtBase` in the board SoC (currently `0x40003000` on all targets),
 and firmware uses the matching `J2_CMT_BASE` from its board header.
 
 `j2.periph.J2CMT` follows the SH7124/SH7125 CMT register layout and counter

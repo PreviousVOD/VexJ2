@@ -3,11 +3,11 @@ package j2.board
 import java.nio.file.{Files, Paths}
 import scala.sys.process._
 import j2.board.tang_primer.J2TangPrimerSoc
-import j2.board.tang_primer_25k.{J2TangPrimer25K, J2TangPrimer25KSoc}
+import j2.board.tang_primer_25k.J2TangPrimer25KSoc
 import j2.board.wukong_v1.J2WukongSoc
 import j2.bus.J2Ahb
 import j2.bus.ahb5.Ahb5
-import j2.soc.J2SocConfig
+import j2.Generate
 import spinal.core._
 import spinal.core.sim._
 import spinal.lib._
@@ -15,8 +15,17 @@ import spinal.lib.io.TriStateArray
 import scala.language.postfixOps
 
 class BoardSocSpec extends munit.FunSuite {
-  class Probe(board: String, config: J2SocConfig) extends Component {
-    setDefinitionName(s"${board.replace('-', '_')}_peripheral_test_${config.sramBytes}")
+  // Deliberately exercise a non-default decoder layout and IRQ ordering.
+  private val relocatedScif  = 0x40006000
+  private val relocatedCmt   = 0x40007000
+  private val relocatedSpi   = 0x40008000
+  private val relocatedCache = 0x40009000
+  private val relocatedSram  = 65536
+  private val relocatedFifo  = 16
+
+  class Probe(board: String, romHex: String, little: Boolean, relocate: Boolean, irqs: Seq[String])
+      extends Component {
+    setDefinitionName(s"${board.replace('-', '_')}_peripheral_test_${relocate}")
     val io: Io = new Io
     class Io extends Bundle {
       val memory: Ahb5    = master(J2Ahb.subordinate())
@@ -44,18 +53,71 @@ class BoardSocSpec extends munit.FunSuite {
       flash.read := 15
       // Resolve open-drain pins against pull-ups on an empty I2C bus.
       i2c.foreach(bus => bus.read := bus.write | ~bus.writeEnable)
-      io.result  := gpio.write(7 downto 0)
-      io.enable  := gpio.writeEnable(7 downto 0)
+      io.result := gpio.write(7 downto 0)
+      io.enable := gpio.writeEnable(7 downto 0)
     }
     board match {
       case "tang-primer" =>
-        val soc = new J2TangPrimerSoc(config)
-        connect(soc.io.memory, soc.io.uartRx, soc.io.uartTx, soc.io.gpio, soc.io.spiData, Some(soc.io.i2c))
+        val soc =
+          if (relocate)
+            new J2TangPrimerSoc(
+              romHex,
+              little,
+              sramBytes           = relocatedSram,
+              scifFifoDepth       = relocatedFifo,
+              scifBase            = relocatedScif,
+              cmtBase             = relocatedCmt,
+              spiControlBase      = relocatedSpi,
+              xipCacheControlBase = relocatedCache,
+              interruptSources    = irqs
+            )
+          else new J2TangPrimerSoc(romHex, little)
+        connect(
+          soc.io.memory,
+          soc.io.uartRx,
+          soc.io.uartTx,
+          soc.io.gpio,
+          soc.io.spiData,
+          Some(soc.io.i2c)
+        )
       case "tang-primer-25k" =>
-        val soc = new J2TangPrimer25KSoc(config)
-        connect(soc.io.memory, soc.io.uartRx, soc.io.uartTx, soc.io.gpio, soc.io.spiData, Some(soc.io.i2c))
+        val soc =
+          if (relocate)
+            new J2TangPrimer25KSoc(
+              romHex,
+              little,
+              sramBytes           = relocatedSram,
+              scifFifoDepth       = relocatedFifo,
+              scifBase            = relocatedScif,
+              cmtBase             = relocatedCmt,
+              spiControlBase      = relocatedSpi,
+              xipCacheControlBase = relocatedCache,
+              interruptSources    = irqs
+            )
+          else new J2TangPrimer25KSoc(romHex, little)
+        connect(
+          soc.io.memory,
+          soc.io.uartRx,
+          soc.io.uartTx,
+          soc.io.gpio,
+          soc.io.spiData,
+          Some(soc.io.i2c)
+        )
       case "wukong-v1" =>
-        val soc = new J2WukongSoc(config)
+        val soc =
+          if (relocate)
+            new J2WukongSoc(
+              romHex,
+              little,
+              sramBytes           = relocatedSram,
+              scifFifoDepth       = relocatedFifo,
+              scifBase            = relocatedScif,
+              cmtBase             = relocatedCmt,
+              spiControlBase      = relocatedSpi,
+              xipCacheControlBase = relocatedCache,
+              interruptSources    = irqs
+            )
+          else new J2WukongSoc(romHex, little)
         connect(soc.io.memory, soc.io.uartRx, soc.io.uartTx, soc.io.gpio, soc.io.spiData)
     }
   }
@@ -63,43 +125,38 @@ class BoardSocSpec extends munit.FunSuite {
   for (board <- Seq("tang-primer", "tang-primer-25k", "wukong-v1"); relocate <- Seq(false, true)) {
     test(s"$board boots and services board IRQs with relocated map=$relocate") {
       val prefix = Paths.get("../tools/local/sh-none-elf/bin/sh-none-elf-").toAbsolutePath.toString
-      val little = J2SocConfig.littleEndian(sys.env)
+      val little = Generate.littleEndian
       val build  = if (little) "../build/little" else "../build"
       val out    = Paths.get(build, s"direct-soc-test/$board/$relocate").toAbsolutePath.normalize
       Files.createDirectories(out)
       val hex = out.resolve("main.hex")
-      val defaults = board match {
-        case "tang-primer"     => J2TangPrimerSoc.config(Map.empty).copy(littleEndian = little)
-        case "tang-primer-25k" => J2TangPrimer25K.config(Map.empty).copy(littleEndian = little)
-        case "wukong-v1"       => J2WukongSoc.config
-      }
-      val config =
-        if (relocate)
-          defaults.copy(
-            romHex              = hex.toString,
-            scifBase            = 0x40006000,
-            cmtBase             = 0x40007000,
-            spiControlBase      = 0x40008000,
-            xipCacheControlBase = 0x40009000,
-            sramBytes           = 65536,
-            scifFifoDepth       = 16,
-            interruptSources =
-              Seq("PIO", "SCIF_BRI", "SCIF_RXI", "CMT1", "SCIF_TXI", "CMT0", "SCIF_ERI") ++
-                defaults.interruptSources.filter(_.startsWith("I2C_")).reverse
+      val (clockHz, defaultSram, defaultIrqs) = board match {
+        case "tang-primer" =>
+          (J2TangPrimerSoc.clockHz, J2TangPrimerSoc.sramBytes, J2TangPrimerSoc.interruptSources)
+        case "tang-primer-25k" =>
+          (
+            J2TangPrimer25KSoc.clockHz,
+            J2TangPrimer25KSoc.sramBytes,
+            J2TangPrimer25KSoc.interruptSources
           )
-        else defaults.copy(romHex = hex.toString)
+        case "wukong-v1" =>
+          (J2WukongSoc.clockHz, J2WukongSoc.sramBytes, J2WukongSoc.interruptSources)
+      }
+      val sramBytes = if (relocate) relocatedSram else defaultSram
+      val irqs = Seq("PIO", "SCIF_BRI", "SCIF_RXI", "CMT1", "SCIF_TXI", "CMT0", "SCIF_ERI") ++
+        defaultIrqs.filter(_.startsWith("I2C_")).reverse
       val boardHeader = Paths.get(s"../fpga/$board/board.h").toAbsolutePath.normalize
       val header      = out.resolve("board.h")
       val changes =
         if (relocate)
           Seq(
-            "J2_SCIF_BASE" -> config.scifBase,
-            "J2_CMT_BASE" -> config.cmtBase,
-            "J2_SPI_CONTROL_BASE" -> config.spiControlBase,
-            "J2_XIP_CACHE_CONTROL_BASE" -> config.xipCacheControlBase,
-            "J2_SCIF_FIFO_DEPTH" -> config.scifFifoDepth,
-            "J2_SRAM_BYTES" -> config.sramBytes
-          ) ++ config.interruptSources.zipWithIndex.map { case (name, index) =>
+            "J2_SCIF_BASE" -> relocatedScif,
+            "J2_CMT_BASE" -> relocatedCmt,
+            "J2_SPI_CONTROL_BASE" -> relocatedSpi,
+            "J2_XIP_CACHE_CONTROL_BASE" -> relocatedCache,
+            "J2_SCIF_FIFO_DEPTH" -> relocatedFifo,
+            "J2_SRAM_BYTES" -> sramBytes
+          ) ++ irqs.zipWithIndex.map { case (name, index) =>
             s"J2_IRQ_$name" -> index
           }
         else Seq.empty
@@ -115,7 +172,7 @@ class BoardSocSpec extends munit.FunSuite {
         Seq(
           prefix + "gcc",
           "-m2",
-          if (config.littleEndian) "-ml" else "-mb",
+          if (little) "-ml" else "-mb",
           "-Os",
           "-Wall",
           "-Wextra",
@@ -130,7 +187,7 @@ class BoardSocSpec extends munit.FunSuite {
           "-include",
           header.toString,
           "-DJ2_UART_BAUD=125000",
-          s"-Wl,--defsym=J2_SRAM_BYTES=${config.sramBytes}",
+          s"-Wl,--defsym=J2_SRAM_BYTES=${sramBytes}",
           "-T",
           "../sw/bootrom/boot.x",
           "../sw/bootrom/test/uart_irq_entry.S",
@@ -149,8 +206,8 @@ class BoardSocSpec extends munit.FunSuite {
       assertEquals(Seq("python3", "../tools/gen_verilog_rom.py", bin, hex.toString).!, 0)
       // Each configuration embeds different firmware; compile its memory image afresh.
       val compiled = SimConfig.withVerilator.disableCache
-        .withConfig(SpinalConfig(defaultClockDomainFrequency = FixedFrequency(config.clockHz Hz)))
-        .compile(new Probe(board, config))
+        .withConfig(SpinalConfig(defaultClockDomainFrequency = FixedFrequency(clockHz Hz)))
+        .compile(new Probe(board, hex.toString, little, relocate, irqs))
       for (seed <- Seq(1, 2, 3)) compiled.doSim(seed = seed) { dut =>
         dut.io.gpioInput         #= 0
         dut.io.uartRx            #= true
@@ -170,7 +227,7 @@ class BoardSocSpec extends munit.FunSuite {
         dut.clockDomain.deassertReset()
         dut.clockDomain.waitSampling(2)
         var received  = -1
-        val bitCycles = ((config.clockHz.toLong + 16L * 125000) / (32L * 125000) * 32).toInt
+        val bitCycles = ((clockHz.toLong + 16L * 125000) / (32L * 125000) * 32).toInt
         fork {
           waitUntil(dut.io.result.toInt == 2)
           dut.clockDomain.waitSampling(bitCycles)

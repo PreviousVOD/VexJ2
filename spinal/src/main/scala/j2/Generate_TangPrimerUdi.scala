@@ -7,9 +7,6 @@ import j2.vendor.anlogic.Eg4MemoryBackend
 object Generate_TangPrimerUdi extends App {
   require(args.isEmpty || args.sameElements(Array("--sim")), "expected no arguments or --sim")
   private val forFpga = args.isEmpty
-  private val socConfig = J2TangPrimerSoc
-    .config()
-    .copy(romHex = sys.env.getOrElse("J2_ROM_HEX", "../build/tang-primer-udi/rom/boot.hex"))
   private val output = sys.env.getOrElse(
     "J2_SPINAL_OUT",
     if (forFpga) "../build/tang-primer-udi/rtl" else "../build/tang-primer-udi/sim"
@@ -18,7 +15,10 @@ object Generate_TangPrimerUdi extends App {
   private val config  = backend.configure(Generate.config(output))
   config.generateVerilog(
     new J2TangPrimer(
-      socConfig,
+      romHex         = Generate.romHex("tang-primer-udi"),
+      littleEndian   = Generate.littleEndian,
+      clockHz        = Generate.clockHz(J2TangPrimerSoc.clockHz),
+      udiIdcode      = J2TangPrimerSoc.udiIdcode(),
       forFpga        = forFpga,
       usePll         = J2TangPrimerSoc.usePll(),
       udiEnabled     = true,

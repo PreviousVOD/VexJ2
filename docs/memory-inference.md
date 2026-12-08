@@ -1,9 +1,8 @@
 # Memory backends and FPGA inference
 
 Core and peripheral logic describes synchronous Spinal `Mem` and marks the
-boot ROM, microcode ROM and SRAM banks with `setTechnology(ramBlock)`. Neither
-`J2CoreConfig` nor `J2SocConfig` contains a backend selector. The core has no
-dependency on `j2.memory` or board-specific primitives.
+boot ROM, microcode ROM and SRAM banks with `setTechnology(ramBlock)`. Each
+board generator selects a memory backend when emitting RTL.
 
 `j2.memory.MemoryBackend` defines the generation-time policy contract for
 `SpinalConfig`. Its inferred implementation is vendor-independent;

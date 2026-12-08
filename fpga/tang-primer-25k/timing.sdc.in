@@ -8,7 +8,7 @@ set_input_delay -clock sdram_ck 8 -max [get_ports {sdram_dq[*]}]
 set_input_delay -clock sdram_ck 2 -min [get_ports {sdram_dq[*]}]
 # The reference-clock power-on counter asynchronously presets the three reset
 # synchronizer stages. Their shift path and the final reset fanout remain timed.
-set_false_path -from [get_clocks {sys_clk}] -to [get_pins {controller/release_stages_*_s0/PRESET}]
+set_false_path -from [get_clocks {sys_clk}] -to [get_pins {reset25k/release_stages_*_s0/PRESET}]
 # Mode 0 NOR: at the fastest setting SCK toggles once per SoC clock (31.25 ns).
 # Bound each FPGA leg of the read round trip. The XT25F64 adds up to 7.5 ns
 # from falling SCK to valid DQ, leaving 5.75 ns for board skew and margin.

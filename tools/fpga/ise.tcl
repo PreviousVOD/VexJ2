@@ -7,7 +7,7 @@ proc ise_tool {args} {
 }
 
 proc ise_synth {} {
-    global top rtl board_part work reports source_files
+    global top rtl board_part work reports source_files vhdl_sources
     fpga_hook board_prepare
     if {![info exists source_files]} { set source_files [list ${top}.v] }
     # XST resolves Verilog $readmemb paths against its working directory.
@@ -15,6 +15,12 @@ proc ise_synth {} {
         file copy -force $mem $work
     }
     set project [open ${top}.prj w]
+    if {[info exists vhdl_sources]} {
+        foreach entry $vhdl_sources {
+            lassign $entry library path
+            puts $project "vhdl $library \"$path\""
+        }
+    }
     foreach name $source_files { puts $project "verilog work \"[file join $rtl $name]\"" }
     close $project
     set script [open ${top}.xst w]

@@ -58,7 +58,7 @@ flowchart TB
 ```
 
 Each target composes the reusable CPU, bus and peripheral IP in its board package.
-`J2TangPrimer25K.config` supplies the 25K clock, RAM sizes, XIP partition,
+`J2TangPrimer25KSoc` supplies the 25K clock, RAM sizes, XIP partition,
 cache geometry and interrupt order. The Gowin wrapper connects the SoC to
 the Dock SDRAM controller and physical pins.
 
@@ -76,8 +76,8 @@ and `J2SCIF` modules use `J2_I2C_*`, `J2_CMT_*` and `J2_SCIF_*`.
 Register offsets, masks and register macros live in `sw/include/j2_<module>_regs.h`.
 Drivers with callable APIs also provide `j2_<module>.h`, which includes the register header.
 For example, `j2_intc.h` exposes the interrupt controller functions and `j2_intc_regs.h` defines its registers.
-Rebuild RTL and firmware after changing an address. `BoardConfigSpec` checks the
-header against the Scala config used for elaboration.
+Rebuild RTL and firmware after changing an address. `BoardFirmwareSpec` checks the
+header against the constants used by each board SoC.
 
 Each board's `interruptSources` sequence lists the source names in INTC index
 order. Its SoC connects the peripheral requests and sizes the CPU's private INTC
@@ -154,9 +154,7 @@ Rebuild firmware for these interfaces; old application binaries are incompatible
 
 ## Memory map
 
-These are the board profiles' current mappings. `J2SocConfig` configures the XIP
-base, range and physical flash offset, external-memory range, clock and UART.
-The board selects its external-memory window.
+Each board SoC defines its XIP window, flash offset, external-memory range, clock and UART mapping.
 
 | Region | Address range |
 |---|---:|
@@ -214,7 +212,7 @@ drive pins directly. Board-specific flash setup covers
 [Wukong's SF3](wukong-v1.md#integration-boundary).
 
 The shared XIP read cache defaults to 4 KiB, 32-byte lines and two ways (64 sets).
-Set `xipCacheBytes`, `xipCacheLineBytes` and `xipCacheWays` in the board’s Scala SoC config.
+Each board SoC constructs its own `J2ReadCacheConfig`.
 The reusable `J2ReadCache` module sits between the XIP AHB arbiter and
 the SPI controller, using a generic word-burst refill interface.
 `J2ReadCacheConfig` sets capacity, line size, way count, base address and mapped range; the

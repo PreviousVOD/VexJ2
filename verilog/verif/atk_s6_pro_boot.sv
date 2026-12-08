@@ -85,6 +85,16 @@ module DCM_CLKGEN #(parameter real CLKIN_PERIOD = 40.0,
     always #(CLKIN_PERIOD * CLKFX_DIVIDE / (2.0 * CLKFX_MULTIPLY)) CLKFX = !CLKFX;
 endmodule
 
+// Board boot simulation. reset-sim checks the EDK sequencer and the board wrapper.
+module atk_system_reset(input wire clk, reset_n, locked, output wire reset);
+    reg [7:0] startup = '1;
+    wire request = !reset_n || !locked;
+    always @(posedge clk or posedge request)
+        if (request) startup <= '1;
+        else startup <= startup >> 1;
+    assign reset = startup[0];
+endmodule
+
 module BUFG(input wire I, output wire O);
     assign O = I;
 endmodule

@@ -1,27 +1,43 @@
 package j2.board.wukong_v1
 
-import j2.bus.{J2AddressMap, J2Ahb, J2Apb, J2Biu}
+import j2.bus.{J2AddressMap, J2ReadCacheConfig, J2Ahb, J2Apb, J2Biu}
 import j2.bus.ahb5._
 import j2.bus.apb.Apb4Matrix
 import j2.core.{J2CoreConfig, J2Core}
 import j2.periph._
-import j2.soc.J2SocConfig
 import spinal.core._
 import spinal.lib._
 import spinal.lib.bus.misc.SizeMapping
 import spinal.lib.io.TriStateArray
 
 object J2WukongSoc {
-  val config: J2SocConfig = J2SocConfig(
-    littleEndian      = J2SocConfig.littleEndian(sys.env),
-    clockHz           = 72000000,
-    flashBytes        = 0x02000000L,
-    memoryBytes       = 0x10000000L,
-    interruptSources  = Seq("CMT0", "CMT1", "SCIF_ERI", "SCIF_RXI", "SCIF_TXI", "SCIF_BRI", "PIO"),
-    scifFifoDepth     = 4,
-    xipCacheBytes     = 8192,
-    xipCacheLineBytes = 32,
-    xipCacheWays      = 4
+  val clockHz: Int                = 72000000
+  val sramBytes: Int              = 32768
+  val memoryBase: BigInt          = J2Wukong.ddrBase
+  val memoryBytes: BigInt         = J2Wukong.ddrBytes
+  val xipBase: BigInt             = 0x10000000L
+  val xipBytes: BigInt            = 1 << 20
+  val flashOffset: BigInt         = 0
+  val scifFifoDepth: Int          = 4
+  val scifBase: BigInt            = 0x40001000L
+  val spiControlBase: BigInt      = 0x40002000L
+  val cmtBase: BigInt             = 0x40003000L
+  val xipCacheControlBase: BigInt = 0x40004000L
+  val interruptSources: Seq[String] = Seq(
+    "CMT0",
+    "CMT1",
+    "SCIF_ERI",
+    "SCIF_RXI",
+    "SCIF_TXI",
+    "SCIF_BRI",
+    "PIO"
+  )
+  val xipCache: J2ReadCacheConfig = J2ReadCacheConfig(
+    cacheBytes  = 8192,
+    ways        = 4,
+    lineBytes   = 32,
+    baseAddress = xipBase,
+    rangeBytes  = xipBytes
   )
 }
 
@@ -40,17 +56,27 @@ abstract class J2WukongSocBase extends Component {
 }
 
 /** Complete wukong-v1 SoC. Memory and peripheral composition are owned by this board. */
-final class J2WukongSoc(config: J2SocConfig) extends J2WukongSocBase {
+final class J2WukongSoc(
+    romHex: String,
+    littleEndian: Boolean,
+    sramBytes: Int = J2WukongSoc.sramBytes,
+    scifFifoDepth: Int = J2WukongSoc.scifFifoDepth,
+    scifBase: BigInt = J2WukongSoc.scifBase,
+    cmtBase: BigInt = J2WukongSoc.cmtBase,
+    spiControlBase: BigInt = J2WukongSoc.spiControlBase,
+    xipCacheControlBase: BigInt = J2WukongSoc.xipCacheControlBase,
+    interruptSources: Seq[String] = J2WukongSoc.interruptSources
+) extends J2WukongSocBase {
   private val romMapping    = SizeMapping(0x00000000L, 0x00008000L)
-  private val sramMapping   = SizeMapping(0x00008000L, config.sramBytes)
-  private val flashMapping  = SizeMapping(config.xipBase, config.xipBytes)
-  private val memoryMapping = SizeMapping(config.memoryBase, config.memoryBytes)
+  private val sramMapping   = SizeMapping(0x00008000L, sramBytes)
+  private val flashMapping  = SizeMapping(J2WukongSoc.xipBase, J2WukongSoc.xipBytes)
+  private val memoryMapping = SizeMapping(J2WukongSoc.memoryBase, J2WukongSoc.memoryBytes)
   private val apbMappings = Seq(
     SizeMapping(J2AddressMap.pioBase, 0x1000), // GPIO
-    SizeMapping(config.scifBase, 0x1000),
-    SizeMapping(config.spiControlBase, 0x1000), // Application flash control
-    SizeMapping(config.cmtBase, 0x1000),
-    SizeMapping(config.xipCacheControlBase, 0x1000) // XIP cache control
+    SizeMapping(scifBase, 0x1000),
+    SizeMapping(spiControlBase, 0x1000), // Application flash control
+    SizeMapping(cmtBase, 0x1000),
+    SizeMapping(xipCacheControlBase, 0x1000) // XIP cache control
   )
   require(!SizeMapping.verifyOverlapping(apbMappings), "board peripheral windows overlap")
   // One BIU owns this board's peripheral domain; unmapped APB addresses fault.
@@ -59,17 +85,17 @@ final class J2WukongSoc(config: J2SocConfig) extends J2WukongSocBase {
   private val peripheralMapping = SizeMapping(peripheralStart, peripheralEnd - peripheralStart)
 
   private val cpu = new J2Core(
-    J2CoreConfig(exposeDebug = false, interruptCount = config.interruptSources.size)
+    J2CoreConfig(exposeDebug = false, interruptCount = interruptSources.size)
   )
-  cpu.io.littleEndian := Bool(config.littleEndian)
+  cpu.io.littleEndian := Bool(littleEndian)
   cpu.io.resetRequest := False
   cpu.io.resetVector  := 0
-  private val rom   = new J2Rom(config.romHex)
-  private val sram  = new J2Sram(config.sramBytes)
-  private val uart  = new J2SCIF(config.scifFifoDepth)
+  private val rom   = new J2Rom(romHex)
+  private val sram  = new J2Sram(sramBytes)
+  private val uart  = new J2SCIF(scifFifoDepth)
   private val cmt   = new J2CMT
   private val pio   = new J2PIO
-  private val flash = new J2CachedSpiFlash(config.xipCache, config.flashOffset)
+  private val flash = new J2CachedSpiFlash(J2WukongSoc.xipCache, J2WukongSoc.flashOffset)
   private val matrix = new Ahb5RoutingMatrix(
     J2Ahb.config,
     managerCount = 2,
@@ -102,7 +128,7 @@ final class J2WukongSoc(config: J2SocConfig) extends J2WukongSocBase {
   J2Apb.connect(peripheralBus.io.outputs(3), cmt.io.bus)
   J2Apb.connect(peripheralBus.io.outputs(4), flash.io.cacheControl)
 
-  // This board owns the physical requests; properties define their firmware-visible order.
+  // Connect the physical requests in firmware-visible vector order.
   private val interruptSignals = Map(
     "CMT0" -> cmt.io.interrupt(0),
     "CMT1" -> cmt.io.interrupt(1),
@@ -113,10 +139,10 @@ final class J2WukongSoc(config: J2SocConfig) extends J2WukongSocBase {
     "PIO" -> pio.io.interrupt
   )
   require(
-    config.interruptSources.toSet == interruptSignals.keySet,
+    interruptSources.size == interruptSignals.size && interruptSources.toSet == interruptSignals.keySet,
     "board interruptSources must name every connected request exactly once"
   )
-  for ((name, index) <- config.interruptSources.zipWithIndex)
+  for ((name, index) <- interruptSources.zipWithIndex)
     cpu.io.interrupts(index) := interruptSignals(name)
   cpu.io.nmi                 := True
   uart.io.uart.rxd           := io.uartRx
