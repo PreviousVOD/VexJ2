@@ -327,6 +327,12 @@ _macwval2: ! R5
  .word 0xffff
 
 _macwmach: ! R6
+ ! The original J-Core sets MACH bit 0 on overflow. SH-2 preserves MACH.
+ .ifdef J2_REFERENCE_MAC
+ .set MACW_OVERFLOW_BIT, 1
+ .else
+ .set MACW_OVERFLOW_BIT, 0
+ .endif
  .long 0x00000000
 
  .long 0x00000000
@@ -352,11 +358,11 @@ _macwmach: ! R6
  .long 0x00000000
  .long 0xffffffff
 
- .long 0x00000001
+ .long 0x00000000 | MACW_OVERFLOW_BIT
  .long 0xffffffff
 
- .long 0x00000007
- .long 0x0000000b
+ .long 0x00000006 | MACW_OVERFLOW_BIT
+ .long 0x0000000a | MACW_OVERFLOW_BIT
 
 _macwmacl: ! R7
  .long 0x00000000

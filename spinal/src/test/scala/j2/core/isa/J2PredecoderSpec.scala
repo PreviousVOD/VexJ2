@@ -12,20 +12,16 @@ class J2PredecoderSpec extends munit.FunSuite {
     )
   }
 
-  test("delay-slot PC modifications match the reference rule") {
+  test("legal instructions forbidden in a delay slot match REJ09B0171 section 6") {
+    val forbidden = Set("BF", "BT", "BRA", "BSR", "JMP", "JSR", "RTS", "RTE",
+      "TRAPA", "BF/S", "BT/S", "BRAF", "BSRF")
     for (instruction <- 0 to 0xffff) {
-      val code = instruction
-      val expected =
-        ((code >>> 12) == 0 && ((code >>> 2) & 3) == 0 && (code & 1) != 0) ||
-          ((code >>> 14) == 2 && ((code >>> 11) & 3) == 1 && (code & 0x100) != 0) ||
-          ((code >>> 13) == 5) ||
-          ((code & 0x8000) != 0 && ((code >>> 8) & 0x3f) == 3) ||
-          ((code & 0x8000) == 0 && ((code >>> 12) & 3) == 0 && (code & 0x1f) == 0x0b)
-      assertEquals(
-        J2PredecodeEntry.isDelaySlotIllegal(instruction),
-        expected,
-        f"0x$instruction%04x"
-      )
+      J2Isa.decode(instruction) match {
+        case J2DecodeResult.Legal(opcode) =>
+          assertEquals(J2PredecodeEntry.isDelaySlotIllegal(instruction),
+            forbidden(opcode.name.takeWhile(_ != ' ')), f"0x$instruction%04x")
+        case _ => // A reserved encoding is illegal in every slot.
+      }
     }
   }
 

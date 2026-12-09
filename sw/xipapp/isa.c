@@ -1,18 +1,23 @@
 #include <stdint.h>
 
 /* App */
+#include "isa.h"
 #include "j2_scif.h"
 
 extern const uint32_t isa_atomic_begin[], isa_atomic_end[];
 extern uint32_t       isa_pc_relative(void);
-extern int  isa_bad_mach(volatile uint32_t *), isa_bad_macl(volatile uint32_t *), isa_bad_sr(volatile uint32_t *);
-extern int  isa_forward(volatile uint32_t *), isa_mul_pipeline(volatile uint32_t *);
-extern int  isa_fetch_call(uint32_t, volatile uint32_t *);
-extern void isa_macl(volatile uint32_t *), isa_macw(volatile uint32_t *);
-extern int  isa_bad_long(volatile uint32_t *), isa_bad_word(volatile uint32_t *);
-extern int  isa_bad_store_long(volatile uint32_t *), isa_bad_store_word(volatile uint32_t *);
-extern int  isa_bad_postinc(volatile uint32_t *), isa_bus_error(volatile uint32_t *);
-extern int  isa_delay_fault(volatile uint32_t *), isa_fetch_error(volatile uint32_t *);
+extern int      isa_bad_mach(volatile uint32_t *), isa_bad_macl(volatile uint32_t *), isa_bad_sr(volatile uint32_t *);
+extern int      isa_forward(volatile uint32_t *), isa_mul_pipeline(volatile uint32_t *);
+extern int      isa_fetch_call(uint32_t, volatile uint32_t *);
+extern void     isa_macl(volatile uint32_t *), isa_macw(volatile uint32_t *);
+extern int      isa_bad_long(volatile uint32_t *), isa_bad_word(volatile uint32_t *);
+extern int      isa_bad_store_long(volatile uint32_t *), isa_bad_store_word(volatile uint32_t *);
+extern int      isa_bad_postinc(volatile uint32_t *), isa_bus_error(volatile uint32_t *);
+extern int      isa_delay_fault(volatile uint32_t *), isa_fetch_error(volatile uint32_t *);
+extern int      isa_branches(void);
+extern void     isa_trapa(volatile uint32_t *);
+extern uint32_t isa_slot_word(void), isa_slot_mova(void);
+extern const uint32_t isa_slot_literal;
 
 volatile uint32_t isa_context[16];
 static uint32_t   sram_code[16];
@@ -28,6 +33,14 @@ static int failure(const char *name, uint32_t actual, uint32_t expected) {
     uart_tx('\n');
 
     return 0;
+}
+
+int isa_case_failure(const char *name, uint16_t opcode, uint32_t actual, uint32_t expected) {
+    uart_puts("Opcode ");
+    uart_hex(opcode, 4);
+    uart_tx(' ');
+
+    return failure(name, actual, expected);
 }
 
 static int atomics(uint32_t code, uint32_t data) {
@@ -136,16 +149,16 @@ static int multiply(void) {
         }
 
         if (p[7] != (uint32_t)&p[3]) {
-            return failure("MAC.L postincrement", p[7], (uint32_t)&p[3]);
+            return failure("MAC.L Rm postincrement", p[7], (uint32_t)&p[3]);
         }
 
         if (p[8] != (uint32_t)&p[4]) {
-            return failure("MAC.L postincrement", p[7], (uint32_t)&p[3]);
+            return failure("MAC.L Rn postincrement", p[8], (uint32_t)&p[4]);
         }
     }
     static const uint32_t words[][5] = {{0, 0x80000000, 0x7fff0000, 0x12345678, 0xc0008000},
-                                        {0x7fffffff, 0x00010000, 0x00010000, 0x12345679, 0x7fffffff},
-                                        {0x80000000, 0xffff0000, 0x00010000, 0x12345679, 0x80000000}};
+                                        {0x7fffffff, 0x00010000, 0x00010000, 0x12345678, 0x7fffffff},
+                                        {0x80000000, 0xffff0000, 0x00010000, 0x12345678, 0x80000000}};
     for (i = 0; i < 3; ++i) {
         p[0] = 0x12345678;
         p[1] = words[i][0];
@@ -154,7 +167,7 @@ static int multiply(void) {
         p[4] = 0xf2;
         isa_macw(p);
         if (p[5] != words[i][3]) {
-            return failure("MAC.W", p[6], words[i][4]);
+            return failure("MAC.W MACH", p[5], words[i][3]);
         }
 
         if (p[6] != words[i][4]) {
@@ -162,11 +175,11 @@ static int multiply(void) {
         }
 
         if (p[7] != (uint32_t)&p[2] + 2) {
-            return failure("MAC.W postincrement", p[7], (uint32_t)&p[2] + 2);
+            return failure("MAC.W Rm postincrement", p[7], (uint32_t)&p[2] + 2);
         }
 
         if (p[8] != (uint32_t)&p[3] + 2) {
-            return failure("MAC.W postincrement", p[7], (uint32_t)&p[2] + 2);
+            return failure("MAC.W Rn postincrement", p[8], (uint32_t)&p[3] + 2);
         }
     }
 
@@ -174,20 +187,23 @@ static int multiply(void) {
 }
 
 static int faults(void) {
-    typedef int (*test_fn)(volatile uint32_t *);
-    static const test_fn tests[] = {isa_bad_long,    isa_bad_word,  isa_bad_store_long, isa_bad_store_word,
-                                    isa_bad_postinc, isa_bus_error, isa_delay_fault,    isa_fetch_error,
-                                    isa_bad_mach,    isa_bad_macl,  isa_bad_sr,         isa_fetch_error};
-    volatile uint32_t   *p       = isa_context;
-    unsigned             i, j;
+    static const struct {
+        int (*run)(volatile uint32_t *);
+        uint32_t address;
+    } tests[]            = {{isa_bad_long, 0x9001},       {isa_bad_word, 0x9001},        {isa_bad_store_long, 0x9001},
+                            {isa_bad_store_word, 0x9001}, {isa_bad_postinc, 0x9001},     {isa_bus_error, 0x20000000},
+                            {isa_delay_fault, 0x9001},    {isa_fetch_error, 0x20000000}, {isa_bad_mach, 0x9001},
+                            {isa_bad_macl, 0x9001},       {isa_bad_sr, 0x9001},          {isa_fetch_error, 0x9001}};
+    volatile uint32_t *p = isa_context;
+    unsigned           i, j;
     for (i = 0; i < sizeof(tests) / sizeof(tests[0]); ++i) {
         for (j = 0; j < 8; ++j) {
             p[j] = 0;
         }
         p[5]              = (uint32_t)&p[6];
-        p[6]              = (i == 5 || i == 7) ? 0x20000000 : 0x9001;
-        int      result   = tests[i](p);
-        uint32_t expected = (i == 7 || i == 11) ? p[6] : p[0];
+        p[6]              = tests[i].address;
+        int      result   = tests[i].run(p);
+        uint32_t expected = tests[i].run == isa_fetch_error ? p[6] : p[0];
         if (p[1] != expected) {
             return failure("exception PC", p[1], expected);
         }
@@ -197,7 +213,7 @@ static int faults(void) {
         }
 
         if (p[4] != 1) {
-            return failure("exception vector/count", p[3], 9);
+            return failure("exception count", p[4], 1);
         }
 
         if ((p[2] & 0xf0) != 0xf0) {
@@ -232,7 +248,7 @@ static int removed_extensions(void) {
         }
 
         if (p[4] != 1) {
-            return failure("removed extension vector/count", p[3], vector);
+            return failure("removed extension count", p[4], 1);
         }
 
         if (p[1] != p[5]) {
@@ -244,7 +260,82 @@ static int removed_extensions(void) {
         }
 
         if ((p[2] & 0xf0) != 0xf0) {
-            return failure("removed extension state", result, 77);
+            return failure("removed extension saved SR", p[2] & 0xf0, 0xf0);
+        }
+    }
+
+    return 1;
+}
+
+static int branches_and_traps(void) {
+    if (isa_branches()) {
+        return failure("branch target, link or delay slot", 1, 0);
+    }
+
+    uint32_t word = isa_slot_word();
+    if (word != 0xffffff81) {
+        return failure("MOV.W delay-slot PC", word, 0xffffff81);
+    }
+
+    uint32_t address = isa_slot_mova();
+    if (address != (uintptr_t)&isa_slot_literal) {
+        return failure("MOVA delay-slot PC", address, (uintptr_t)&isa_slot_literal);
+    }
+
+    volatile uint32_t *p = isa_context;
+    p[4]                 = 0;
+    isa_trapa(p);
+    if (p[3] != 32) {
+        return failure("TRAPA vector", p[3], 32);
+    }
+
+    if (p[4] != 1) {
+        return failure("TRAPA count", p[4], 1);
+    }
+
+    if (p[1] != p[0]) {
+        return failure("TRAPA return PC", p[1], p[0]);
+    }
+
+    if (p[2] != 0x3f3) {
+        return failure("TRAPA stacked SR", p[2], 0x3f3);
+    }
+
+    if (p[5] != 0x3f3) {
+        return failure("RTE restored SR", p[5], 0x3f3);
+    }
+
+    if (p[6] != p[7]) {
+        return failure("RTE restored R15", p[7], p[6]);
+    }
+
+    if (p[8] != 1) {
+        return failure("RTE delay-slot T", p[8], 1);
+    }
+
+    if (p[9] != p[6] - 8) {
+        return failure("TRAPA frame R15", p[9], p[6] - 8);
+    }
+
+    /* Section 6 lists thirteen legal instructions forbidden in a delay slot. */
+    static const uint16_t forbidden[] = {0x8b00, 0x8900, 0xa000, 0xb000, 0x442b, 0x440b, 0x000b,
+                                         0x002b, 0xc320, 0x8f00, 0x8d00, 0x0423, 0x0403};
+    for (unsigned i = 0; i < sizeof(forbidden) / sizeof(forbidden[0]); ++i) {
+        sram_code[0] = halfword_pair(0xa0020000 | forbidden[i]);
+        sram_code[1] = halfword_pair(0x000b0009);
+        sram_code[2] = halfword_pair(0x000b0009);
+        p[4]         = 0;
+        isa_fetch_call((uintptr_t)sram_code, p);
+        if (p[3] != 6) {
+            return isa_case_failure("slot vector", forbidden[i], p[3], 6);
+        }
+
+        if (p[4] != 1) {
+            return isa_case_failure("slot count", forbidden[i], p[4], 1);
+        }
+
+        if (p[1] != (uintptr_t)&sram_code[2]) {
+            return isa_case_failure("slot saved PC", forbidden[i], p[1], (uintptr_t)&sram_code[2]);
         }
     }
 
@@ -252,6 +343,21 @@ static int removed_extensions(void) {
 }
 
 int isa_test(void) {
+    if (!isa_integer()) {
+        return 0;
+    }
+
+    uart_puts("ISA integer and flags passed\n");
+    if (!isa_addressing()) {
+        return 0;
+    }
+
+    uart_puts("ISA addressing and control passed\n");
+    if (!branches_and_traps()) {
+        return 0;
+    }
+
+    uart_puts("ISA branch and trap passed\n");
     if (!atomics((uintptr_t)sram_code, (uintptr_t)&sram_atomic_word)) {
         return 0;
     }

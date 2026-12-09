@@ -57,8 +57,12 @@ final class J2DebugPlugin(enabled: Boolean, idcode: BigInt)
       p.hold := False; p.mode := False; p.resetHold := False; p.wake := False; p.reload := False
     }
     p.restart        := False
-    p.redirect.valid := False; p.redirect.payload := 0
-    p.swap.valid     := False; p.swap.payload     := 0
+    p.redirect.valid := False
+    p.swap.valid     := False
+    if (!enabled) {
+      p.redirect.payload := 0
+      p.swap.payload := 0
+    }
     if (enabled) {
       val u         = transport.io
       val ext       = host[J2ExternalService]
@@ -73,14 +77,16 @@ final class J2DebugPlugin(enabled: Boolean, idcode: BigInt)
       val state     = Reg(UInt(4 bits)) init 0
       val slots     = Reg(UInt(3 bits)) init 0
       val mode      = RegInit(False)
-      val returning = RegInit(False)
       val error     = RegInit(False)
       val savedPc   = Reg(UInt(32 bits)) init 0
       val savedSr   = Reg(UInt(32 bits)) init 0
       val savedSp   = Reg(UInt(32 bits)) init 0
-      val resumePc  = Reg(UInt(32 bits)) init 0
-      val entryPc   = Reg(UInt(32 bits)) init 0
-      val entrySp   = Reg(UInt(32 bits)) init 0
+      // The vector checks below bound both temporaries to ASE RAM. SP may be one past its end.
+      val offsetBits: Int        = log2Up(J2Ppb.aseMemory.size)
+      val entryPcHalfwords: UInt = Reg(UInt((offsetBits - 1) bits)) init 0
+      val entrySpWords: UInt     = Reg(UInt((offsetBits - 1) bits)) init 0
+      val entryPc: UInt = U(J2Ppb.aseMemory.base, 32 bits) + (entryPcHalfwords << 1)
+      val entrySp: UInt = U(J2Ppb.aseMemory.base, 32 bits) + (entrySpWords << 2)
       // States: idle, drain, read PC/wait, read SP/wait, save R0/wait,
       // swap/redirect, load first opcode, redirect prefetch, wait prefetch, fatal (15).
       val ubc      = host[j2.core.ubc.J2UbcService]
@@ -99,7 +105,10 @@ final class J2DebugPlugin(enabled: Boolean, idcode: BigInt)
       p.breakBefore := appBoundary && f.legal && ubc.aseBeforePc
       val ubcBreak = p.breakBefore || (appBoundary && slotHit)
       val start = ubcBreak || (idleBoundary && ((u.pending && !mode) || isReturn))
-      val target = Mux(returning, savedPc, entryPc)
+      val target = Mux(mode, savedPc, entryPc)
+      p.swap.payload := Mux(mode, savedSp, entrySp).asBits ## savedSr.asBits ## (target + 2).asBits
+      // The swap sets the architectural PC to target + 2 before the second fetch.
+      p.redirect.payload := Mux(state === 10, pc.pc, target)
       p.hold        := state =/= 0 || start
       p.mode        := mode; p.resetHold := u.resetHold
       p.wake        := p.hold || u.pending
@@ -118,7 +127,7 @@ final class J2DebugPlugin(enabled: Boolean, idcode: BigInt)
       u.accepted     := False
       u.savedPc      := savedPc; u.savedSr := savedSr; u.savedSp := savedSp
       u.access.valid := False
-      u.access.payload.offset := 0; u.access.payload.write := False; u.access.payload.data := 0
+      u.access.payload.offset := 0; u.access.payload.write := False
       p.savedPc               := savedPc
       when(u.contextWrite.valid) {
         switch(u.contextWrite.payload.offset) {
@@ -138,18 +147,19 @@ final class J2DebugPlugin(enabled: Boolean, idcode: BigInt)
         when(srFromRegister || srFromMemory)(savedSr := pc.nextStatus.asUInt)
       }
       when(start) {
-        state    := 1; slots          := 0; returning := isReturn; resumePc := f.pc
+        state    := 1; slots := 0
         ubcEntry := ubcBreak; slotHit := False
       }
       when(state === 1) {
         when(s.advance && slots =/= 5)(slots := slots + 1)
         when(slots === 5 && !m.active && !f.active && !m.locked && !mul.busy) {
           when(t.internalFault)(state := 0)
-            .elsewhen(returning) {
+            .elsewhen(mode) {
               when(savedPc(0)) { error := True; state := 15 }
                 .otherwise(state := 8)
             } otherwise {
-            savedPc    := resumePc; savedSr := pc.status.asUInt; savedSp := r.sp
+            // Fetch holds the unissued instruction PC throughout the drain.
+            savedPc    := f.pc; savedSr := pc.status.asUInt; savedSp := r.sp
             u.accepted := True; state       := 2
           }
         }
@@ -160,10 +170,12 @@ final class J2DebugPlugin(enabled: Boolean, idcode: BigInt)
       }
       val littleEndian: Bool = host[J2ResetService].reset.littleEndian
       val vectorValue: UInt  = J2Endian.convert(u.response.payload.data, littleEndian).asUInt
+      // Only the R0 spill writes data. Vector reads ignore the write-data bus.
+      u.access.payload.data := J2Endian.convert(r.r0.asBits, littleEndian)
       when(state === 3 && u.response.valid) {
         when(u.response.payload.error || vectorValue(0) || !J2Ppb.aseMemory.hit(vectorValue)) {
           error := True; state := 15
-        } otherwise { entryPc := vectorValue; state := 4 }
+        } otherwise { entryPcHalfwords := vectorValue(offsetBits - 1 downto 1); state := 4 }
       }
       when(state === 4) {
         u.access.valid := True; u.access.payload.offset := 4
@@ -175,12 +187,11 @@ final class J2DebugPlugin(enabled: Boolean, idcode: BigInt)
             vectorValue <= J2Ppb.aseMemory.base || vectorValue > J2Ppb.aseMemory.base + J2Ppb.aseMemory.size
         ) {
           error := True; state := 15
-        } otherwise { entrySp := vectorValue; state := 6 }
+        } otherwise { entrySpWords := (vectorValue - J2Ppb.aseMemory.base)(offsetBits downto 2); state := 6 }
       }
       when(state === 6) {
         u.access.valid         := True; u.access.payload.offset := 0x40
         u.access.payload.write := True
-        u.access.payload.data  := J2Endian.convert(r.r0.asBits, littleEndian)
         when(u.access.fire)(state := 7)
       }
       when(state === 7 && u.response.valid) {
@@ -189,17 +200,12 @@ final class J2DebugPlugin(enabled: Boolean, idcode: BigInt)
       }
       when(state === 8) {
         p.swap.valid := True
-        p.swap.payload := Mux(
-          returning,
-          savedSp.asBits ## savedSr.asBits ## (savedPc + 2).asBits,
-          entrySp.asBits ## savedSr.asBits ## (entryPc + 2).asBits
-        )
-        p.redirect.valid := True; p.redirect.payload := target
-        mode             := !returning; state        := 9
+        p.redirect.valid := True
+        mode := !mode; state := 9
       }
       when(state === 9 && f.loaded)(state := 10)
       when(state === 10) {
-        p.redirect.valid := True; p.redirect.payload := target + 2; state := 11
+        p.redirect.valid := True; state := 11
       }
       when(state === 11 && !f.active && f.pending) {
         p.restart := True; state := 0

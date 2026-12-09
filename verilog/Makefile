@@ -41,9 +41,9 @@ test: $(BUILD)/Vj2_tang_primer
 
 xip-test: $(XIP_BUILD)/Vj2_tang_primer $(XIP_IMAGE)
 	cp $(XIP_IMAGE) $(XIP_BUILD)/flash.bin
-	cd $(XIP_BUILD) && ./Vj2_tang_primer flash.bin --max-cycles 200000000
-	cd $(XIP_BUILD) && ./Vj2_tang_primer flash.bin --cold-boot --max-cycles 200000000
-	cd $(XIP_BUILD) && ./Vj2_tang_primer flash.bin --loader --cold-boot --max-cycles 300000000
+	cd $(XIP_BUILD) && ./Vj2_tang_primer flash.bin
+	cd $(XIP_BUILD) && ./Vj2_tang_primer flash.bin --cold-boot
+	cd $(XIP_BUILD) && ./Vj2_tang_primer flash.bin --loader --cold-boot
 
 $(BUILD)/Vj2_tang_primer: Makefile verif/j2_tang_primer_sim.cpp $(TEST_TOP) $(ROM) $(SDRAM_SIM) $(GPIO_PAD_SIM)
 	mkdir -p $(BUILD)
@@ -55,7 +55,7 @@ $(BUILD)/Vj2_tang_primer: Makefile verif/j2_tang_primer_sim.cpp $(TEST_TOP) $(RO
 		-CFLAGS "-O2 -DCLKRATE_HZ=$(J2_CLOCK_HZ)" \
 		$(TEST_SOC_SRC) $(ROOT)/verilog/verif/j2_tang_primer_sim.cpp
 
-$(XIP_BUILD)/Vj2_tang_primer: Makefile verif/j2_xip_sim.cpp $(TOP) $(XIP_ROM) $(XIP_IMAGE) $(SDRAM_SIM) $(GPIO_PAD_SIM) \
+$(XIP_BUILD)/Vj2_tang_primer: Makefile verif/j2_xip_sim.cpp verif/isa_coverage.sv $(TOP) $(XIP_ROM) $(XIP_IMAGE) $(SDRAM_SIM) $(GPIO_PAD_SIM) \
 		$(FLASHSIM_DIR)/flashsim.cpp $(FLASHSIM_DIR)/flashsim.h
 	mkdir -p $(XIP_BUILD)
 	cp $(XIP_ROM) $(XIP_BUILD)/j2_validation_rom.hex
@@ -65,7 +65,7 @@ $(XIP_BUILD)/Vj2_tang_primer: Makefile verif/j2_xip_sim.cpp $(TOP) $(XIP_ROM) $(
 		--top-module j2_tang_primer -Mdir $(XIP_BUILD)/obj \
 		-o ../Vj2_tang_primer \
 		-CFLAGS "-O2 -DCLKRATE_HZ=$(J2_CLOCK_HZ) -I$(FLASHSIM_DIR)" \
-		$(SOC_SRC) $(ROOT)/verilog/verif/j2_xip_sim.cpp \
+		$(SOC_SRC) +1800-2017ext+sv $(ROOT)/verilog/verif/isa_coverage.sv $(ROOT)/verilog/verif/j2_xip_sim.cpp \
 		$(FLASHSIM_DIR)/flashsim.cpp
 
 $(TEST_TOP): $(SCALA_SRC) $(SPINAL_RESOURCES) $(SPINAL_BUILD) $(ROM)

@@ -64,6 +64,7 @@ The ATK 超越者PRO X16 board builds with [Xilinx ISE 14.7 using `BOARD=atk-s6-
 |---|---|
 | CPU ownership, services and timing contracts | [CPU architecture](docs/cpu-architecture.md) |
 | SH-2 stages, instruction issue, MUL/MAC and fetch | [SH-2 pipeline](docs/sh2-pipeline.md) |
+| SH-2 manual review, open findings and instruction coverage | [SH-2 core review](docs/isa/sh2-core-review.md) |
 | Bus matrix, memory map, cache, boot images and registers | [SoC reference](docs/soc.md) |
 | Cache geometry, refill and invalidation | [Read cache](docs/cache.md) |
 | Generic AHB5 interfaces, interconnects and arbiters | [AHB5 IP library](docs/ahb5.md) |

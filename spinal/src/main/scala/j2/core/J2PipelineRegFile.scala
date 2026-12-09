@@ -24,6 +24,7 @@ final class J2PipelineRegFile(udiEnabled: Boolean = false) extends Component {
   val io: Io = new Io
   class Io extends Bundle {
     val debugSp: Flow[UInt]     = if (udiEnabled) slave(Flow(UInt(32 bits))) else null
+    val committedSp: UInt       = if (udiEnabled) out UInt (32 bits) else null
     val sp: UInt                = out UInt (32 bits)
     val slot: Bool              = in Bool ()
     val readX: UInt             = in UInt (5 bits)
@@ -70,6 +71,7 @@ final class J2PipelineRegFile(udiEnabled: Boolean = false) extends Component {
   }
 
   if (udiEnabled) {
+    io.committedSp := registers(15)
     when(io.debugSp.valid)(registers(15) := io.debugSp.payload)
   }
   when(ClockDomain.current.isResetActive) {

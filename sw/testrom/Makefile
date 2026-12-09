@@ -51,7 +51,10 @@ $(OUT)/tests/%.s: $(SRC)/tests/%.s Makefile
 	    -e 's/^(_ppass[0-9]*_value:) .long 0x000000([0-9a-fA-F]{2})$$/\1 .byte $(TESTROM_PIO_BYTES)/' $< > $@
 $(OUT)/tests/%.o: $(OUT)/tests/%.s Makefile
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(AS_ENDIAN) -Wa,-isa=sh2 -c $< -o $@
+	$(CC) $(CFLAGS) $(AS_ENDIAN) $(TEST_ASFLAGS) -Wa,-isa=sh2 -c $< -o $@
+ifeq ($(REFERENCE_MAC),1)
+$(OUT)/tests/testmacw.o $(OUT)/tests/testmacl.o $(OUT)/tests/testmul.o: TEST_ASFLAGS := -Wa,--defsym,J2_REFERENCE_MAC=1
+endif
 
 $(OUT)/main.elf: $(OBJS) Makefile $(SRC)/startup/sh32.x
 	$(CC) $(LDFLAGS) $(filter %.o,$^) -lgcc -o $@

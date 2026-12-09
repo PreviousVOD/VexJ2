@@ -161,7 +161,9 @@ final class J2FetchPlugin(masterId: Int = 0, udiEnabled: Boolean = false)
     when(debug.redirect.valid) {
       a.address   := debug.redirect.payload
       a.active    := True; a.addressSent := False; a.pending   := False
-      a.wordValid := False; a.fault      := False; a.nextFault := False
+      a.wordValid := False; a.nextFault := False
+      // Only the first redirect discards the old instruction. The second prefetches its successor.
+      when(debug.swap.valid)(a.fault := False)
     }
     when(t.halted)(a.active := False)
   }

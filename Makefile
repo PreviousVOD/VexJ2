@@ -24,6 +24,7 @@ COREMARK_RESULTS ?= build$(ENDIAN_DIR)/coremark/$(BOARD)/$(COREMARK_LABEL)
 SIMTESTS := $(CURDIR)/build$(ENDIAN_DIR)/sw/simtests/rte.bin $(CURDIR)/build$(ENDIAN_DIR)/sw/simtests/interrupts.bin
 REFSRC := reference/soc_top/components/cpu/cpu2j0_pkg.vhd
 REF_BUILD := $(CURDIR)/build/ref_microcode
+REF_TESTROM := $(REF_BUILD)/testrom/main.bin
 REF_VERILOG := $(REF_BUILD)/j2_cpu_flat.v
 REF_SIM := $(REF_BUILD)/Vref_cpu
 REF_SIM_SRC := verilog/verif/ref_cpu.cpp
@@ -75,8 +76,8 @@ $(TOOL_SH_GCC): check-sh-toolchain-config
 
 spinal-test spinal-generate: $(TOOL_SBT)
 spinal-microcode-verif reference-verif: $(TOOL_VERILATOR)
-$(TESTROM) $(TESTROM16550): fpga/$(BOARD)/board.h
-$(TESTROM) $(TESTROM16550) $(SIMTESTS): $(TOOL_SH_GCC)
+$(TESTROM) $(TESTROM16550) $(REF_TESTROM): fpga/$(BOARD)/board.h
+$(TESTROM) $(TESTROM16550) $(REF_TESTROM) $(SIMTESTS): $(TOOL_SH_GCC)
 
 spinal-test: microcode-data
 	cd $(SPINAL_DIR) && $(SBT) -batch test
@@ -121,9 +122,12 @@ $(MICROCODE_MIF): $(REFSRC) tools/gen_microcode_data.py
 microcode-data: $(MICROCODE_HEX) $(MICROCODE_PREDECODE)
 microcode-mif: $(MICROCODE_MIF)
 
-$(TESTROM): $(REFSRC) sw/testrom/Makefile sw/testrom/pio_compat.h sw/include/j2_pio_regs.h \
+$(TESTROM) $(REF_TESTROM): $(REFSRC) sw/testrom/Makefile sw/testrom/pio_compat.h sw/include/j2_pio_regs.h \
 		$(wildcard sw/testrom/original/*.c sw/testrom/original/*.h sw/testrom/original/tests/*.s sw/testrom/original/startup/*.x)
+$(TESTROM):
 	$(MAKE) -C sw/testrom
+$(REF_TESTROM):
+	$(MAKE) -C sw/testrom OUT=$(REF_BUILD)/testrom REFERENCE_MAC=1
 
 $(TESTROM16550): $(REFSRC) sw/testrom/Makefile sw/testrom/pio_compat.h sw/include/j2_pio_regs.h sw/testrom/uart16550.c sw/bootrom/uart.c sw/include/j2_scif.h sw/include/j2_scif_regs.h \
 		$(wildcard sw/testrom/original/*.c sw/testrom/original/*.h sw/testrom/original/tests/*.s sw/testrom/original/startup/*.x)
@@ -153,8 +157,8 @@ ifeq ($(J2_ENDIAN),little)
 reference-verif:
 	$(MAKE) J2_ENDIAN=big reference-verif
 else
-reference-verif: $(REF_SIM) $(TESTROM) $(CURDIR)/build/sw/simtests/rte.bin
-	$(REF_SIM) $(TESTROM) --quiet --expect "CPU tests passed" --expect "GDB Stub" --max-cycles 3000000
+reference-verif: $(REF_SIM) $(REF_TESTROM) $(CURDIR)/build/sw/simtests/rte.bin
+	$(REF_SIM) $(REF_TESTROM) --quiet --expect "CPU tests passed" --expect "GDB Stub" --max-cycles 3000000
 	$(REF_SIM) $(CURDIR)/build/sw/simtests/rte.bin --quiet
 endif
 

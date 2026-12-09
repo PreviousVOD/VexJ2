@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import termios
 import tty
@@ -16,6 +17,8 @@ from coremark import program_loader
 import xip_image
 
 ROOT = Path(__file__).resolve().parents[1]
+MANUAL = ROOT / "docs/isa/REN_rej09b0171_superh_MAH_20040630.pdf"
+PREDECODE = ROOT / "spinal/src/main/resources/j2_predecode.tsv"
 MARKERS = (
     "Startup initialization passed",
     "APB4 subword tests passed", "XIP cache tests passed",
@@ -23,7 +26,8 @@ MARKERS = (
     "ISA atomics passed (SRAM/SDRAM)", "ISA word fetch passed (SRAM/SDRAM)",
     "ISA forwarding passed",
     "ISA multiply pipeline passed", "ISA MAC saturation passed", "ISA exceptions passed",
-    "ISA SH-2 illegal extensions passed",
+    "ISA SH-2 illegal extensions passed", "ISA integer and flags passed",
+    "ISA addressing and control passed", "ISA branch and trap passed",
     "ISA regression tests passed", "XIP CPU tests passed",
 )
 
@@ -40,6 +44,57 @@ def validate(text):
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def manual_forms():
+    """Appendix A.1 covers the family. A.2 identifies the SH-DSP-only additions."""
+    raw = subprocess.check_output(["pdftotext", "-layout", str(MANUAL), "-"], text=True)
+    appendix = re.split(r"Table A\.1\s+CPU Instructions in Alphabetical Order", raw, maxsplit=1)[1]
+    common, additions = appendix.split("Added CPU Instructions:", 1)
+    dsp = re.split(r"Table A\.2\s+CPU Instructions in the SH-DSP Added since the SH-2", additions, maxsplit=1)[1]
+    dsp = re.split(r"Table A\.3\s+CPU Instructions in the SH-2 Added since the SH-1", dsp, maxsplit=1)[0]
+    word = r"\b([01nmid]{16})\b"
+    # Both appendices describe the same DSP opcodes, occasionally using a different register letter.
+    excluded = {re.sub("[nmid]", "?", pattern) for pattern in re.findall(word, dsp)}
+    rows = re.findall(r"^([A-Z][\w./]*)[^\n]*?" + word, common, re.MULTILINE)
+    manual = {pattern: mnemonic for mnemonic, pattern in rows if re.sub("[nmid]", "?", pattern) not in excluded}
+    decoder = {}
+    for row in PREDECODE.read_text().splitlines():
+        pattern, _, name = row.split("\t")
+        decoder[pattern] = name
+    if len(manual) != 142 or manual.keys() != decoder.keys():
+        raise ValueError(f"SH-2 manual/decoder mismatch: missing {manual.keys() - decoder.keys()}, "
+                         f"extra {decoder.keys() - manual.keys()}")
+
+    forms = {}
+    for pattern, mnemonic in manual.items():
+        # Keep the manual spelling (e.g. XTRCT) and the decoder's single-line operand list.
+        _, *operands = decoder[pattern].replace(" /", "/").split(maxsplit=1)
+        name = " ".join([mnemonic, *operands])
+        mask = int("".join("1" if bit in "01" else "0" for bit in pattern), 2)
+        forms[name] = (mask, int(re.sub("[nmid]", "0", pattern), 2))
+    if len(forms) != len(manual):
+        raise ValueError("duplicate SH-2 instruction form name")
+    return forms
+
+
+def coverage_report(path, forms):
+    observed = {int(line, 16) for line in path.read_text().splitlines()}
+    hits = {name: sum((opcode & mask) == value for opcode in observed)
+            for name, (mask, value) in forms.items()}
+    missing = [name for name, count in hits.items() if not count]
+    if missing:
+        raise ValueError(f"{path.name}: unexecuted SH-2 forms: " + ", ".join(missing))
+    return hits
+
+
+def application_entry(elf):
+    nm = os.environ.get("CROSS", "sh-none-elf-") + "nm"
+    nm = shutil.which(nm) or str(ROOT / "tools/local/sh-none-elf/bin" / nm)
+    for line in subprocess.check_output([nm, "-n", str(elf)], text=True).splitlines():
+        if line.endswith(" T _xip_start"):
+            return int(line.split()[0], 16)
+    raise ValueError(f"missing application entry in {elf}")
 
 
 def reboot(device, log_path, timeout, board="tang-primer"):
@@ -75,8 +130,10 @@ def main():
                         help="execution memory of the built ISA payload")
     add_uart_device_argument(parser, required=False)
     parser.add_argument("--output", type=Path, default=build_root() / "isa-validation")
-    parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument("--timeout", type=int, help="wall-clock seconds per run (default 900 in simulation, 180 on hardware)")
     args = parser.parse_args()
+    if args.timeout is None:
+        args.timeout = 900 if args.mode == "sim" else 180
     if args.mode == "sim" and args.board != "tang-primer":
         parser.error(f"use BOARD={args.board} board-sim for its pin-level simulator")
     if args.mode == "hardware" and not args.device:
@@ -93,20 +150,27 @@ def main():
     sources += list((ROOT / "sw/xipapp").glob("*"))
     sources += [Path(__file__), ROOT / "fpga" / args.board / "board.h"]
     if args.mode == "sim":
-        sources.append(ROOT / "verilog/verif/j2_xip_sim.cpp")
+        sources.extend([ROOT / "verilog/verif/j2_xip_sim.cpp", ROOT / "verilog/verif/isa_coverage.sv",
+                        MANUAL, PREDECODE])
     report["source_sha256"] = {str(p.relative_to(ROOT)): digest(p) for p in sources if p.is_file()}
     if args.mode == "sim":
         sim = build_root() / "verilog/xip_verif/Vj2_tang_primer"
         report["simulator_sha256"] = digest(sim)
+        forms = manual_forms()
+        entry = application_entry(image.with_name("main.elf"))
+        report["instruction_forms"] = {}
         for name, flags in (("reset", []), ("cold", ["--cold-boot"]),
                             ("loader", ["--loader", "--cold-boot"])):
             log = out / (name + ".log")
+            coverage = out / (name + ".opcodes")
+            coverage.unlink(missing_ok=True)
             with log.open("w") as stream:
-                cycles = "300000000" if "--loader" in flags else "200000000"
-                subprocess.run([str(sim), str(image), *flags, "--max-cycles", cycles],
+                subprocess.run([str(sim), str(image), *flags,
+                                f"+isa_coverage={coverage}", f"+isa_entry={entry:x}"],
                                cwd=sim.parent, stdout=stream, stderr=subprocess.STDOUT,
                                timeout=args.timeout, check=True)
             validate(log.read_text())
+            report["instruction_forms"][name] = coverage_report(coverage, forms)
             report["runs"].append(name)
             print(name + ": PASS", flush=True)
     else:

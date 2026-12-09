@@ -161,9 +161,13 @@ A branch and its delay slot finish together. BREAK wakes SLEEP.
 
 In ASE mode, `0x004B` requests the reverse hold/drain sequence without a delay
 slot. Once older monitor effects complete, saved PC/SR/SP are restored and both
-fetch stages are refilled. It remains illegal outside ASE mode, in a branch delay
-slot, or when UDI is disabled. An odd saved PC sets the execution error and holds
-the core until reset. The monitor saves/restores all other registers.
+fetch stages are refilled. The context swap clears faults from the old context.
+A failed read of the resume instruction stays pending through the successor
+prefetch and takes priority if both reads fail. Vector 9 stacks the address of
+the affected halfword. Executing `0x004B` outside ASE mode, in a branch delay
+slot, or with UDI disabled raises an illegal-instruction exception. An odd saved
+PC sets the execution error and holds the core until reset. The monitor
+saves/restores all other registers.
 
 `aseMode` remains set during monitor execution. Application interrupts stay
 pending without acknowledgement and UBC observation is suppressed. The normal

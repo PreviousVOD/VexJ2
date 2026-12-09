@@ -56,9 +56,9 @@ Following the separate arithmetic-clock model in section 7.2.3 (printed pages
 | DMULS.L / DMULU.L / MUL.L / MAC.L | Partial products → cross terms → combined product → accumulate/saturate/commit |
 
 The core interlocks a busy unit against pending commands, operand writes,
-CLRMAC/LDS and MACH/MACL reads. An unaccepted operation holds its slot instead
-of being discarded. Existing MAC.W 32-bit saturation and MAC.L signed 48-bit
-saturation semantics are retained.
+CLRMAC/LDS and MACH/MACL reads. An unaccepted operation holds its slot.
+With SR.S set, MAC.W saturates MACL to signed 32 bits and preserves MACH.
+MAC.L saturates the signed 48-bit accumulator.
 
 Removing variable-count shifts replaces the barrel shifter and variable
 rotation paths with fixed wiring for counts 1, 2, 8 and 16 and one-bit rotates.
@@ -96,8 +96,12 @@ bubbles, and must not be used as an architectural instruction counter.
 
 ## Validation
 
-`make isa-sim` runs the 53 Scala tests, adapted SH-2 legacy ROM, RTE/interrupt
-programs, and reset/cold/UART-loader SoC boots. The ROM completes in 23,289 clocks
+`make isa-sim` runs the Scala suite, the adapted SH-2 legacy ROM, the RTE and
+interrupt programs, and reset, cold and UART-loader SoC boots. Each boot checks
+its own execution trace for all 142 SH-2 instruction forms after application
+entry. [Manual review and validation criteria](isa/sh2-core-review.md)
+
+The ROM completed in 23,289 clocks in the hybrid-decode measurements
 (previously 30,762), with 3,539 instruction transfers (previously 6,255) and
 unchanged 1,630 data transfers. The application includes fixed shifts,
 forwarding, delay slots,

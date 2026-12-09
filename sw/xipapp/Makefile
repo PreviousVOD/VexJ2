@@ -20,7 +20,7 @@ CFLAGS += $(EXTRA_CFLAGS)
 else
 ENTRY_SRC := entry.S
 MAIN_SRC := main.c
-OBJS := $(addprefix $(OUT)/,entry.o main.o intc.o uart.o isa.o isa_asm.o)
+OBJS := $(addprefix $(OUT)/,entry.o main.o intc.o uart.o isa.o isa_asm.o isa_integer.o isa_address.o isa_forms.o)
 ifneq ($(ISA_MEMORY),xip)
 LINKER := relocate.x
 ifeq ($(ISA_MEMORY),sram)
@@ -60,10 +60,13 @@ $(OUT)/main.o: $(MAIN_SRC) Makefile
 $(OUT)/intc.o: intc.c Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
-$(OUT)/isa.o: isa.c Makefile
+$(OUT)/isa.o $(OUT)/isa_integer.o $(OUT)/isa_address.o: $(OUT)/%.o: %.c isa.h Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(OUT)/isa_asm.o: isa.S Makefile
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c $< -o $@
+$(OUT)/isa_forms.o: isa_forms.S Makefile
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 $(OUT)/uart.o: $(ROOT)/sw/bootrom/uart.c Makefile

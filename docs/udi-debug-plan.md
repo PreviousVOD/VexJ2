@@ -253,8 +253,13 @@ the same XST speed settings and MAP/PAR flow.
 | Wukong `Artix7MemoryBackend` | On | 9,158 | MAP failed | 23 + 0 | — |
 | `Spartan6MemoryBackend` | Off | 7,616 | 2,277 | 23 + 4 | 30.089 ns |
 | `Spartan6MemoryBackend` | Pin-driving prototype | 8,852 | 2,276 | 23 + 4 | 30.735 ns |
-| **`Spartan6MemoryBackend`** | **Tunneled Transport (BE)** | **8,707** | **2,272** | **23 + 4** | **29.245 ns (34.194 MHz)** |
+| `Spartan6MemoryBackend` | Tunneled Transport (BE) | 8,707 | 2,272 | 23 + 4 | 29.245 ns (34.194 MHz) |
 | `Spartan6MemoryBackend` | Tunneled Transport (LE) | 8,776 | 2,277 | 23 + 4 | 30.912 ns (32.350 MHz) |
+| `Spartan6MemoryBackend` | Tunneled Transport with revised ASE entry and return (BE) | 8,527 | 2,278 | 23 + 4 | 29.949 ns (33.390 MHz) |
+| `Spartan6MemoryBackend` | Tunneled Transport with revised ASE entry and return (LE) | 8,527 | 2,274 | 23 + 4 | 29.794 ns (33.564 MHz) |
+
+The last two rows include the SH-2 MAC.W correction. Both routed UDI images
+meet the board's 32 MHz constraint. [Core review](isa/sh2-core-review.md)
 
 The unmodified Wukong memory backend was tested on this design. XST accepted
 its `ram_style="block"` attribute, then implemented the four 1024 × 8 ASE
@@ -265,10 +270,11 @@ ASE and uses XST inference for the boot ROM, microcode and main SRAM.
 [Memory backend contract](memory-inference.md) and
 [Spartan-6 backend](../spinal/src/main/scala/j2/vendor/xilinx/Spartan6MemoryBackend.scala).
 
-The BE bitstream uses one BSCAN and leaves **405 LUTs and six slices** free.
+The revised BE bitstream uses one BSCAN. It leaves **585 LUT sites** free
+across 2,278 occupied slices. The LE image has four empty slices.
 ISE TRACE reported zero setup and hold errors at the 32 MHz board target.
-With a 1 MHz TCK constraint, the longest request path was 9.556 ns against
-a 25 ns budget. The reply net to BSCAN TDO took 1.056 ns against 25 ns.
+With the 1 MHz TCK constraint, the longest BE request path took 8.451 ns and
+the reply net to BSCAN TDO took 1.718 ns. Each has a 25 ns budget.
 The routed reports are `build/atk-s6-pro/udi/ise/j2_atk_s6_pro_map.mrp` and
 `build/atk-s6-pro/udi/ise/j2_atk_s6_pro.twr`. The earlier fit-study reports
 are in `build/atk-s6-pro/udi-fit-study/final-family-tunnel/`.

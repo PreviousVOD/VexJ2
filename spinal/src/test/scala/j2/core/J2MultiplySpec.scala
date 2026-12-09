@@ -90,8 +90,8 @@ class J2MultiplySpec extends munit.FunSuite {
       accumulator(0x12345678L, 0)
       run(J2MultiplyCommand.MACW, -32768, 32767, 0x12345678L, 0xc0008000L)
       accumulator(0x12345678L, 0x7fffffffL)
-      run(J2MultiplyCommand.MACW, 1, 1, 0x12345679L, 0x7fffffffL)
-      accumulator(0x12345678L, 0x80000000L)
+      run(J2MultiplyCommand.MACW, 1, 1, 0x12345678L, 0x7fffffffL)
+      accumulator(0x12345679L, 0x80000000L)
       run(J2MultiplyCommand.MACW, -1, 1, 0x12345679L, 0x80000000L)
 
       // Only the signed low 48 bits participate in saturating MAC.L.

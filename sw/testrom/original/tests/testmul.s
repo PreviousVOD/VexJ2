@@ -357,8 +357,13 @@ _maclmach: ! R6
 
 ! SH-2 MAC.L with S=1 ignores MACH[31:16] (manual 6.1.31).
 ! Low-48 accumulators are -1 and 0; adding +1 and -1 gives 0 and -1.
+ .ifdef J2_REFERENCE_MAC
+ .long 0x00007fff
+ .long 0xffff8000
+ .else
  .long 0x00000000
  .long 0xffffffff
+ .endif
 
 _maclmacl: ! R7
  .long 0x00000000
@@ -389,8 +394,13 @@ _maclmacl: ! R7
  .long 0xffffffff
  .long 0x00000000
 
+ .ifdef J2_REFERENCE_MAC
+ .long 0xffffffff
+ .long 0x00000000
+ .else
  .long 0x00000000
  .long 0xffffffff
+ .endif
 
 !-----------------------------
 .align 4

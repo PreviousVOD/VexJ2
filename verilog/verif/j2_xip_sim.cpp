@@ -10,6 +10,7 @@
 #include <vector>
 
 int main(int argc, char **argv) {
+  Verilated::commandArgs(argc, argv);
   const char *image_path = argc > 1 ? argv[1] : "flash.bin";
   bool loader = false;
   bool cold_boot = false;
@@ -17,6 +18,9 @@ int main(int argc, char **argv) {
   uint64_t cycle_limit = 0;
   for (int index = 2; index < argc; ++index) {
     std::string option = argv[index];
+    if (option.rfind("+isa_coverage=", 0) == 0 || option.rfind("+isa_entry=", 0) == 0) {
+      continue;
+    }
     if (option == "--loader") loader = true;
     else if (option == "--cold-boot") cold_boot = true;
     else if (option == "--expect" && index + 1 < argc) expected = argv[++index];
@@ -58,7 +62,8 @@ int main(int argc, char **argv) {
   }
   top.rst_n = 1;
 
-  constexpr double bit_cycles = CLKRATE_HZ / 19200.0;
+  constexpr uint64_t baud = 19200;
+  constexpr double bit_cycles = static_cast<double>(CLKRATE_HZ) / baud;
   int state = -1;
   double next_sample = 0;
   unsigned shift = 0;
@@ -73,8 +78,9 @@ int main(int argc, char **argv) {
   size_t upload_pages = 0;
   bool program_started = false;
 
-  uint64_t max_cycles = loader ? 100000000 : 30000000;
-  if (cycle_limit) max_cycles = cycle_limit;
+  // The loader serializes a 12-byte header and the image as 8N1 frames.
+  const uint64_t upload_cycles = (uint64_t{12} + image.size()) * 10 * CLKRATE_HZ / baud;
+  const uint64_t max_cycles = cycle_limit ? cycle_limit : 200000000 + (loader ? upload_cycles : 0);
   for (uint64_t cycle = 0; cycle < max_cycles &&
        output.find(expected) == std::string::npos; ++cycle) {
     top.clk24 = 1;
@@ -166,6 +172,7 @@ int main(int argc, char **argv) {
               upload_index, upload_limit, upload_pages, upload.size());
   if (expected == "XIP CPU tests passed")
     std::printf("[xip-soc] UART output:\n%s\n", output.c_str());
+  top.final();
   bool ok = !expected.empty() && output.find(expected) != std::string::npos;
   std::printf("[xip-soc] %s\n", ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;

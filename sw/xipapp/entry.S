@@ -97,7 +97,11 @@ _xip_vectors:
   .long xip_halt
   .long xip_halt
   .long _isa_address_error
-  .rept 54
+  .rept 22
+  .long xip_halt
+  .endr
+  .long _isa_trap32
+  .rept 31
   .long xip_halt
   .endr
   .set xip_vector, 64

@@ -150,7 +150,7 @@ final class J2Multiply extends Component {
           }
           is(J2MultiplyCommand.MACW) {
             when(saturate && macwSaturationRequired) {
-              machReg := machReg | U(1, 32 bits)
+              // SH-2 saturates MACL alone. The MACH overflow flag belongs to SH-1.
               maclReg := Mux(macwNegativeOverflow, U(0x80000000L, 32 bits), U(0x7fffffffL, 32 bits))
             } otherwise {
               when(!saturate)(machReg := sum(63 downto 32))

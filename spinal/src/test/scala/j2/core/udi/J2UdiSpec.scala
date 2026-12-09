@@ -94,14 +94,22 @@ class J2UdiSpec extends munit.FunSuite {
       for (b <- Seq(dut.io.ibus, dut.io.dbus)) { b.ACK #= false; b.ERR #= false; b.DAT_MISO #= 0 }
       dut.clockDomain.clockSim #= false
       val waits = Array(0, 0)
+      var failingFetches = Set.empty[Long]
+      var addressErrorVectors = 0
       def cycles(n: Int): Unit = for (_ <- 0 until n) {
         for ((b, port) <- Seq(dut.io.ibus, dut.io.dbus).zipWithIndex) {
           b.ACK #= false
+          b.ERR #= false
           if (b.CYC.toBoolean && b.STB.toBoolean) {
             val address = b.ADR.toLong
             assert((address & 0xf0000000L) != 0xe0000000L, "private transfer escaped")
             if (waits(port) == 3) {
-              b.ACK #= true; waits(port) = 0
+              val failed = port == 0 && failingFetches.contains(address)
+              b.ACK #= !failed
+              b.ERR #= failed
+              waits(port) = 0
+              if (failed) failingFetches -= address
+              if (port == 1 && !b.WE.toBoolean && address == 0x24L) addressErrorVectors += 1
               if (port == 0)
                 b.DAT_MISO #= ((opcode(code.getOrElse(address, 9)).toLong << 16) | opcode(
                   code.getOrElse(address + 2, 9)
@@ -416,6 +424,24 @@ class J2UdiSpec extends munit.FunSuite {
         assertEquals(exchange(9L << 16), 0x42524b0cL)
         cycles(5000)
         assertEquals(memory(0x500L), 0x55L)
+      }
+      // GO refills two halfwords. Either response can fault independently.
+      memory(0x24L) = 0x780L
+      code(0x780L) = 0x001b // SLEEP in the vector 9 handler
+      code(0x746L) = 0x001b // SLEEP if both refills fall through
+      for ((words, stackedPc) <- Seq(
+          Set(0x740L) -> 0x742L, Set(0x744L) -> 0x744L, Set(0x740L, 0x744L) -> 0x742L
+      )) {
+        command(7); cycles(100); command(8); command(6)
+        assertEquals(exchange(0), 0x42524b0cL)
+        exchange((11L << 24) | (5L << 16)); exchange(0x742L)
+        memory.remove(0x8f8L)
+        val before = addressErrorVectors
+        failingFetches = words
+        exchange(9L << 16); cycles(1000)
+        assertEquals(failingFetches, Set.empty[Long])
+        assertEquals(addressErrorVectors, before + 1)
+        assertEquals(memory.get(0x8f8L), Some(stackedPc))
       }
     }
   }

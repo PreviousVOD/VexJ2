@@ -15,7 +15,8 @@ final class J2RegisterPlugin(udiEnabled: Boolean = false)
     port.x  := file.io.x
     port.y  := file.io.y
     port.r0 := file.io.r0
-    port.sp := file.io.sp
+    // ASE samples SP only after the pipeline and delayed writes have drained.
+    port.sp := (if (udiEnabled) file.io.committedSp else file.io.sp)
   }
   override def registers: J2RegisterPort = allocation.get.port
 
