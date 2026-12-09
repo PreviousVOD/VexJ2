@@ -13,7 +13,7 @@ final private class AtkSystemReset extends BlackBox {
   val reset: Bool   = out Bool ()
 }
 
-final class J2AtkS6Pro(romHex: String, littleEndian: Boolean, clockHz: Int) extends Component {
+final class J2AtkS6Pro(romHex: String, littleEndian: Boolean, clockHz: Int, udiEnabled: Boolean = false) extends Component {
   setDefinitionName("j2_atk_s6_pro")
   val sys_clk: Bool   = in Bool ()
   val sys_rst_n: Bool = in Bool ()
@@ -55,7 +55,7 @@ final class J2AtkS6Pro(romHex: String, littleEndian: Boolean, clockHz: Int) exte
   controller.reset_n := sys_rst_n
   controller.locked  := socLocked
   private val soc = new ClockingArea(ClockDomain(socClock, controller.reset)) {
-    private val platform   = new J2AtkS6ProSoc(romHex, littleEndian)
+    private val platform   = new J2AtkS6ProSoc(romHex, littleEndian, udiEnabled)
     private val calibrated = BufferCC(ddr.c3_calib_done, init = False)
     private val memory     = new AtkMcbPort(ddr, calibrated)
     memory.endpoint.io.ahb <> platform.io.memory

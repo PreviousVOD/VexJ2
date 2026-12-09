@@ -13,32 +13,27 @@ case class J2UdiPins() extends Bundle with IMasterSlave {
   override def asMaster(): Unit = { out(tck, tms, tdi, trstN); in(tdo) }
 }
 
-/** Emulation TAP, sampled in the system domain. Each TCK half-period must span >=8 clocks. */
-final class J2UdiTap(idcode: BigInt) extends Component {
-  val io: Io = new Io
-  class Io extends Bundle {
-    val pins: J2UdiPins      = slave(J2UdiPins())
-    val status: Bits         = in Bits (32 bits)
-    val data: Bits           = in Bits (32 bits)
-    val transferReady: Bool  = in Bool ()
-    val loaderHeader: Bool   = in Bool ()
-    val instruction: Bits    = out Bits (16 bits)
-    val command: Flow[Bits]  = master(Flow(Bits(16 bits)))
-    val received: Flow[Bits] = master(Flow(Bits(32 bits)))
-    val reset: Bool          = out Bool ()
-  }
-  val tck: Bool      = BufferCC(io.pins.tck, init = False)
-  val tms: Bool      = BufferCC(io.pins.tms, init = True)
-  val tdi: Bool      = BufferCC(io.pins.tdi, init = False)
-  val trstN: Bool    = BufferCC(io.pins.trstN, init = False)
-  val previous: Bool = RegNext(tck) init False
-  val rise: Bool     = tck && !previous
-  val fall: Bool     = !tck && previous
+sealed trait UdiTransport
+object UdiTransport {
+  case object Jtag extends UdiTransport
+  case object Tunneled extends UdiTransport
+}
+
+/** One logical scan operation per strobe, synchronous to the always-running SoC clock. */
+case class J2UdiScan() extends Bundle with IMasterSlave {
+  val capture: Bool  = Bool()
+  val shift: Bool    = Bool()
+  val update: Bool   = Bool()
+  val tapReset: Bool = Bool()
+  val ir: Bool       = Bool()
+  val tdi: Bool      = Bool()
+  val tdo: Bool      = Bool()
+  override def asMaster(): Unit = { out(capture, shift, update, tapReset, ir, tdi); in(tdo) }
+}
+
+object JtagTapState {
   // Standard 1149.1 state graph, encoded explicitly to make scan tests reproducible.
-  val state: UInt = Reg(UInt(4 bits)) init 0
-  val next: UInt  = UInt(4 bits)
-  next := 0
-  val transitions: Seq[(Int, Int)] = Seq(
+  private val transitions: Seq[(Int, Int)] = Seq(
     (0, 1),
     (2, 1),
     (9, 3),
@@ -56,8 +51,60 @@ final class J2UdiTap(idcode: BigInt) extends Component {
     (15, 11),
     (2, 1)
   )
-  for ((pair, index) <- transitions.zipWithIndex)
-    when(state === index)(next := Mux(tms, U(pair._1, 4 bits), U(pair._2, 4 bits)))
+  def next(state: UInt, tms: Bool): UInt = {
+    val result = UInt(4 bits)
+    result := 0
+    for ((pair, index) <- transitions.zipWithIndex)
+      when(state === index)(result := Mux(tms, U(pair._1, 4 bits), U(pair._2, 4 bits)))
+    result
+  }
+}
+
+/** JTAG Transport. Each TCK half-period must span at least eight SoC clocks. */
+final class J2JtagTransport extends Component {
+  val pins: J2UdiPins = slave(J2UdiPins())
+  val scan: J2UdiScan = master(J2UdiScan())
+  private val tck = BufferCC(pins.tck, init = False)
+  private val tms = BufferCC(pins.tms, init = True)
+  private val previous = RegNext(tck) init False
+  private val rise = tck && !previous
+  private val fall = !tck && previous
+  private val state = Reg(UInt(4 bits)) init 0
+  private val next = JtagTapState.next(state, tms)
+  scan.tdi := BufferCC(pins.tdi, init = False)
+  scan.tapReset := !BufferCC(pins.trstN, init = False) || (rise && next === 0)
+  scan.capture := rise && (state === 3 || state === 10)
+  scan.shift := rise && (state === 4 || state === 11)
+  scan.update := rise && (state === 8 || state === 15)
+  scan.ir := state === 10 || state === 11 || state === 15
+  private val reply = RegInit(False)
+  when(fall)(reply := scan.tdo)
+  when(rise)(state := next)
+  when(scan.tapReset) { state := 0; reply := False }
+  pins.tdo := reply
+}
+
+/** Committed target accesses and the state sampled on DR capture, in the SoC clock domain. */
+case class J2UdiAccess() extends Bundle with IMasterSlave {
+  val status: Bits         = Bits(32 bits)
+  val data: Bits           = Bits(32 bits)
+  val transferReady: Bool  = Bool()
+  val loaderHeader: Bool   = Bool()
+  val instruction: Bits    = Bits(16 bits)
+  val command: Flow[Bits]  = Flow(Bits(16 bits))
+  val received: Flow[Bits] = Flow(Bits(32 bits))
+  val tapReset: Bool       = Bool()
+  override def asMaster(): Unit = {
+    in(status, data, transferReady, loaderHeader)
+    out(instruction, tapReset)
+    master(command, received)
+  }
+}
+
+/** Register and mailbox scan semantics shared by JTAG Transport and Tunneled Transport. */
+final class J2UdiTap(idcode: BigInt) extends Component {
+  val scan: J2UdiScan = slave(J2UdiScan())
+  val host: J2UdiAccess = master(J2UdiAccess())
   val idcodeIr: Bits       = B(0xeffd, 16 bits)
   val ir: Bits             = Reg(Bits(16 bits)) init idcodeIr
   val irShift: Bits        = Reg(Bits(16 bits)) init 0
@@ -70,64 +117,58 @@ final class J2UdiTap(idcode: BigInt) extends Component {
   val isBypass: Bool       = ir(15 downto 12) === 15
   val isIdcode: Bool       = ir(15 downto 12) === 14
   val isStatus: Bool       = ir(15 downto 12) === 2
-  val tdo: Bool            = RegInit(False)
-  io.pins.tdo       := tdo
-  io.instruction    := ir
-  io.command.valid  := False; io.command.payload  := irShift
-  io.received.valid := False; io.received.payload := drShift
-  io.reset          := !trstN || (rise && next === 0)
-  when(fall) {
-    tdo := Mux(state === 11, irShift(0), Mux(isBypass, bypass, drShift(0)))
-  }
-  when(rise) {
-    state := next
-    switch(state) {
-      is(10)(irShift := idcodeIr)
-      is(11)(irShift := tdi ## irShift(15 downto 1))
-      is(15) {
-        when(ir =/= irShift) {
-          ir               := irShift
-          io.command.valid := True
-          dataPhase        := False
-        }
-      }
-      is(3) {
-        count          := 0
-        bypass         := False
-        capturedHeader := io.loaderHeader
-        capturedReady  := io.transferReady
-        when(isIdcode) {
-          drShift := B(idcode, 32 bits)
-        } elsewhen (isStatus) {
-          drShift := io.status
-        } otherwise {
-          drShift := Mux(
-            dataPhase,
-            io.data,
-            B(0x4a320000L, 32 bits) | io.transferReady.asBits.resize(32)
-          )
-        }
-      }
-      is(4) {
-        bypass  := tdi
-        drShift := tdi ## drShift(31 downto 1)
-        when(count =/= 63)(count := count + 1)
-      }
-      is(8) {
-        when(!isBypass && !isStatus && !isIdcode) {
-          // ASERAM WRITE accepts its descriptor in the first DR32 after Update-IR.
-          // Subsequent words use the normal SDSR/SDDR handshake.
-          when(dataPhase || (capturedHeader && count === 32)) {
-            when(count === 32 && capturedReady)(io.received.valid := True)
-            dataPhase := False
-          } otherwise
-            when(count =/= 0 && capturedReady)(dataPhase := True)
-        }
-      }
+  host.instruction    := ir
+  host.command.valid  := False; host.command.payload  := irShift
+  host.received.valid := False; host.received.payload := drShift
+  host.tapReset := scan.tapReset
+  scan.tdo := Mux(scan.ir, irShift(0), Mux(isBypass, bypass, drShift(0)))
+  when(scan.capture && scan.ir)(irShift := idcodeIr)
+  when(scan.shift && scan.ir)(irShift := scan.tdi ## irShift(15 downto 1))
+  when(scan.update && scan.ir) {
+    when(ir =/= irShift) {
+      ir               := irShift
+      host.command.valid := True
+      dataPhase        := False
     }
   }
-  when(io.reset) {
-    state            := 0; ir                    := idcodeIr; dataPhase := False; count := 0
-    io.command.valid := False; io.received.valid := False; tdo          := False
+  when(scan.capture && !scan.ir) {
+    count          := 0
+    bypass         := False
+    capturedHeader := host.loaderHeader
+    capturedReady  := host.transferReady
+    when(isIdcode) {
+      drShift := B(idcode, 32 bits)
+    } elsewhen (isStatus) {
+      drShift := host.status
+    } otherwise {
+      drShift := Mux(
+        dataPhase,
+        host.data,
+        B(0x4a320000L, 32 bits) | host.transferReady.asBits.resize(32)
+      )
+    }
+  }
+  when(scan.shift && !scan.ir) {
+    bypass  := scan.tdi
+    drShift := scan.tdi ## drShift(31 downto 1)
+    when(count =/= 63)(count := count + 1)
+  }
+  when(scan.update && !scan.ir) {
+    when(!isBypass && !isStatus && !isIdcode) {
+      // ASERAM WRITE accepts its descriptor in the first DR32 after Update-IR.
+      // Subsequent words use the normal SDSR/SDDR handshake.
+      when(dataPhase || (capturedHeader && count === 32)) {
+        when(count === 32 && capturedReady)(host.received.valid := True)
+        dataPhase := False
+      } otherwise
+        when(count =/= 0 && capturedReady)(dataPhase := True)
+    }
+  }
+  when(scan.tapReset) {
+    ir := idcodeIr
+    dataPhase := False
+    count := 0
+    host.command.valid := False
+    host.received.valid := False
   }
 }

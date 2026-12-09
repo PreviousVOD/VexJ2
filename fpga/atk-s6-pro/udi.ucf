@@ -1,0 +1,10 @@
+# USER4 operates at up to 1 MHz. The bundled request and toggle cross into
+# the 32 MHz domain together; bound their physical delay to one SoC period.
+NET "*spartan6UserScan_1/bscan_TCK" TNM_NET = "udi_tck";
+TIMESPEC TS_udi_tck = PERIOD "udi_tck" 1000 ns HIGH 50%;
+INST "*spartan6UserScan_1/cable_eventBits*" TNM = "udi_request";
+INST "*spartan6UserScan_1/cable_eventToggle" TNM = "udi_request";
+TIMESPEC TS_udi_request = FROM "udi_request" TO FFS 25 ns DATAPATHONLY;
+# BSCAN takes TDO on falling TCK. Allow 25 ns of the 500 ns half-cycle for
+# routing back from the registered reply after the request synchronizer.
+NET "*j2TunneledTransport_1/reply" MAXDELAY = 25 ns;

@@ -5,7 +5,7 @@ import spinal.lib._
 import j2.bus.J2Ahb
 import j2.core.microcode.J2Operation
 import j2.bus.ahb5.Ahb5Master
-import j2.core.udi.J2UdiPins
+import j2.core.udi.{J2UdiPins, J2UdiScan, UdiTransport}
 import j2.core.ubc.J2UbcDataAccess
 import scala.language.postfixOps
 
@@ -22,7 +22,8 @@ final case class J2CoreConfig(
     coreId: Int = 0,
     coreCount: Int = 1,
     udiEnabled: Boolean = false,
-    udiIdcode: BigInt = J2CoreConfig.defaultUdiIdcode
+    udiIdcode: BigInt = J2CoreConfig.defaultUdiIdcode,
+    udiTransport: UdiTransport = UdiTransport.Jtag
 ) {
   require(
     udiIdcode > 0 && udiIdcode < 0xffffffffL && udiIdcode.testBit(0),
@@ -45,7 +46,8 @@ final class J2CoreIo(config: J2CoreConfig) extends Bundle {
   val aseHold: Bool      = if (config.udiEnabled && config.exposeDebug) out Bool () else null
   val asePc: UInt        = if (config.udiEnabled && config.exposeDebug) out UInt (32 bits) else null
   val aseSp: UInt        = if (config.udiEnabled && config.exposeDebug) out UInt (32 bits) else null
-  val udi: J2UdiPins     = if (config.udiEnabled) slave(j2.core.udi.J2UdiPins()) else null
+  val udi: J2UdiPins     = if (config.udiEnabled && config.udiTransport == UdiTransport.Jtag) slave(J2UdiPins()) else null
+  val udiScan: J2UdiScan = if (config.udiEnabled && config.udiTransport == UdiTransport.Tunneled) slave(J2UdiScan()) else null
   val littleEndian: Bool = in Bool ()
   val resetRequest: Bool = in Bool ()
   val resetVector: UInt  = in UInt (32 bits)

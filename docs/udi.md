@@ -3,8 +3,10 @@
 The optional `J2CoreConfig(udiEnabled = true)` adds a 16-bit H-UDI emulation
 TAP, a monitor loader, a software mailbox and precise forced-break and hardware-breakpoint entry/return.
 It is independent of `exposeDebug`, which only exposes observation signals.
-On the single-core Tang Primer, physical FT232H tests cover monitor upload,
+On the single-core Tang Primer, FT232H tests of JTAG Transport cover monitor upload,
 all ten ASE commands, fault recovery, live BREAK and instruction breakpoints.
+On the ATK-S6-PRO, Tunneled Transport exposes the same operations through
+the FPGA programming cable. [ATK-S6-PRO build and test instructions](#udi-over-the-fpga-programming-cable).
 
 ## Tang build and wiring
 
@@ -27,11 +29,10 @@ The tested Adafruit FT232H uses `adapter usb vid_pid 0x0403 0x6014`,
 The header pin numbers and FPGA balls are on sheet 2 of the
 [board schematic](LicheeTang+RV.pdf).
 
-From the J2 repository root, start the SuperH_DebugSpec OpenOCD build with the
-Tang UDI configuration:
+From the repository root, start a SuperH-capable OpenOCD with the Tang board profile.
 
 ```sh
-../J2_Ref/SuperH_DebugSpec/SW/openocd/build/src/openocd -f fpga/tang-primer-udi/udi-openocd.cfg
+openocd -f fpga/tang-primer-udi/udi-openocd.cfg
 ```
 
 | FT232H | UDI signal | Tang net | Header pin | FPGA ball | Direction |
@@ -105,8 +106,7 @@ aligned word no later than 0xFFC. Immediately after ASERAM WRITE, shift the
 control word in one 32-bit DR scan. For each subsequent big-endian image word,
 poll SDSR until bit 0 is set, then shift the word through SDDR. A host that
 polls before sending the control word can also use the selected SDDR transfer.
-Readiness falls until each RAM write completes. See the
-[recovered Renesas loader sequence](../../J2_Ref/SuperH_DebugSpec/OUT/MONITOR_LOAD.md).
+Readiness falls until each RAM write completes. [Loader implementation](../spinal/src/main/scala/j2/core/udi/J2Udi.scala).
 Image-valid becomes true only after the final successful write.
 Starting a new upload clears image-valid and transport errors. Uploads during
 pending monitor entry or monitor execution are rejected. Upload while the application runs or the
@@ -258,8 +258,7 @@ mode. On entry, the live SR contains the pre-break application status.
 Explicit `LDC` and `LDC.L` writes to SR in ASE mode update the return SR.
 Arithmetic flag changes and private fault recovery leave the return SR intact.
 J2 continues to switch to the private stack in hardware and to expose the
-application SP at PPB offset `0x18`. XsSight's SH-2A prologue copies the live
-application SP before switching stacks in firmware. [Family comparison](../../J2_Ref/SuperH_DebugSpec/OUT/MONITOR_PROTOCOL.md#34-ase-entry-encodings-across-architectures).
+application SP at PPB offset `0x18`. [Monitor entry and return](../sw/ase/entry.S).
 
 ### Command faults
 
@@ -335,3 +334,135 @@ during execution and within a CMT interrupt handler, and GDB register reads and
 resumes across SRAM, XIP and SDRAM runs. The Tang console supplies the benchmark
 CRCs independently of the debugger. [CoreMark regression commands and expected
 results](coremark.md#tang-udi-breakpoint-regression)
+
+## UDI over the FPGA programming cable
+
+On the ALIENTEK ATK-S6-PRO X16, the same FTDI cable programs the FPGA and
+debugs the CPU. The opt-in debug image uses `BSCAN_SPARTAN6(JTAG_CHAIN=4)`.
+Selecting USER4 (`0x1B` in the six-bit FPGA IR) makes each FPGA DR scan carry
+one H-UDI IR or DR operation. The sequencer drives the same H-UDI scan
+registers and loader as JTAG Transport. [Transport design and wire vectors](udi-debug-plan.md#wire-format).
+
+Run from the repository root. Set `J2_ENDIAN` to match the FPGA image and
+monitor. Big-endian is the default. The FTDI product string below selects the
+tested cable. The board profile defaults to the Adafruit FT232H and accepts
+`OPENOCD_INTERFACE` for another adapter configuration.
+
+```sh
+export OPENOCD_FTDI_DESCRIPTION='FTDI JTAG Cable'
+export J2_ENDIAN=little
+make BOARD=atk-s6-pro fpga-udi ase-monitor
+make BOARD=atk-s6-pro fpga-udi-program
+```
+
+The programming target loads volatile FPGA SRAM. Big-endian outputs are under
+`build/` and little-endian outputs under `build/little/`. Within each tree,
+the bitstream is `atk-s6-pro/udi/ise/j2_atk_s6_pro.bit`. Stock OpenOCD uses
+the raw `ase/monitor.bin`. The SuperH driver uses the packaged `ase/monitor.shbin`.
+
+To package the little-endian bitstream for the W25Q128 configuration partition,
+run ISE PROMGen from the repository root. The first MiB is reserved for FPGA
+configuration. The application starts at flash offset `0x100000`.
+
+```sh
+udi=build/little/atk-s6-pro/udi
+mkdir -p "$udi/flash"
+promgen -spi -p mcs -s 1024 -u 0 "$udi/ise/j2_atk_s6_pro.bit" -o "$udi/flash/j2_atk_s6_pro"
+```
+
+For an IDCODE and framing check, run the smoke script. For a full raw JTAG
+regression, run `udi-test`. It checks malformed-frame recovery, CPU reset hold,
+monitor upload, BAR3, all ten monitor commands, and resume. To check power-up
+RAM contents, call `atk_udi_initial_ram_test` immediately after FPGA
+configuration, before the command regression writes scratch RAM. The example
+uses the little-endian image.
+
+```sh
+openocd -f fpga/atk-s6-pro/program.cfg -f fpga/atk-s6-pro/udi-user4.cfg \
+  -c 'adapter speed 500' -c init -c atk_udi_smoke -c shutdown
+openocd -f fpga/atk-s6-pro/program.cfg -c init -f fpga/atk-s6-pro/udi-test.cfg \
+  -c 'atk_udi_initial_ram_test build/little/ase/monitor.bin' -c shutdown
+for khz in 500 1000; do
+    make BOARD=atk-s6-pro udi-test UDI_KHZ="$khz" || exit 1
+done
+```
+
+### SuperH OpenOCD and GDB on ATK-S6-PRO
+
+Use an OpenOCD executable that supports the `sh` target and its `-tunnel-ir`
+option. The Make target uses `openocd` on `PATH` by default. Set `SH_OPENOCD`
+to select another executable. The profile binds `j2.cpu` to `xc6slx16.tap`
+with `-tunnel-ir 0x1b`. On `init` the driver uploads the matching monitor and
+halts at the reset vector. The test checks saved registers, endian byte lanes,
+a hardware breakpoint, live halt and reset-halt, then resumes the application.
+[Target profile](../fpga/atk-s6-pro/udi-openocd.cfg) and [native regression](../fpga/atk-s6-pro/udi-target-test.cfg).
+
+```sh
+for khz in 500 1000; do
+    make BOARD=atk-s6-pro udi-target-test UDI_KHZ="$khz" || exit 1
+done
+```
+
+For an interactive session, start `"${SH_OPENOCD:-openocd}" -f fpga/atk-s6-pro/udi-openocd.cfg`.
+Open the matching `atk-s6-pro/rom/main.elf` in SH GDB and connect with
+`target remote localhost:3333`. To leave the CPU running after a breakpoint,
+delete the breakpoint and issue `monitor resume` before `detach`. The recorded
+BE and LE runs include the independent raw UDI status check. [Board acceptance results](udi-debug-plan.md#xilinx-acceptance).
+
+### Vendor and board findings
+
+| Board | Fabric interface and outer instruction | Evidence and remaining check |
+|---|---|---|
+| Xilinx ATK-S6-Pro, XC6SLX16 | `BSCAN_SPARTAN6`. The XC6SLX16-FTG256 BSDL gives a 6-bit IR and USER4 **`0x1B`**. | The full 32 MHz SoC fits with the Spartan-6 memory backend. The monitor and raw USER4 scans passed over FTDI at 500 kHz and 1 MHz. [Fit results](udi-debug-plan.md#spartan-6-fit) and [programming profile](../fpga/atk-s6-pro/program.cfg). |
+| Xilinx Wukong V1, XC7A100T | `BSCANE2(JTAG_CHAIN=4)`. The part BSDL gives a 6-bit IR and USER1–4 values `0x02`, `0x03`, `0x22`, `0x23`. The primitive provides select, capture, shift, update, reset, TCK, TDI and fabric TDO. | Documented interface. USER4 leaves the Vivado debug hub on its default USER1. Check `C_USER_SCAN_CHAIN` in builds that override it. Enable UDI in this board build. [AMD primitive guide](https://docs.amd.com/r/2025.1-English/ug953-vivado-7series-libraries/BSCANE2) and [debug hub chain selection](https://docs.amd.com/r/en-US/ug908-vivado-programming-debugging/Changing-the-BSCAN-User-Scan-Chain-of-the-Debug-Core-Hub). |
+| Gowin Tang Primer 25K, GW5A-25B | Designer supplies `IDE/data/ipcores/gw_jtag.v`. `GW_JTAG` has ER1/ER2 enables and TDO inputs, TCK/TDI, a combined shift/capture signal and update. OpenOCD assigns USER1 `0x42` and USER2 `0x43` in an 8-bit IR. | Designer 1.9.11.03 Education routed an 8-bit probe and generated a bitstream for `GW5A-LV25MG121NC1/I0`. The four primitive pad ports landed on dedicated TCK C1, TMS B1, TDI A3 and TDO A2. Confirm the selected ER, capture/shift timing and bit alignment on this silicon. The published hardware result for the two opcodes is on GW2AR-18. [OpenOCD Gowin driver](https://www.openocd.org/doc/doxygen/html/gowin_8c_source.html), [LiteX wrapper](https://github.com/enjoy-digital/litex/blob/master/litex/soc/cores/jtag.py) and [GW2AR-18 hardware test](https://retroramblings.net/?p=2042). |
+| Anlogic original Tang Primer, EG4S20BG256 | TD provides `EG_PHY_CONFIG` with `jtck`, `jtms`, `jtdi`, `jshift`, `jupdate`, `jrstn`, two `jscanen` outputs and two `jtdo` inputs. The outer IR is 8 bits. TD's programming SVF reads FPGA ID `0x0A014C35` with instruction `0x06`. | TD 4.6.64949 routed an 8-bit probe and generated a bitstream. Its physical netlist (`write_pnl`) shows connections to `jtck`, `jtdi`, `jshift`, `jscanen0` and `jtdo0`. The bundled `cw/tap.v` shows how ChipWatcher uses both scan selects. The bundled simulation model implements global reset only. The USER opcode for each select and its timing still need an EG4 instruction table or a known ChipWatcher scan trace. [Eagle primitive declaration](https://github.com/YosysHQ/yosys/blob/main/techlibs/anlogic/eagle_bb.v) and [EG4 dedicated JTAG pin setting](https://dl.sipeed.com/TANG/Primer/HDK/Datasheet/EG4S20_DataSheet_V1.4.pdf#page=24). |
+
+### USB cable support in OpenOCD
+
+The SuperH OpenOCD executable at `d7222e63b` has **neither native USB cable
+driver** in its `adapter list`. Its `gowin` PLD driver handles FPGA commands
+after an adapter has established JTAG communication. Both native USB protocols
+already have open-source implementations usable on Linux. A local build of
+openFPGALoader v0.13.1 listed `gwu2x 0x33aa:0120` and
+`anlogicCable 0x0547:1002` with `--list-cables`. Neither adapter was attached
+during this check, so a physical scan remains unverified.
+[OpenOCD adapter commands](https://openocd.org/doc/html/Debug-Adapter-Configuration.html)
+and [Gowin PLD driver](https://www.openocd.org/doc/doxygen/html/gowin_8c_source.html).
+
+| USB adapter | Existing driver | Implication for SuperH OpenOCD on Linux |
+|---|---|---|
+| Gowin GWU2X / PL-U2X-Cable, `33aa:0120` | Gowin MCU Designer ships a vendor OpenOCD that debugs through GWU2X. Its PicoRV32 example uses `board/gowin_u2x_pico.cfg`. openFPGALoader also supplies the libusb `gwu2x` backend, including TMS sequences, data shifts with TDO readback and clock selection. | Use the GMD adapter as a donor if its matching source is available, or port the published libusb implementation. The local Gowin installation contains Designer and Programmer. GMD's target config alone cannot add the adapter to the SH binary. [GMD guide, table 10-9](https://cdn.gowinsemi.com.cn/SUG549E.pdf#page=139), [GWU2X USB identity](https://cdn.gowinsemi.com.cn/UG1003E.pdf#page=8) and [GWU2X driver source](https://github.com/trabucayre/openFPGALoader/blob/master/src/gwu2x_jtag.cpp). |
+| Original Anlogic USB cable on Tang Primer, `0547:1002` | openFPGALoader's libusb `anlogicCable` backend explicitly opens this VID/PID and implements clock control, TMS and data shifts with readback. Current upstream also probes `336c:1002`. | Use this backend as the reference for the original cable. Anlogic's own OpenOCD fork has an `al_link` adapter, but the checked revision builds it for Windows/CyUSB only and defaults to `336c:1001`. It accepts a VID/PID override. Even the speed table differs: command byte `0x14` denotes 1 MHz for the original cable and 2 MHz for the vendor driver's default device. [Original Primer USB identity](https://wiki.sipeed.com/soft/Tang/en/Analogic/Tang_primer/getting-started/installing-USB-Driver/linux.html), [original cable driver](https://github.com/trabucayre/openFPGALoader/blob/master/src/anlogicCable.cpp), [vendor adapter source](https://github.com/AnlogicInfo/al_openocd/blob/3580f4327d61a5a8d78462c8caa96ee8e28ca4d4/src/jtag/drivers/al_link.c) and [vendor build conditions](https://github.com/AnlogicInfo/al_openocd/blob/3580f4327d61a5a8d78462c8caa96ee8e28ca4d4/configure.ac#L375-L387). |
+
+**Identify the 25K Dock separately.** Sipeed lists a BL616 onboard. The J2
+build used Programmer cable index **5** and logged `Gowin USB Cable(WINUSB)`.
+Programmer 1.9.11.03 lists **0** for GWU2X and **1** for FT2CH. The log
+establishes the working Programmer mode, but gives no USB VID/PID.
+openFPGALoader's `tangprimer25k` board preset selects `ft2232`. That preset
+alone cannot identify a standalone Gowin cable or the firmware interface used
+in the J2 test. Record the attached unit's USB descriptors before selecting a
+backend. [J2 board flow](../fpga/tang-primer-25k/build.tcl),
+[Gowin cable modes](https://cdn.gowinsemi.com.cn/SUG502E.pdf#page=20),
+[Sipeed debugger list](https://wiki.sipeed.com/hardware/en/tang/common-doc/update_debugger.html)
+and [openFPGALoader board presets](https://github.com/trabucayre/openFPGALoader/blob/master/src/board.hpp).
+
+For a cable-only test, release the vendor programmer's USB handle and use the
+command matching the enumerated cable. These commands read the physical FPGA
+ID independently of the UDI bitstream. The expected IDs for the two project
+boards are `0x0001281B` (GW5A-25B) and `0x0A014C35` (EG4S20).
+
+```sh
+# GWU2X attached to the GW5A-25B
+openFPGALoader -c gwu2x --freq 1000000 --detect
+# Original Tang Primer onboard Anlogic cable
+openFPGALoader -c anlogicCable --freq 1000000 --detect
+```
+
+For GDB, the shortest integration into the SH fork is an OpenOCD adapter
+that reuses the cable's scan and readback operations. An XVC bridge is another
+option if the USB drivers should live in a separate process. openFPGALoader's
+stock XVC server has no active case for either cable, and the two backends
+lack the combined `writeTMSTDI` operation that server calls. A bridge therefore
+requires implementation beyond enabling the two cable names.
+[XVC server cable selection and shift handling](https://github.com/trabucayre/openFPGALoader/blob/master/src/xvc_server.cpp).

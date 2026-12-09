@@ -18,13 +18,9 @@ separates their register access.
 
 ## Source and compatibility boundary
 
-[7206.cpu](../../J2_Ref/SuperH_DebugSpec/SW/XsSight/CPU/7206.cpu) and
-[7269.cpu](../../J2_Ref/SuperH_DebugSpec/SW/XsSight/CPU/7269.cpu) place ASE PCB
-controls at `0xFFFC08C0`, enables at `0xFFFC08CC`, and status at `0xFFFC08F0`.
-The corresponding [7206.XSP](../../J2_Ref/SuperH_DebugSpec/SW/XsSight/CPU/7206.XSP)
-places application BRCR at `0xFFFC04C0`. `BRK_USER` in a `.cpu` file means a
-debugger-available breakpoint channel, not necessarily an application UBC channel.
-SH-2F profiles such as 7125F do share BRCR; that is a different layout.
+The SH7206 and SH7269 layouts place ASE PCB controls at `0xFFFC08C0`, enables
+at `0xFFFC08CC` and status at `0xFFFC08F0`. On SH7206 the application BRCR
+is at `0xFFFC04C0`. SH-2F parts such as the SH7125F use a shared BRCR.
 
 J2 relocates the SH-2A channelized offsets and implements a documented subset.
 Most registers use aligned 32-bit accesses. Application BBR0/BBR1 also support

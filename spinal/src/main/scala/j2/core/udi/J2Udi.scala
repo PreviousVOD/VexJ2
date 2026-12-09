@@ -23,10 +23,10 @@ final class J2AseResponse extends Bundle {
 /** Transport and loader survive CPU reset. The loader and context sequencer share a RAM-local APB4
   * port.
   */
-final class J2Udi(idcode: BigInt) extends Component {
+final class J2Udi extends Component {
   val io: Io = new Io
   class Io extends Bundle {
-    val pins: J2UdiPins                       = slave(J2UdiPins())
+    val host: J2UdiAccess                     = slave(J2UdiAccess())
     val aseMemory: Apb4                       = master(J2Apb())
     val registers: Apb4                       = slave(Apb4(Apb4Config(8, 32)))
     val resetHold: Bool                       = out Bool ()
@@ -44,8 +44,6 @@ final class J2Udi(idcode: BigInt) extends Component {
     val response: Flow[J2AseResponse]         = master(Flow(new J2AseResponse))
     val contextWrite: Flow[J2AseContextWrite] = master(Flow(new J2AseContextWrite))
   }
-  val tap: J2UdiTap = new J2UdiTap(idcode)
-  tap.io.pins <> io.pins
   val held: Bool               = RegInit(False)
   val pending: Bool            = RegInit(False)
   val image: Bool              = RegInit(False)
@@ -67,14 +65,14 @@ final class J2Udi(idcode: BigInt) extends Component {
   status(7)     := io.entering
   io.imageValid := image
   io.resetHold  := held; io.pending             := pending
-  tap.io.status := status
-  val loadMode: Bool = tap.io.instruction(15 downto 12) === 5
-  tap.io.loaderHeader  := loadMode && header
-  tap.io.transferReady := Mux(loadMode, !active && (header || loading), hostOwns)
-  tap.io.data          := sddr
+  io.host.status := status
+  val loadMode: Bool = io.host.instruction(15 downto 12) === 5
+  io.host.loaderHeader  := loadMode && header
+  io.host.transferReady := Mux(loadMode, !active && (header || loading), hostOwns)
+  io.host.data          := sddr
   when(io.accepted)(pending := False)
-  when(tap.io.command.valid) {
-    switch(tap.io.command.payload(15 downto 12)) {
+  when(io.host.command.valid) {
+    switch(io.host.command.payload(15 downto 12)) {
       is(5) {
         when(!io.mode && !io.entering && !pending && !active) {
           header := True; loading := False; image := False; error := False
@@ -96,11 +94,11 @@ final class J2Udi(idcode: BigInt) extends Component {
     transaction := io.access.payload
     active      := True; sent := False; loaderCycle := False
   }
-  when(tap.io.received.valid) {
+  when(io.host.received.valid) {
     when(loadMode) {
       when(header) {
-        val first = tap.io.received.payload(31 downto 16).asUInt
-        val end   = tap.io.received.payload(15 downto 0).asUInt
+        val first = io.host.received.payload(31 downto 16).asUInt
+        val end   = io.host.received.payload(15 downto 0).asUInt
         header := False
         // A single contiguous image must cover the entry stubs and hardware R0 slot.
         when(first === 0 && end >= 0x40 && end <= 0xffc && end(1 downto 0) === 0) {
@@ -109,13 +107,13 @@ final class J2Udi(idcode: BigInt) extends Component {
       } elsewhen (loading && !active) {
         transaction.offset := cursor
         // Scan payload places the first image byte in bits 31:24.
-        transaction.data   := tap.io.received.payload.subdivideIn(8 bits).reverse.asBits()
+        transaction.data   := io.host.received.payload.subdivideIn(8 bits).reverse.asBits()
         transaction.write  := True
         loaderCycle        := True
         active             := True; sent := False
       }
     } elsewhen (hostOwns) {
-      sddr := tap.io.received.payload; hostOwns := False
+      sddr := io.host.received.payload; hostOwns := False
     }
   }
   io.aseMemory.PSEL(0) := active
@@ -137,14 +135,14 @@ final class J2Udi(idcode: BigInt) extends Component {
     }
   }
   // TAP reset aborts partial uploads, but never discards a completed image or sddr.
-  when(tap.io.reset) { header := False; loading := False }
+  when(io.host.tapReset) { header := False; loading := False }
   val apb: Apb4 = io.registers
   apb.PREADY                     := True; apb.PSLVERR := False; apb.PRDATA := 0
   io.contextWrite.valid          := False
   io.contextWrite.payload.offset := apb.PADDR
   io.contextWrite.payload.data   := apb.PWDATA
   switch(apb.PADDR) {
-    is(0)(apb.PRDATA  := tap.io.instruction.resize(32))
+    is(0)(apb.PRDATA  := io.host.instruction.resize(32))
     is(4)(apb.PRDATA  := hostOwns.asBits.resize(32))
     is(8)(apb.PRDATA  := sddr)
     is(12)(apb.PRDATA := status)

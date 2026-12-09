@@ -13,8 +13,8 @@ with four CPUs, private PPBs and shared memory/peripherals.
 `J2WukongSoc` defines the board's Scala hardware configuration.
 Firmware includes `fpga/wukong-v1/board.h`, and Vivado uses `build.tcl`.
 The AHB DDR bridge, MIG backend and PHY integration live in `j2.board.wukong_v1`.
-The schematic and DDR3
-example used for the pin audit are in `../Wukong/`.
+The board pin map and DDR3 settings are captured in the
+[pin constraints](../fpga/wukong-v1/pins.xdc) and [MIG project](../fpga/wukong-v1/mig.prj).
 
 | Setting | Value |
 |---|---|
@@ -123,7 +123,7 @@ flowchart LR
 ```
 
 ROM, SRAM and microcode describe native Spinal `Mem` with synchronous reads
-and generic `ramBlock` intent. `Generate_Wukong` selects `XilinxMemoryBackend`,
+and generic `ramBlock` intent. `Generate_Wukong` selects `Artix7MemoryBackend`,
 which adds `ram_style=block` during generation. Core and SoC configurations do
 not select backends. Microcode keeps its rising-edge, enabled read and
 response-address tag; boot ROM retains its full 32 KiB storage and address
@@ -205,9 +205,7 @@ make BOARD=wukong-v1 uart-test  # volatile JTAG + platform checks and read-only 
 make isa-sim          # shared CPU and existing Tang SoC regression
 ```
 
-The default tool directory is
-`/home/imi415/Softwares/Tools/Xilinx/2025.2/Vivado`. Override `VIVADO_HOME` if
-needed. `tools/run_vivado.sh` prepends the matching Xilinx installer's
+Set `VIVADO_HOME` to select the installed Vivado toolchain. `tools/run_vivado.sh` prepends the matching Xilinx installer's
 `.xinstall/2025.2/lib/lnx64.o/Ubuntu/24` directory to `LD_LIBRARY_PATH`, as required
 on this host. `VIVADO_COMPAT_LIB` can override that directory. No system
 libraries are modified. For XSim, the wrapper also locates the host C runtime

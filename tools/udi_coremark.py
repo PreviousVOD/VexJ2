@@ -2,6 +2,7 @@
 """Validate asynchronous UDI breaks and hardware PC breakpoints during Tang CoreMark."""
 import argparse
 from contextlib import contextmanager, nullcontext
+import os
 from pathlib import Path
 import random
 import re
@@ -109,8 +110,8 @@ def main():
                         help="run the register and hardware-breakpoint case with this SH GDB")
     parser.add_argument("--memory", choices=("sram", "xip", "sdram"), default="sram")
     add_uart_device_argument(parser)
-    parser.add_argument("--openocd", type=Path, default=ROOT.parent /
-                        "J2_Ref/SuperH_DebugSpec/SW/openocd/build/src/openocd")
+    parser.add_argument("--openocd", default=os.environ.get("SH_OPENOCD", "openocd"),
+                        help="SuperH OpenOCD executable (default: SH_OPENOCD or openocd on PATH)")
     args = parser.parse_args()
     profile = load_board("tang-primer-udi")
     hz = int(profile["clockHz"])
@@ -131,7 +132,8 @@ def main():
     name = f"coremark-gdb-{memory}" if args.gdb else f"coremark-{args.seed}"
     out = ROOT / "build/tang-primer-udi/probe" / name
     out.mkdir(parents=True, exist_ok=True)
-    cmd = [args.openocd.resolve(), "-d3", "-f", "fpga/tang-primer-udi/udi-openocd.cfg"]
+    executable = str(Path(args.openocd).resolve()) if "/" in args.openocd else args.openocd
+    cmd = [executable, "-d3", "-f", "fpga/tang-primer-udi/udi-openocd.cfg"]
     slot = xip_slot(list(cmd), prefix, firmware, out) if memory == "xip" else nullcontext()
     with serial.Serial(args.device, int(profile["uartBaud"]),
                        timeout=5, exclusive=True) as uart, slot:

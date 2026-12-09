@@ -42,7 +42,7 @@ final class J2DebugPlugin(enabled: Boolean, idcode: BigInt)
   class Allocation extends Area {
     val port: J2DebugPort           = new J2DebugPort
     val external: J2ExternalService = host[J2ExternalService]
-    val udi: J2Udi                  = if (enabled) external.systemClock(new J2Udi(idcode)) else null
+    val udi: J2Udi                  = if (enabled) external.systemClock(new J2Udi) else null
   }
   override def debug: J2DebugPort = allocation.get.port
   private def transport           = allocation.get.udi
@@ -104,7 +104,15 @@ final class J2DebugPlugin(enabled: Boolean, idcode: BigInt)
       p.mode        := mode; p.resetHold := u.resetHold
       p.wake        := p.hold || u.pending
       p.reload      := state === 9
-      u.pins <> ext.external.udi
+      val tap = ext.systemClock(new J2UdiTap(idcode))
+      tap.host <> u.host
+      if (ext.external.udi != null) {
+        val jtag = ext.systemClock(new J2JtagTransport)
+        jtag.pins <> ext.external.udi
+        jtag.scan <> tap.scan
+      } else {
+        tap.scan <> ext.external.udiScan
+      }
       u.coreReset    := ext.coreReset
       u.mode         := mode; u.entering   := p.hold; u.error    := error || t.halted
       u.accepted     := False

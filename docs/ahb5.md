@@ -6,7 +6,6 @@ Wishbone, memory-map, endianness or board dependencies. The shared SoC now uses
 these components; its system-specific leaf adapters live outside this library.
 
 The reference is the [Arm AMBA AHB protocol specification, Issue C](https://documentation-service.arm.com/static/6141bf0d674a052ae36ca811).
-A local copy is `../IHI0033C_amba_ahb_protocol_spec.pdf`.
 Simulation coverage is described below; this is not a claim of third-party AMBA
 certification or exhaustive formal verification.
 

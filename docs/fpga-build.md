@@ -124,8 +124,7 @@ make BOARD=tang-primer-25k isa-hw       # upload, verify and reboot the validati
 ```
 
 Set `GOWIN_HOME` to the directory containing `IDE/` and `Programmer/`.
-The default is `/home/imi415/Softwares/Tools/Gowin`. Gowin generates the PLL IP
-from the board Tcl. The default image is
+Gowin generates the PLL IP from the board Tcl. The default image is
 `build/tang-primer-25k/gowin/j2_tang_primer_25k.fs`. The programming target uses
 Gowin Programmer's volatile SRAM operation on the Dock's WINUSB cable. The
 simulation runs the production ROM with two flash payloads. The board-test run
@@ -176,9 +175,12 @@ make BOARD=tang-primer-25k J2_SDRAM_FULL_TEST=1 board-test-upload
 
 ## ATK-S6-PRO with Xilinx ISE
 
-The 超越者PRO X16 core board uses an XC6SLX16-2FTG256I. The board profile
-uses the factory `dfs6lxxx.ucf` and the V1.0 core and base schematics in the
-超越者PRO resource disc under `../J2_Ref`. The oscillator, reset, UART and LEDs use LVCMOS33.
+Use `make BOARD=atk-s6-pro fpga-udi` for the 32 MHz image with Tunneled
+Transport. Its bitstream and reports are under `build/atk-s6-pro/udi/ise/`.
+[Volatile programming and raw OpenOCD tests](udi.md#udi-over-the-fpga-programming-cable).
+
+The 超越者PRO X16 core board uses an XC6SLX16-2FTG256I. The oscillator, reset,
+UART and LEDs use LVCMOS33. [Board pin constraints](../fpga/atk-s6-pro/pins.ucf).
 
 | Signal | Package pin | Function |
 | --- | --- | --- |

@@ -452,8 +452,8 @@ standalone MDIO engine. The diagnostic application's PHY checks remain the same.
 
 ## Sources
 
-- Local board schematic: `../Wukong/qmtech-xc7a100t-ddr3-wukong-board-v01.pdf`,
-  PDF page 5. Local reference ZIP contains DDR examples, not an Ethernet MAC.
+- QMTECH XC7A100T DDR3 Wukong board schematic, revision 01, page 5, gives
+  the Ethernet PHY wiring.
 - [Realtek RTL8211E/RTL8211EG datasheet, revision 1.6](https://files.pine64.org/doc/datasheet/pine64/rtl8211e%28g%29-vb%28vl%29-cg_datasheet_1.6.pdf):
   sections 6.4, 6.6, 7.10, 7.16, 8.4 and 10.6. The document is authored by
   Realtek and mirrored by Pine64.

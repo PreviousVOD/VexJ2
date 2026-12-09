@@ -4,6 +4,8 @@ import j2.bus.{J2AddressMap, J2ReadCacheConfig, J2Ahb, J2Apb, J2Biu}
 import j2.bus.ahb5.{Ahb5, Ahb5SubordinateDecoder, Ahb5ToApb4Bridge}
 import j2.bus.apb.Apb4Matrix
 import j2.core.{J2Core, J2CoreConfig}
+import j2.core.udi.{J2TunneledTransport, UdiTransport}
+import j2.vendor.xilinx.Spartan6UserScan
 import j2.periph.{J2CMT, J2CachedSpiFlash, J2I2C, J2PIO, J2Rom, J2SCIF, J2Sram}
 import spinal.core._
 import spinal.lib._
@@ -50,7 +52,8 @@ object J2AtkS6ProSoc {
 /** ATK-S6-PRO CPU, memories and peripherals. The board wrapper supplies the DDR3 endpoint. */
 final class J2AtkS6ProSoc(
     romHex: String,
-    littleEndian: Boolean
+    littleEndian: Boolean,
+    udiEnabled: Boolean = false
 ) extends Component {
   val io: Io = new Io
   class Io extends Bundle {
@@ -65,8 +68,15 @@ final class J2AtkS6ProSoc(
   }
 
   private val cpu = new J2Core(
-    J2CoreConfig(exposeDebug = false, interruptCount = J2AtkS6ProSoc.interruptSources.size)
+    J2CoreConfig(exposeDebug = false, interruptCount = J2AtkS6ProSoc.interruptSources.size,
+      udiEnabled = udiEnabled, udiTransport = UdiTransport.Tunneled)
   )
+  if (udiEnabled) {
+    val user4 = new Spartan6UserScan
+    val tunnel = new J2TunneledTransport
+    user4.user <> tunnel.user
+    tunnel.scan <> cpu.io.udiScan
+  }
   cpu.io.resetVector  := 0
   cpu.io.resetRequest := False
   cpu.io.littleEndian := Bool(littleEndian)

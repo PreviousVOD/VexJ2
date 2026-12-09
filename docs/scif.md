@@ -6,7 +6,6 @@ use base `0x40001000`. ATK-S6-Pro uses depth zero. Tang and Wukong use depth fou
 
 The register interface always follows the asynchronous SCIF in the
 [SH7265 hardware manual, section 16](https://www.renesas.com/en/document/mah/sh7265-group-users-manual-hardware?r=1054971).
-The local reference is `../REN_r01uh0472ej0300_sh7265_MAH_20140327_1.pdf`.
 Depth zero means a single transmit holding
 register and a single receive holding register, excluding the transmit shift
 register. It does **not** select the old SH7124 SCI register layout or flags.

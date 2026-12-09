@@ -62,8 +62,7 @@ The final AHB response cycle may also accept the next address. Reset clears
 pending state; peripherals and bridge must be reset together.
 
 The project-owned `j2.bus.apb` library implements the **APB4 profile** in Arm
-IHI0024E (`../IHI0024E_amba_apb_architecture_spec.pdf`), not the optional APB5
-extensions. `Apb4Config` supports 8-, 16- and 32-bit data, 1–32 address bits
+IHI0024E. `Apb4Config` supports 8-, 16- and 32-bit data, 1–32 address bits
 (with enough bits for the word offset), and one select per interface. PREADY,
 PSLVERR, PSTRB and PPROT are present; clock/reset come from the Spinal clock domain.
 

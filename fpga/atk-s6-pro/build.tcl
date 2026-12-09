@@ -42,5 +42,25 @@ proc board_prepare {} {
     set source_files [list ${top}.v [file join $ip atk_ddr3.v] [file join $src infrastructure.v] [file join $src memc_wrapper.v]]
     lappend source_files {*}[lsort [glob [file join $src mcb_controller *.v]]]
 }
+# Store the constraints alongside their synthesized netlist so fpga-impl can run separately.
+proc board_post_synth {} {
+    global board_dir work
+    set target [open [file join $work implementation.ucf] w]
+    set files [list pins.ucf]
+    if {[info exists ::env(J2_ATK_UDI)] && $::env(J2_ATK_UDI) eq "1"} {
+        lappend files udi.ucf
+    }
+    foreach name $files {
+        set input [open [file join $board_dir $name] r]
+        puts $target [read $input]
+        close $input
+    }
+    close $target
+}
+proc board_pre_impl {} {
+    global work ucf_file
+    set combined [file join $work implementation.ucf]
+    if {[file exists $combined]} { set ucf_file $combined }
+}
 source [file join $::env(J2_FPGA_TOOLS) ise.tcl]
 fpga_run

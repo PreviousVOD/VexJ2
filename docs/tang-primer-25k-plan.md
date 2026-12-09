@@ -9,10 +9,9 @@ is reserved for configuration and the application starts at offset 1 MiB. [Build
 
 ## Hardware inputs
 
-- The local schematics are `../J2_Ref/Tang_Primer_25K_52300_Schematic.pdf` and
-  `../J2_Ref/Tang_Primer_25K_Dock_60033_Schematic.pdf`. The Dock labels FPGA UART
-  RX on B3 and TX on C3. Use the core and Dock schematics together when mapping the
-  40-pin header to package balls. [Sipeed board documentation](https://wiki.sipeed.com/hardware/en/tang/tang-primer-25k/primer-25k.html)
+- The Dock labels FPGA UART RX on B3 and TX on C3. Use the core and Dock
+  schematics together when mapping the 40-pin header to package balls.
+  [Board pin constraints](../fpga/tang-primer-25k/pins.cst) and [Sipeed board documentation](https://wiki.sipeed.com/hardware/en/tang/tang-primer-25k/primer-25k.html)
 - The user confirmed the standard module. Two 32 MiB ranks share a 16-bit data
   bus with two byte masks and a single rank-select pin. The reference design uses
   13 row bits, two bank bits and nine column bits per rank. Use its port list and
@@ -21,8 +20,7 @@ is reserved for configuration and the application starts at offset 1 MiB. [Build
   `set_device -name GW5A-25B GW5A-LV25MG121NC1/I0`. Use this selection in the
   board Tcl. The B device provides 180 Kbit of distributed RAM (SSRAM) and
   1008 Kbit of block RAM (BSRAM). [Gowin GW5A data sheet, table 1-1](https://cdn.gowinsemi.com.cn/DS1103E.pdf#page=12)
-- The installed Gowin tree is `/home/imi415/Softwares/Tools/Gowin`. A read-only
-  `Programmer/bin/programmer_cli --cable-index 5 --scan` reached one FPGA with ID
+- A read-only `programmer_cli --cable-index 5 --scan` reached one FPGA with ID
   `0x0001281B`. Select `GW5A-25B` explicitly when programming because the scan
   returns several candidates for that ID.
 

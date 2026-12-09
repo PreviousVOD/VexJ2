@@ -1,20 +1,18 @@
 # Memory backends and FPGA inference
 
 Core and peripheral logic describes synchronous Spinal `Mem` and marks the
-boot ROM, microcode ROM and SRAM banks with `setTechnology(ramBlock)`. Each
+boot ROM, microcode ROM, SRAM and ASE RAM banks with `setTechnology(ramBlock)`. Each
 board generator selects a memory backend when emitting RTL.
 
 `j2.memory.MemoryBackend` defines the generation-time policy contract for
-`SpinalConfig`. Its inferred implementation is vendor-independent;
-`j2.vendor.anlogic.Eg4MemoryBackend` and
-`j2.vendor.xilinx.XilinxMemoryBackend` provide FPGA implementations without
-coupling the processor to them:
+`SpinalConfig`. Board generators select the following implementations.
 
 | Backend | Initialized synchronous ROM | Writable block memory |
 |---|---|---|
 | `Inferred` (simulation/default) | Native `Mem` | Native `Mem` |
 | `Eg4MemoryBackend` (Tang FPGA generator) | `EG_LOGIC_BRAM`, `IMPLEMENT="32K"` | Native `Mem`, TD inference |
-| `XilinxMemoryBackend` (Wukong generator) | Native `Mem`, `ram_style="block"` | Native `Mem`, `ram_style="block"` |
+| `Artix7MemoryBackend` (Wukong generator) | Native `Mem`, `ram_style="block"` | Native `Mem`, `ram_style="block"` |
+| `Spartan6MemoryBackend` (ATK generator, ISE 14.7) | Native synchronous ROM with XST `rom_style="block"` | Explicit `RAMB8BWER` for each 1024 × 8 ASE bank. Other synchronous block RAM uses XST `ram_style="block"`. |
 
 Only memories with `ramBlock` intent are affected. Register files and cache
 arrays retain their existing implementation choices. The backend operates
@@ -28,6 +26,7 @@ flowchart LR
   G --> S["Simulation<br/>native synchronous memory"]
   G --> T["Tang<br/>32K ROM macros + inferred SRAM"]
   G --> X["Wukong<br/>block RAM inference hints"]
+  G --> S6["ATK Spartan-6<br/>XST and RAMB8BWER"]
 ```
 
 ## Vendor pad and primitive ownership
@@ -57,6 +56,23 @@ is low. The EG4 mapping combines read enable with the clock-domain enable and
 uses the original rising-edge clock, with no added output register or reset.
 Unsupported ROM port configurations fail generation rather than changing
 their latency.
+
+On ATK, the ASE RAM's four independent byte write enables and synchronous
+read enable caused XST to use distributed RAM even with Wukong's block-RAM
+attribute. The Spartan-6 backend maps each 1024 × 8 bank to one 9 Kb block
+with a write port and a separately enabled synchronous read port. Both use
+9-bit mode with unused parity. Reads hold their previous value while disabled.
+The primitive's `INIT_00` through `INIT_1F` generics preserve byte order and
+initial contents. The ATK `--sim` generator uses the inferred memory model for
+the Verilator board regression. [ATK fit study](udi-debug-plan.md#spartan-6-fit).
+
+Spartan-6 9 Kb RAM requires the initialization bitstream format introduced in
+ISE 13.2. BitGen 14.7 emits warning `PhysDesignRules:2410` for this primitive.
+On the routed ATK design, the default configuration payload matched explicit
+`-g INIT_9k:yes` byte-for-byte (464,752 bytes). Disabling the option produced
+a different payload of 464,196 bytes. Use the default, unencrypted board flow.
+Read ASE RAM through UDI or APB. Configuration readback of the BRAM frames can
+corrupt a live 9 Kb RAM. [AMD UG383, pp. 27–28](https://docs.amd.com/api/khub/documents/Xs~b~O94R6gZSgSD34Yh5Q/content#page=27).
 
 EG4 MIF files are emitted directly from each `Mem` initialization vector.
 Names contain dimensions and a SHA-256 digest of the MIF contents so generating

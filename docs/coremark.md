@@ -307,8 +307,9 @@ are under `build/coremark/baseline/`.
 ## Tang UDI breakpoint regression
 
 Run these cases on a single-core Tang with the UDI bitstream. The runner uses
-pySerial for the console and the SuperH reference OpenOCD for the FT232H probe,
-which it selects by serial number.
+pySerial for the console and a SuperH-capable OpenOCD for the FT232H probe,
+which it selects by serial number. The runner uses `openocd` on `PATH`.
+Use `SH_OPENOCD` or `--openocd` to select another executable.
 CoreMark prints its results on the separate Tang console at 19200 baud.
 Select that console with `J2_UART_DEVICE` or pass `--device PORT` for a single run.
 

@@ -164,7 +164,6 @@ require real monitor/host tests and board timing qualification.
 
 ## References
 
-- [7206 XsSight CPU profile](../../J2_Ref/SuperH_DebugSpec/SW/XsSight/CPU/7206.cpu)
-- [7206 XsSight peripheral map](../../J2_Ref/SuperH_DebugSpec/SW/XsSight/CPU/7206.XSP)
-- [Recovered break controller](../../J2_Ref/SuperH_DebugSpec/OUT/BREAK_CONTROLLER.md)
-- [SH7206 manual extraction, chapter 6](../../J2_Ref/SuperH_DebugSpec/OUT/text/REN_r01uh0283ej_sh7206_MAH_20110822_1.txt)
+- [J2 register layout, access widths and reset behavior](ubc.md)
+- [UBC implementation](../spinal/src/main/scala/j2/core/ubc/J2Ubc.scala)
+- [Firmware register definitions](../sw/include/j2_ubc_regs.h)
